@@ -77,15 +77,31 @@ def test_no_other_part_of_the_page_reads_the_control_state():
     assert names.count("wwRdNfInvalidate") == 3 and names.count("wwRdNfSectionHtml") == 1
 
 
-def test_the_control_states_what_the_setting_applies_to_now_that_the_consumers_are_migrated():
+def test_the_control_carries_no_explanatory_paragraph_once_the_consumers_are_migrated():
+    # UAT refinement (owner, 2026-11-28): the scope text lives in the project records, not under the row. Nothing of it may remain on the page.
     block = _nf_block()
-    assert "const WW_NF_CONSUMERS_MIGRATED = true;" in block                       # NF-3I: the calculations honour the setting
-    assert "Not used by automatic per-unit base evidence" in block                  # the O-3 exclusion is stated
-    assert "natively analysed oscillation signals" in block                         # the NF-3C native-oscillation limitation is stated
-    # one helper builds the note and both states (view and editor) use it; the old preview text survives only as the helper's unmigrated branch
-    assert block.count("wwRdNfScopeHtml()") == 3                                    # definition + the two states
-    assert block.count("Preview: calculations do not use this setting yet.") == 1
-    assert "if (!WW_NF_CONSUMERS_MIGRATED)" not in block
+    assert "const WW_NF_CONSUMERS_MIGRATED = true;" in block                       # NF-3I: the calculations honour the setting (the gate is unchanged)
+    for gone in ("Used by this recording", "frequency-based calculations and analyses", "Not used by automatic per-unit base evidence",
+                 "natively analysed oscillation", "WW_NF_SCOPE_TEXT", "wwRdNfScopeHtml", "ww-rd-nf-scope", 'data-ww-nf-notice="scope"'):
+        assert gone not in INDEX, gone
+    # the only static note left is the original NF-2 preview line, behind the unmigrated flag at its two sites (never rendered while it is true)
+    assert block.count("if (!WW_NF_CONSUMERS_MIGRATED)") == 2
+    assert block.count("Preview: calculations do not use this setting yet.") == 2
+
+
+def test_the_contextual_notices_are_retained():
+    block = _nf_block()
+    for needle in ('data-ww-nf-notice="unusable"', 'data-ww-nf-notice="error"', 'data-ww-nf-flag="assumed"', "data-ww-nf-detail",
+                   "choose Manual to enter a value for frequency-based calculations", "Enter a frequency between"):
+        assert needle in INDEX, needle
+    assert block.count('data-ww-nf-notice="unusable"') == 1
+
+
+def test_a_block_with_nothing_visible_takes_no_row():
+    # an empty block, or one holding only the empty error container the input is described by, is display:none (no extra grid row, no gap); the
+    # stylesheet selects the container by class, never by the control's own identifiers (see test_no_other_part_of_the_page_reads_the_control_state)
+    assert ".ww-rd-nf-block:empty, .ww-rd-nf-block:has(> .ww-rd-nf-error-slot:empty:only-child) { display: none; }" in INDEX
+    assert '<div id="wwRdNfError" class="ww-rd-nf-error-slot">' in INDEX and 'aria-describedby="wwRdNfError"' in INDEX
 
 
 def test_the_existing_nominal_frequency_readers_of_the_page_are_untouched():

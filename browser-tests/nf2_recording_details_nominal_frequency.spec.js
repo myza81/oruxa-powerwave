@@ -8,10 +8,6 @@ const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("./support/test");
 
-// The statement the page shows under the row once the calculations honour the setting (NF-3I); it must match frontend/index.html.
-const SCOPE = "Used by this recording's frequency-based calculations and analyses (RMS, power, phasor, overcurrent, compliance, " +
-  "event detection and RMS-based oscillation). Not used by automatic per-unit base evidence or by the nominal comparison for " +
-  "natively analysed oscillation signals.";
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
 const DEFAULT_CONFIG = fs.readFileSync(path.join(__dirname, "..", "frontend", "config.js"), "utf8");
@@ -116,53 +112,113 @@ test.describe("release gate", () => {
     });
   }
 
-  test("on: the control appears and states what the setting applies to", async ({ page, context }) => {
+  test("on: the control appears and carries no explanatory paragraph", async ({ page, context }) => {
     await on(context);
     await seed(page, { lf: "50" });
     await expect(row(page)).toBeVisible();
-    await expect(page.locator('#wwRdNf [data-ww-nf-notice="scope"]')).toHaveText(SCOPE);
+    await expect(value(page)).toHaveText("50 Hz");
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="scope"]')).toHaveCount(0);
     await expect(page.locator('#wwRdNf [data-ww-nf-notice="preview"]')).toHaveCount(0);
   });
 });
 
-// NF-3I: the calculations honour the setting, so the page says WHAT it applies to (and what it does not: the owner's O-3 exclusion and the NF-3C
-// native-oscillation limitation) in every state, and no state still calls the control a preview.
-test.describe("the scope statement", () => {
+// UAT refinement (owner, 2026-11-28): the page carries NO explanatory paragraph under the row. The engineering scope and its limits stay in the project
+// records. What remains under the row is contextual only (the Auto detail, validation errors, the unusable-frequency notice), and when there is none the
+// row takes no space: the NF row sits in the same grid, column and rhythm as the other Recording Info rows.
+test.describe("no explanatory paragraph and no leftover space", () => {
   test.beforeEach(async ({ context }) => { await on(context); });
 
-  async function expectScope(page) {
-    await expect(page.locator('#wwRdNf [data-ww-nf-notice="scope"]')).toHaveText(SCOPE);
+  const PARAGRAPH = /Used by this recording|frequency-based calculations and analyses|Not used by automatic per-unit|natively analysed oscillation|preview/i;
+
+  async function expectNoParagraph(page) {
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="scope"]')).toHaveCount(0);
     await expect(page.locator('#wwRdNf [data-ww-nf-notice="preview"]')).toHaveCount(0);
-    expect(await row(page).innerText()).not.toMatch(/preview/i);
+    expect(await row(page).innerText()).not.toMatch(PARAGRAPH);
+    const hidden = await row(page).evaluate((el) => Array.from(el.querySelectorAll("[title],[aria-label]"))
+      .map((n) => (n.getAttribute("title") || "") + " " + (n.getAttribute("aria-label") || "")).join(" "));
+    expect(hidden).not.toMatch(PARAGRAPH);
   }
 
-  test("declared, assumed, unusable, editing and Manual all carry it", async ({ page }) => {
-    await seed(page, { lf: "0" });                                      // unusable
-    await expectScope(page);
-    await expect(page.locator('#wwRdNf [data-ww-nf-notice="unusable"]')).toContainText("choose Manual to enter a value for frequency-based calculations");
-    await pill(page, "manual").click();                                 // editing
-    await expectScope(page);
+  // The geometry of the Nominal frequency row inside the Recording Info table (the second `.ww-rd-config-table`, whose next row is "Channels").
+  async function geometry(page) {
+    return page.evaluate(() => {
+      const table = document.querySelectorAll('#wwRdDetailsBody [data-ww-info="metadata"] .ww-rd-config-table')[1];
+      const box = (el) => { const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+      const labels = Array.from(table.querySelectorAll(".ww-rd-config-label"));
+      const by = (t) => labels.find((l) => l.textContent.trim() === t);
+      const block = document.querySelector("#wwRdNf .ww-rd-nf-block");
+      return {
+        gap: parseFloat(getComputedStyle(table).rowGap), previous: box(by("Sample rate")), label: box(by("Nominal frequency")),
+        cell: box(document.querySelector("#wwRdNf .ww-rd-nf-cell")), next: box(by("Channels")),
+        block: block && getComputedStyle(block).display !== "none" ? box(block) : null, lefts: labels.map((l) => Math.round(l.getBoundingClientRect().x * 10) / 10),
+      };
+    });
+  }
+
+  // Nothing but the row itself (plus a visible contextual block, if any) lies between this row and the next, and the row sits in the table's own rhythm.
+  async function expectNoLeftoverSpace(page) {
+    const g = await geometry(page);
+    const rowHeight = Math.max(g.label.h, g.cell.h);
+    const expected = rowHeight + g.gap + (g.block ? g.block.h + g.gap : 0);
+    expect(Math.abs((g.next.y - g.label.y) - expected)).toBeLessThan(0.6);               // no empty track, padding or margin below the row
+    expect(Math.abs((g.label.y - (g.previous.y + g.previous.h)) - g.gap)).toBeLessThan(0.6);      // the same gap above it as between any two rows
+    expect(new Set(g.lefts).size).toBe(1);                                              // one label column: the row is aligned with the others
+    expect(Math.abs((g.label.y + g.label.h / 2) - (g.cell.y + g.cell.h / 2))).toBeLessThan(1);    // label and value on one line
+    return g;
+  }
+
+  test("declared, assumed, unusable, editing and Manual carry no paragraph and leave no space", async ({ page }) => {
+    await seed(page, { lf: "50" });                                     // declared
+    await expect(value(page)).toHaveText("50 Hz");
+    await expectNoParagraph(page);
+    expect((await expectNoLeftoverSpace(page)).block).toBeNull();
+    await pill(page, "manual").click();                                 // editing, nothing to report
+    await expect(input(page)).toBeVisible();
+    await expectNoParagraph(page);
+    expect((await expectNoLeftoverSpace(page)).block).toBeNull();
     await input(page).fill("60");
-    await page.locator('#wwRdNf [data-ww-nf-action="apply"]').click();  // Manual saved
+    await page.locator('#wwRdNf [data-ww-nf-action="apply"]').click();  // Manual saved: the Auto detail is contextual and stays
     await expect(value(page)).toHaveText("60 Hz");
-    await expectScope(page);
-    await expect(page.locator("#wwRdNfLive")).toHaveText("Manual nominal frequency saved: 60 Hz");
-    await pill(page, "auto").click();                                   // back to Auto (unusable again)
-    await expect(pill(page, "auto")).toHaveAttribute("aria-checked", "true");
-    await expectScope(page);
-  });
-
-  test("a declared and an assumed recording carry it", async ({ page }) => {
-    await seed(page, { lf: "60" });
-    await expectScope(page);
-    await seed(page, { lf: "abc" }, "nf2b");
+    await expectNoParagraph(page);
+    expect((await expectNoLeftoverSpace(page)).block).not.toBeNull();
+    await seed(page, { lf: "abc" }, "nf2b");                            // assumed
     await expect(page.locator('#wwRdNf [data-ww-nf-flag="assumed"]')).toBeVisible();
-    await expectScope(page);
+    await expectNoParagraph(page);
+    expect((await expectNoLeftoverSpace(page)).block).toBeNull();
+    await seed(page, { lf: "0" }, "nf2c");                              // unusable
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="unusable"]')).toBeVisible();
+    await expectNoParagraph(page);
+    await expectNoLeftoverSpace(page);
   });
 
-  test("it names the automatic per-unit base evidence exclusion", async ({ page }) => {
+  test("the contextual messages are all retained", async ({ page }) => {
+    await seed(page, { lf: "0" });                                      // unusable-frequency notice
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="unusable"]')).toContainText("choose Manual to enter a value for frequency-based calculations");
+    await pill(page, "manual").click();
+    await input(page).fill("0.5");                                      // validation message
+    await page.locator('#wwRdNf [data-ww-nf-action="apply"]').click();
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="error"]')).toHaveText("Enter a frequency between 1 and 1000 Hz.");
+    await input(page).fill("60");
+    await page.locator('#wwRdNf [data-ww-nf-action="apply"]').click();
+    await expect(page.locator("[data-ww-nf-detail]")).toContainText("Auto: unusable");      // the Auto detail of a Manual value
+    await seed(page, { lf: "abc" }, "nf2d");
+    await expect(page.locator('#wwRdNf [data-ww-nf-flag="assumed"]')).toHaveText("Assumed default");
+  });
+
+  test("the empty error container takes no row while editing, appears with an error, and gives the space back when typing clears it", async ({ page }) => {
     await seed(page, { lf: "50" });
-    await expect(page.locator('#wwRdNf [data-ww-nf-notice="scope"]')).toContainText("Not used by automatic per-unit base evidence");
+    await pill(page, "manual").click();
+    await expect(input(page)).toBeVisible();
+    await expect(page.locator("#wwRdNf .ww-rd-nf-block")).toBeHidden();
+    await input(page).fill("0.5");
+    await page.locator('#wwRdNf [data-ww-nf-action="apply"]').click();
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="error"]')).toBeVisible();
+    expect((await expectNoLeftoverSpace(page)).block).not.toBeNull();
+    await input(page).fill("6");                                        // typing clears the error in place (no re-render)
+    await expect(page.locator('#wwRdNf [data-ww-nf-notice="error"]')).toHaveCount(0);
+    await expect(page.locator("#wwRdNf .ww-rd-nf-block")).toBeHidden();
+    expect((await expectNoLeftoverSpace(page)).block).toBeNull();
+    await expect(input(page)).toHaveAttribute("aria-describedby", "wwRdNfError");          // the input is still described by its (now empty) error region
   });
 });
 
