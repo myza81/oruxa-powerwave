@@ -8,11 +8,33 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-11-28** — NF-3I (DEV-only activation of the Nominal Frequency feature) implemented on `feature/nf-3fgh-consolidated` (`5a2d3e0`), verified locally, awaiting interactive owner UAT (first section below); NF-3F/G/H (`194d8ba`) and the NF-1..NF-3E integration (`ae5dfd9`) were accepted by the owner. Earlier engineering handoffs follow.
+Last updated: **2026-11-28** — Nominal Frequency owner UAT recorded as PASS WITH CONDITIONS, consolidated follow-up UAT deferred until after the RMS Waveform Toggle (first section below); UI refinement (scope paragraph removed) implemented locally on `feature/nf-ui-remove-scope-note`; PR #15 (NF-1..NF-3I) is merged into `main` as `e8000bc` and deployed to DEV. Earlier engineering handoffs follow.
+
+---
+
+## Nominal Frequency — owner UAT PASS WITH CONDITIONS; follow-up UAT deferred; RMS Waveform Toggle is next (2026-11-28)
+
+[UAT] [DEC-217 Amendment 4](DECISIONS.md#dec-217--a-recording-has-one-nominal-frequency-decided-by-one-shared-authority-nf-001--nf-1): the owner accepted the Nominal Frequency enhancement on DEV (`e8000bc`) with conditions. The Manual configuration was exercised successfully; propagation to every calculated-channel and analysis interface is **not yet verified by the owner** (the RMS channel's frequency dropdown gives too little visibility to confirm recording-following behaviour). An outstanding owner verification item, **not a confirmed defect**.
+
+[DEFERRED] **Milestone, do not forget:** after the RMS Waveform Toggle enhancement is complete, run ONE consolidated Nominal Frequency follow-up UAT (RMS Waveform Toggle, RMS channels, single- and three-phase Power, Phasor calculator, Overcurrent, Compliance, Event detection, RMS-based oscillation, calculated-channel staleness). Plan and status of each item (all **not yet verified**): [NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md](NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md). It must preserve the recording-following vs explicit distinction, O-3 and the native-oscillation limitation. No NF engineering assessment, no engine or frequency-selection change, and no full regression is needed because this is deferred; F-1 deferred; PROD untouched.
+
+**Next:** the previously approved RMS Waveform Toggle enhancement (the NF authority it must consume is now on `main`; R0 and R1A are already merged). It is **not started**; the owner reviews first. Separately, the local UI-refinement branch awaits review before push, merge and DEV deploy.
+
+---
+
+## DEV UAT refinement — Nominal frequency scope paragraph removed (2026-11-28)
+
+[LOCAL] Owner request during DEV UAT of `e8000bc` ([DEC-217 Amendment 3](DECISIONS.md#dec-217--a-recording-has-one-nominal-frequency-decided-by-one-shared-authority-nf-001--nf-1)): remove the explanatory paragraph under the Nominal frequency row in both modes. Branch `feature/nf-ui-remove-scope-note`, worktree `.local-data/nf-ui-refine`, from `main` `e8000bc`. **Not pushed, merged or deployed**; PROD untouched. Strictly UI: `frontend/index.html` (the paragraph, its constant, helper and CSS selector removed; one CSS rule extended so an empty block takes no row) and the NF-2 static and browser tests. No logic, engine, API, gate or staleness change. Record: section 9 of [NF_3I_DEV_ACTIVATION_2026-11-28.md](NF_3I_DEV_ACTIVATION_2026-11-28.md).
+
+[FACT] Measured on the Recording Info table before and after: the label, value and Auto/Manual control are unchanged in position and size; the paragraph's block and (in the editing state) an empty zero-height row are gone; the distance to the next row equals the row height plus the 4 px row gap in every state; the contextual messages remain. The scope and its limits (not used by automatic per-unit base evidence, O-3; not used by the nominal comparison for natively analysed oscillation signals) are documented in the project records, which are now their authoritative place.
+
+**Next:** owner review of the branch, then push, merge and the automatic DEV deploy, each separately authorised.
 
 ---
 
 ## NF-3I — Nominal Frequency feature activation, DEV only (2026-11-28)
+
+> **Status update (2026-11-28, later):** merged into `main` with PR #15 (merge commit `e8000bc`) and deployed to DEV; the owner's UAT is recorded as PASS WITH CONDITIONS (see the first section). The "not pushed" and "next" statements below describe the state when this entry was written.
 
 [LOCAL] **NF-3I `5a2d3e0`** on `feature/nf-3fgh-consolidated` (worktree `.local-data/nf-3fgh`), on top of the accepted NF-3F/G/H functional `194d8ba`. Not pushed, merged or deployed; PROD untouched. Record: [NF_3I_DEV_ACTIVATION_2026-11-28.md](NF_3I_DEV_ACTIVATION_2026-11-28.md); decisions: DEC-217 Amendment 2 (NF-3F/G/H accepted, native oscillation members retained, O-12 approved).
 
@@ -28,6 +50,8 @@ Governance compliance (DEC-218): documents consulted are AGENTS.md, CLAUDE.md, t
 
 ## NF-3F / NF-3G / NF-3H — consolidated consumer migration (2026-11-28)
 
+> **Status update (2026-11-28, later):** merged into `main` with PR #15 (merge commit `e8000bc`) and deployed to DEV; the owner's UAT is recorded as PASS WITH CONDITIONS (see the first section). The "not pushed" and "next" statements below describe the state when this entry was written.
+
 [LOCAL] **Functional candidate `194d8ba`** on `feature/nf-3fgh-consolidated` (worktree `.local-data/nf-3fgh`, created from the accepted integration docs HEAD `c5ebe6d`; functionally identical to `ae5dfd9` at the start). Commits: decision record `ca96723` (DEC-217 Amendment 1), **NF-3F `113fd5e`**, **NF-3G `550a808`**, **NF-3H `194d8ba`**. Not pushed, merged or deployed; `feature/nf-integration` and its worktree are preserved. Record: [NF_3FGH_CONSOLIDATED_MIGRATION_2026-11-28.md](NF_3FGH_CONSOLIDATED_MIGRATION_2026-11-28.md).
 
 [FACT] NF-3F (O-2): power channels take one frequency from `NominalFrequencyAccess.for_sources` (voltage and current must agree; disagreement -> 400 `nominal_frequency_mixed`; unusable -> 400 `invalid_nominal_frequency`), store it with NF-3E provenance and are assessed by the existing staleness authority. NF-3G (O-9): `classify_component` uses the agreed frequency of its members or reports `nominal_frequency_mixed` and compares with nothing; the agreement rule moved to `app/domain/nominal_frequency.py` and is shared with the accessor. NF-3H: the silent 50 Hz defaults of `compute_sliding_phasor`, `evaluate_power_channel`, `evaluate_three_phase_power_channel` are gone; the resolver fallback and the Auto Base default (O-3) stay. No kernel or oscillation mathematics changed. Frozen baselines are untouched; their approved changes are classified, generated manifests (`nf3f/nf3g/nf3h_approved_changes.json` with generators beside them).
@@ -41,6 +65,8 @@ Governance compliance (DEC-218): documents consulted are AGENTS.md, CLAUDE.md, t
 ---
 
 ## NF-1 through NF-3E integration against accepted main (2026-11-28)
+
+> **Status update (2026-11-28, later):** merged into `main` with PR #15 (merge commit `e8000bc`) and deployed to DEV; the owner's UAT is recorded as PASS WITH CONDITIONS (see the first section). The "not pushed" and "next" statements below describe the state when this entry was written.
 
 [LOCAL] **Integration candidate `ae5dfd9`** on `feature/nf-integration` (worktree `.local-data/nf-integration`; created from `885bf8d`): history-preserving merge `e7f39ce` of the frozen `feature/nf-3e-calculated-channel-staleness` (functional `00387aa`, docs `edf18b2`) plus one test-overlay fix `ae5dfd9`. Not pushed, merged or deployed; the frozen NF and PU branches and worktrees are untouched. Record: [NF_INTEGRATION_NF1_TO_NF3E_2026-11-28.md](NF_INTEGRATION_NF1_TO_NF3E_2026-11-28.md).
 

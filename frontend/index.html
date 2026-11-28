@@ -1548,7 +1548,8 @@
         .ww-rd-nf { display: contents; }
         .ww-rd-nf-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
         .ww-rd-nf-block { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-        .ww-rd-nf-block:empty { display: none; }
+        /* No visible content, no row: an empty block, or one holding only the (empty) error container the input is described by, takes no space. */
+        .ww-rd-nf-block:empty, .ww-rd-nf-block:has(> .ww-rd-nf-error-slot:empty:only-child) { display: none; }
         .ww-rd-nf-value { font-variant-numeric: tabular-nums; }
         .ww-rd-nf-pill { padding: 2px; }
         .ww-rd-nf-pill .ww-rd-side-btn { font-size: 0.66rem; line-height: 1; padding: 4px 10px; cursor: pointer; }
@@ -1556,7 +1557,7 @@
         .ww-rd-nf-input { width: 5.2em; }
         .ww-rd-nf-unit { color: var(--text-dim); }
         .ww-rd-nf-flag { font-size: 0.66rem; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 999px; padding: 1px 7px; }
-        .ww-rd-nf-detail, .ww-rd-nf-preview, .ww-rd-nf-scope { font-size: 0.7rem; color: var(--text-dim); }
+        .ww-rd-nf-detail, .ww-rd-nf-preview { font-size: 0.7rem; color: var(--text-dim); }
         .ww-rd-nf-notice { font-size: 0.7rem; border-left: 2px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); padding: 4px 8px; border-radius: 2px; }
         .ww-rd-nf-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
         /* NF-2-CSS-END */
@@ -37338,18 +37339,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // row and nothing here runs or is requested. The engineering calculations read the effective value since NF-3C..NF-3H.
         // ============================================================================================
         const WW_NF_CONSUMERS_MIGRATED = true;  // NF-3I: the calculations honour the override (NF-3C..NF-3H); false restores the preview line
-        // What the setting applies to (owner, O-3 and the NF-3C native-oscillation limitation): said once, under the row, in every state.
-        const WW_NF_SCOPE_TEXT = "Used by this recording's frequency-based calculations and analyses (RMS, power, phasor, overcurrent, compliance, " +
-            "event detection and RMS-based oscillation). Not used by automatic per-unit base evidence or by the nominal comparison for " +
-            "natively analysed oscillation signals.";
+        // The engineering scope and its limits (what the setting does and does not apply to) are documented in the project records
+        // (DEC-217 amendments, NF_3I_DEV_ACTIVATION_2026-11-28.md); the page carries no explanatory paragraph under the row (owner, UAT).
         const WW_NF_MIN_HZ = 1;
         const WW_NF_MAX_HZ = 1000;
-
-        function wwRdNfScopeHtml() {
-            return WW_NF_CONSUMERS_MIGRATED
-                ? '<span class="ww-rd-nf-scope" data-ww-nf-notice="scope">' + escapeHtml(WW_NF_SCOPE_TEXT) + '</span>'
-                : '<span class="ww-rd-nf-preview" data-ww-nf-notice="preview">Preview: calculations do not use this setting yet.</span>';
-        }
 
         function wwNfEnabled() {
             const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
@@ -37631,9 +37624,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     (wwRdNf.saving || String(wwRdNf.draft).trim() === "" ? ' disabled' : '') + '>' + (wwRdNf.saving ? 'Saving…' : 'Apply') + '</button>' +
                     '<button type="button" class="ww-rd-cancel-btn" data-ww-nf-action="cancel"' + (wwRdNf.saving ? ' disabled' : '') + '>Cancel</button>' +
                     '</span>';
-                block = '<div id="wwRdNfError">' + (wwRdNf.error
+                block = '<div id="wwRdNfError" class="ww-rd-nf-error-slot">' + (wwRdNf.error
                     ? '<div class="ww-rd-edit-error" role="alert" data-ww-nf-notice="error">' + escapeHtml(wwRdNf.error) + '</div>' : '') + '</div>';
-                block += wwRdNfScopeHtml();   // the editor is where a value is typed: it must say what the value applies to here too
+                if (!WW_NF_CONSUMERS_MIGRATED) {   // the editor is where a value is typed: it must say so here too
+                    block += '<span class="ww-rd-nf-preview" data-ww-nf-notice="preview">Preview: calculations do not use this setting yet.</span>';
+                }
             } else {
                 const importedText = data.imported_text == null ? "none" : data.imported_text;
                 const shown = data.effective_hz == null
@@ -37660,7 +37655,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (wwRdNf.message) {
                     block += '<div class="ww-rd-edit-error" role="alert" data-ww-nf-notice="error">' + escapeHtml(wwRdNf.message) + '</div>';
                 }
-                block += wwRdNfScopeHtml();
+                if (!WW_NF_CONSUMERS_MIGRATED) {
+                    block += '<span class="ww-rd-nf-preview" data-ww-nf-notice="preview">Preview: calculations do not use this setting yet.</span>';
+                }
             }
             return '<div class="ww-rd-nf"' + attrs + '>' + label + '<div class="ww-rd-nf-cell">' + cell + '</div>' +
                 '<div class="ww-rd-nf-block">' + block + '</div>' + live + '</div>';
