@@ -85,6 +85,7 @@ treat it as informational, not as an implicit decision.
 | Phase 0 — backend/domain foundation design | Design complete (this document) |
 | **Phase 1 — COMTRADE-only upload + parsing + source/channel discovery** | **Implemented, deployed to DEV, UAT'd, and refined per UAT (2026-08-14)** — see "Phase 1 — Implementation Record" and "Phase 1 — UAT Refinement Record" below. |
 | Phase 1.5 — CSV/Excel + Import-Wizard-grade timestamp handling | **Planned / not yet implemented.** Scope defined below (§16); not yet approved for implementation — do not begin without a separate, explicit go-ahead. |
+| **Nominal Frequency — consolidated follow-up UAT** | **Deferred milestone (2026-11-28).** Owner UAT of the NF enhancement on DEV was PASS WITH CONDITIONS ([DEC-217 Amendment 4](DECISIONS.md#dec-217--a-recording-has-one-nominal-frequency-decided-by-one-shared-authority-nf-001--nf-1)); one consolidated follow-up UAT of every recording-following consumer is due **after the RMS Waveform Toggle enhancement is complete** — [NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md](NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md). Nothing in it is verified yet. |
 | Phases 2–9 | Not started — see [POWERWAVE_DISCOVERY.md — Proposed Migration Phases](POWERWAVE_DISCOVERY.md#proposed-migration-phases) for the original high-level sequencing; Phase 0/1/1.5 below supersede that section's Phase-0/1 framing with concrete detail |
 
 **Important scope correction (2026-08-14 governance cleanup)**: Phase 1 is

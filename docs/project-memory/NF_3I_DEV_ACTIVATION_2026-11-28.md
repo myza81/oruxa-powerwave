@@ -1,5 +1,7 @@
 # NF-3I — Nominal Frequency feature activation for DEV: implementation record
 
+> **UAT refinement (owner, 2026-11-28, DEC-217 Amendment 3):** the scope statement described in sections 2, 3, 4 and 6 below was **removed from the page** during DEV UAT of `e8000bc`. The setting's scope and limits stay documented here and in DEC-217 (the exclusions are unchanged). See section 9.
+
 Date: 2026-11-28. Status: **implemented and verified locally; awaiting owner review and interactive owner UAT.** Not pushed, merged or deployed. PROD is untouched and out of scope.
 
 ## 1. Decisions applied
@@ -72,3 +74,17 @@ DEV picks the change up through the existing path: merge to `main` -> CI (includ
 ## 8. Governance compliance (DEC-218)
 
 Documents consulted: AGENTS.md, CLAUDE.md, the project-memory README, DEC-217 (Amendments 1 and 2), DEC-218/219, NF-3A section 8 and 10, NF-2 and NF-3B gate records, the NF-3F/G/H record, `compose*.yaml`, the workflows and `scripts/deploy.sh`. Decisions preserved: DEC-217, O-1, O-3, DEC-219, the PU authorities, the NF-3E staleness policy. The only amendment is DEC-217 Amendment 2 (the owner's instructions). No unresolved policy conflict. Scope deviation: none.
+
+## 9. UAT refinement: the scope paragraph is removed from the page (2026-11-28)
+
+Requested by the owner during DEV UAT of `e8000bc`: remove the whole explanatory paragraph under the Nominal frequency row ("Used by this recording's frequency-based calculations and analyses ...") in both Auto and Manual modes, with its space, keeping the label, value, Auto/Manual controls and every contextual message, and the row's alignment with the other Recording Info rows. Strictly a UI change: no logic, engine, API, gate or staleness behaviour changed.
+
+**What changed (`frontend/index.html` only):** the paragraph helper, its constant and its CSS selector are gone (the unmigrated NF-2 preview branch, never rendered while `WW_NF_CONSUMERS_MIGRATED` is true, is restored to its original two sites). One CSS rule was extended: a block under the row that holds nothing visible, or only the empty error container the input is described by (now marked with the class `ww-rd-nf-error-slot`), takes no grid row. Without that, the editing state kept an empty zero-height row and its 4 px gap once the paragraph no longer filled the block.
+
+**Measured, before and after (Playwright geometry of the Recording Info table, all six states):** the label, value and Auto/Manual control keep exactly the same position and size; the label column stays aligned; the paragraph's 48.7 px block (3 wrapped lines) is gone; in the editing state the extra empty row track (7 to 6) is gone; the distance to the next row ("Channels") now equals the row's own height plus the table's 4 px row gap in every state, with a visible contextual block added only where one exists (Manual detail 16.2 px, validation error 31.7 px, unusable notice 40.5 px).
+
+**The scope, kept here as the authoritative statement:** the setting is used by this recording's RMS and power calculations, phasor and overcurrent analyses, compliance, event detection and RMS-based oscillation analysis. It is **not** used by automatic per-unit base evidence (C-17, O-3) or by the nominal comparison for natively analysed oscillation signals (the NF-3C behaviour retained by DEC-217 Amendment 2). Items 1 and 8 of the UAT checklist in section 6 no longer apply to the page.
+
+## 10. Owner UAT status (2026-11-28): PASS WITH CONDITIONS
+
+Recorded in [DEC-217 Amendment 4](DECISIONS.md#dec-217--a-recording-has-one-nominal-frequency-decided-by-one-shared-authority-nf-001--nf-1). The owner successfully exercised the Manual nominal-frequency configuration on DEV (`e8000bc`). Propagation to all calculated-channel and analysis interfaces is **not yet verified by the owner**, because the RMS channel's frequency dropdown does not give enough visibility to confirm recording-following behaviour; this is an outstanding verification item, **not a confirmed defect**. One consolidated follow-up UAT is deferred until after the RMS Waveform Toggle enhancement: [NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md](NF_CONSOLIDATED_FOLLOW_UP_UAT_2026-11-28.md). The UAT checklist in section 6 therefore covers the owner's configuration check only; the consumers' owner verification is that milestone.
