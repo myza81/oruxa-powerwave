@@ -1407,3 +1407,38 @@ class GroupHasNoMeasurementChannelsError(ImportServiceError):
     Voltage/Current channel for it to apply to."""
 
     code = "group_has_no_measurement_channels"
+
+
+# ---- RMS Waveform Toggle R3: cache and resource governor ----
+
+
+class RmsTooLargeError(ImportServiceError):
+    """An RMS series (or the eligibility work for it) larger than the governor can ever admit: more samples than the largest cacheable
+    entry, a uniform series whose transient computation exceeds the whole budget, or an irregular record above the irregular cap
+    (owner decision D4: refuse, never chunk). Nothing was computed. The recorded waveform is unaffected."""
+
+    code = "rms_too_large"
+
+
+class RmsBusyError(ImportServiceError):
+    """The RMS resource limits are momentarily exhausted (too many requests in flight, no compute slot or transient memory within the
+    queue timeout). Nothing was computed or cached; the caller may retry after `retry_after_s` seconds."""
+
+    code = "rms_busy"
+
+    def __init__(self, message: str, *, retry_after_s: int = 5) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
+class RmsComputationError(ImportServiceError):
+    """The RMS computation itself failed. Nothing was cached; every reservation was released."""
+
+    code = "rms_computation_failed"
+
+
+class RmsNotReleasedError(ImportServiceError):
+    """The RMS display is not released in this environment: production runs it only after the owner has approved production sizing of its
+    resource limits (`RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED`). Nothing was computed."""
+
+    code = "rms_display_not_released"

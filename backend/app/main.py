@@ -40,6 +40,7 @@ from app.services.measurement_group_registry import MeasurementGroupRegistry
 from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
+from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.per_unit_registry import PerUnitRegistry
 from app.services.preparation_session_registry import PreparationSessionRegistry
 from app.services.compliance_alignment_registry import ComplianceAlignmentRegistry
@@ -134,6 +135,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.nominal_frequency_access = NominalFrequencyAccess(
             app.state.workspace_registry, app.state.nominal_frequency_registry,
             manual_override_enabled=settings.nominal_frequency_manual_override_enabled)
+        # RMS Waveform Toggle R3: the process-local RMS display runtime -- the resource governor and the two discardable caches (RMS
+        # series, eligibility steps). Memory only; limits from `Settings.rms_display`. Evicted on every source, calculated-channel and
+        # workspace deletion (see the delete endpoints). See app.services.rms_series_service's module docstring.
+        app.state.rms_display = RmsDisplayRuntime(settings.rms_display, released=settings.rms_display_released)
         # Compliance Slice 3: a tenth/eleventh sibling in-memory registry
         # pair -- custom Reference Profiles and active Reference Layers.
         # Deliberately independent of every recording/Measurement

@@ -24,6 +24,7 @@ from app.services.current_group_config_registry import CurrentGroupConfigRegistr
 from app.services.engineering_context_registry import EngineeringContextRegistry
 from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
+from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.event_reconstruction_registry import EventReconstructionRegistry
 from app.services.event_reconstruction_service import remove_workspace_event_reconstruction_state
 from app.services.measurement_group_registry import MeasurementGroupRegistry
@@ -88,6 +89,10 @@ def get_nominal_frequency_registry(request: Request) -> NominalFrequencyRegistry
     return request.app.state.nominal_frequency_registry
 
 
+def get_rms_display_runtime(request: Request) -> RmsDisplayRuntime:
+    return request.app.state.rms_display
+
+
 def get_reference_profile_registry(request: Request) -> ReferenceProfileRegistry:
     return request.app.state.reference_profile_registry
 
@@ -130,6 +135,7 @@ def delete_workspace(
     event_reconstruction_registry: EventReconstructionRegistry = Depends(get_event_reconstruction_registry),
     measurement_side_registry: MeasurementSideRegistry = Depends(get_measurement_side_registry),
     nominal_frequency_registry: NominalFrequencyRegistry = Depends(get_nominal_frequency_registry),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> None:
     """Release every source this workspace owns.
 
@@ -201,6 +207,7 @@ def delete_workspace(
     engineering_context_registry.remove_workspace(workspace_id)
     measurement_side_registry.remove_workspace(workspace_id)  # D5A-2B2A: recording corrections and bay overrides
     nominal_frequency_registry.remove_workspace(workspace_id)  # NF-1: engineer nominal-frequency values
+    rms_display.evict_workspace(workspace_id)  # RMS Waveform Toggle R3: cached RMS series and eligibility steps
     voltage_group_config_registry.remove_workspace(workspace_id)
     current_group_config_registry.remove_workspace(workspace_id)
     remove_workspace_synchronization_state(workspace_id=workspace_id, registry=synchronization_registry)

@@ -46,6 +46,7 @@ from app.services.engineering_context_registry import EngineeringContextRegistry
 from app.services.engineering_context_service import prune_engineering_contexts_for_source
 from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
+from app.services.rms_series_service import KIND_CALCULATED, KIND_SOURCE, RmsDisplayRuntime
 from app.services.measurement_side_service import prune_orphan_group_overrides
 from app.services.errors import (
     AmbiguousSourceUploadError,
@@ -128,6 +129,10 @@ def get_measurement_side_registry(request: Request) -> MeasurementSideRegistry:
 
 def get_nominal_frequency_registry(request: Request) -> NominalFrequencyRegistry:
     return request.app.state.nominal_frequency_registry
+
+
+def get_rms_display_runtime(request: Request) -> RmsDisplayRuntime:
+    return request.app.state.rms_display
 
 
 def get_engineering_context_registry(request: Request) -> EngineeringContextRegistry:
@@ -791,6 +796,7 @@ def delete_source(
     engineering_context_registry: EngineeringContextRegistry = Depends(get_engineering_context_registry),
     measurement_side_registry: MeasurementSideRegistry = Depends(get_measurement_side_registry),
     nominal_frequency_registry: NominalFrequencyRegistry = Depends(get_nominal_frequency_registry),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> None:
     """Phase 5A (DEC-047, section 64): removing a source also removes
     every calculated channel grounded on it, directly or transitively --
@@ -836,10 +842,15 @@ def delete_source(
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)
     registry.remove(workspace_id, source_id)
-    remove_calculated_channels_for_source(
+    removed_calculated_ids = remove_calculated_channels_for_source(
         workspace_id=workspace_id, source_id=source_id, calc_registry=calc_registry,
         per_unit_registry=per_unit_registry,
     )
+    # RMS Waveform Toggle R3: everything derived from the recording, and from each calculated channel that went with it, is forgotten
+    # (and a computation still running for them can no longer be cached).
+    rms_display.evict_owner(workspace_id, KIND_SOURCE, source_id)
+    for calculated_id in removed_calculated_ids:
+        rms_display.evict_owner(workspace_id, KIND_CALCULATED, calculated_id)
     delete_source_per_unit_config(
         workspace_id=workspace_id, source_id=source_id,
         registry=per_unit_registry, source_registry=registry, calc_registry=calc_registry,

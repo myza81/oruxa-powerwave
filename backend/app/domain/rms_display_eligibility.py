@@ -14,13 +14,18 @@ The decision is a fixed sequence; the FIRST failing step decides the reason (sta
     4. frequency    the effective recording frequency (NF accessor) must be usable, else `nominal_frequency_unusable`. A calculated
                     channel that is stale because its recording's frequency has since changed is `calculated_channel_stale`
                     (the same refusal Option B applies to a new calculation on it). Never a local 50 Hz.
+    4b. capacity    (R3) a record the RMS display's resource limits could never admit is `rms_too_large`: the same answer the series service
+                    gives (owner decision D4: refuse, never chunk), asked before any expensive sample work. Only when a capacity test is
+                    supplied; the bare decision has none.
     5. window       `rms_prerequisites.check_rms_window_prerequisites`: `recording_too_short`, then `sampling_too_sparse`.
     6. form         `rms_prerequisites.classify_input_form`: a DECLARED rms/magnitude form -> `already_rms` / `already_magnitude`
                     (so a Calculated RMS channel is never converted again: no RMS-of-RMS); a DETECTOR verdict of rms/magnitude ->
                     `detector_magnitude_or_rms`; an inconclusive detector -> `detector_uncertain`.
 
-Steps 1-4 are cheap metadata checks. The samples are requested (through `load_samples`) only when step 5 is reached, and the detector
-runs only at step 6 and only when no form is declared.
+Steps 1-4 are cheap metadata checks. The samples are requested (through `load_samples`) only when the capacity or window step is reached,
+and the detector runs only at step 6 and only when no form is declared. Everything from 4b to 6 is a pure function of the samples, the
+declared form and the frequency, packaged as `evaluate_steps` so a caller may cache exactly that part (R3) and nothing that depends on
+live metadata.
 
 Known limitations of the detector, kept as documented current behaviour (thresholds untouched; not desired behaviour):
     * it reads at most the first second of a record (`MAX_SLICE_SECONDS`), so a channel that is idle noise for that long is
@@ -65,6 +70,7 @@ class RmsDisplayReason(StrEnum):
 
     CHANNEL_NOT_FOUND = "channel_not_found"
     CHANNEL_UNAVAILABLE = "channel_unavailable"
+    RMS_TOO_LARGE = "rms_too_large"
     QUANTITY_NOT_SUPPORTED = "quantity_not_supported"
     ANGLE_QUANTITY = "angle_quantity"
     CALIBRATION_INVALID = "calibration_invalid"
@@ -83,6 +89,7 @@ class RmsDisplayReason(StrEnum):
 REASON_MESSAGES: dict[RmsDisplayReason, str] = {
     RmsDisplayReason.CHANNEL_NOT_FOUND: "This is not an analog channel of the workspace.",
     RmsDisplayReason.CHANNEL_UNAVAILABLE: "The channel's samples are not available (for example its time bases are no longer compatible).",
+    RmsDisplayReason.RMS_TOO_LARGE: "This record is too large for the RMS display's resource limits; the recorded waveform is shown.",
     RmsDisplayReason.QUANTITY_NOT_SUPPORTED: "RMS display applies to Voltage and Current channels only.",
     RmsDisplayReason.ANGLE_QUANTITY: "An angle channel has no RMS value.",
     RmsDisplayReason.CALIBRATION_INVALID: "The channel's physical calibration is invalid, so its values are not converted.",
@@ -157,15 +164,42 @@ class RmsDisplayDecision:
         return None if self.reason is None else REASON_MESSAGES[self.reason]
 
 
+@dataclass(frozen=True, slots=True)
+class StepOutcome:
+    """The pure part of the decision (capacity, window prerequisites, form classification): a function of the samples, the declared form
+    and the frequency alone, so it may be cached. At most one of the three outcomes is set."""
+
+    too_large: bool = False
+    prerequisite_failure: RmsPrerequisiteFailure | None = None
+    classification: InputFormClassification | None = None
+
+
+def evaluate_steps(
+    declared_waveform_form: str, time: np.ndarray, values: np.ndarray, nominal_frequency_hz: float,
+    within_capacity: Callable[[np.ndarray], bool] | None = None,
+) -> StepOutcome:
+    """Capacity (when a test is supplied), then the window prerequisites, then the form classification: first failure decides."""
+    if within_capacity is not None and not within_capacity(time):
+        return StepOutcome(too_large=True)
+    failure = check_rms_window_prerequisites(time, nominal_frequency_hz)
+    if failure is not None:
+        return StepOutcome(prerequisite_failure=failure)
+    return StepOutcome(classification=classify_input_form(declared_waveform_form, time, values, nominal_frequency_hz))
+
+
+StepsFunction = Callable[[str, np.ndarray, np.ndarray, float], StepOutcome]
+
+
 def unresolved(reason: RmsDisplayReason) -> RmsDisplayDecision:
     """A channel that could not even be resolved (steps before 1): not eligible, nothing else known."""
     return RmsDisplayDecision(eligible=False, reason=reason)
 
 
 def decide_rms_display_eligibility(
-    facts: RmsDisplayFacts, load_samples: Callable[[], tuple[np.ndarray, np.ndarray]],
+    facts: RmsDisplayFacts, load_samples: Callable[[], tuple[np.ndarray, np.ndarray]], *, steps: StepsFunction | None = None,
 ) -> RmsDisplayDecision:
-    """The first failing step decides. `load_samples()` returns `(time, values)` and is called only when step 5 is reached."""
+    """The first failing step decides. `load_samples()` returns `(time, values)` and is called once, only when the first sample-dependent
+    step is reached. `steps` replaces `evaluate_steps` (R3: a cached, resource-governed version with a capacity test)."""
     qualifiers: list[str] = []
 
     def stop(reason: RmsDisplayReason, **form) -> RmsDisplayDecision:
@@ -191,13 +225,15 @@ def decide_rms_display_eligibility(
         return stop(RmsDisplayReason.CALCULATED_CHANNEL_STALE)
 
     time, values = load_samples()
-    failure = check_rms_window_prerequisites(time, facts.frequency.hz)
-    if failure is RmsPrerequisiteFailure.RECORDING_TOO_SHORT:
+    outcome = (steps or evaluate_steps)(facts.declared_waveform_form, time, values, facts.frequency.hz)
+    if outcome.too_large:
+        return stop(RmsDisplayReason.RMS_TOO_LARGE)
+    if outcome.prerequisite_failure is RmsPrerequisiteFailure.RECORDING_TOO_SHORT:
         return stop(RmsDisplayReason.RECORDING_TOO_SHORT)
-    if failure is RmsPrerequisiteFailure.SAMPLING_TOO_SPARSE:
+    if outcome.prerequisite_failure is RmsPrerequisiteFailure.SAMPLING_TOO_SPARSE:
         return stop(RmsDisplayReason.SAMPLING_TOO_SPARSE)
 
-    classification = classify_input_form(facts.declared_waveform_form, time, values, facts.frequency.hz)
+    classification = outcome.classification
     form = {
         "form_outcome": classification.outcome.value, "form_basis": classification.basis.value,
         "detector_result": classification.detector_result,

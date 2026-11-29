@@ -16,12 +16,21 @@ Authorities reused, not re-implemented:
 
 A batch never fails as a whole: a channel that cannot be resolved is reported as `channel_not_found` / `channel_unavailable` and the
 rest are still decided.
+
+Resource protection (R3, optional `runtime`): the request holds one of the few in-flight eligibility slots (one more is refused at once,
+`rms_busy`); the pure sample-dependent steps (capacity, window prerequisites, form classification) are served from the eligibility-step
+cache when the same samples were already examined at the same frequency, and otherwise run under a reservation of the shared transient
+budget (`eligibility_bytes_per_sample x samples`), so eligibility work can neither exceed nor bypass the budget the RMS computation
+uses. The metadata steps (calibration, frequency, staleness, time-base validity) are never cached. Without a runtime the behaviour is
+exactly R1's.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Sequence
+
+import numpy as np
 
 from app.domain.calculated_channel import ChannelRef
 from app.domain.channel_classification import ENGINEERING_QUANTITY_CURRENT_ANGLE, ENGINEERING_QUANTITY_VOLTAGE_ANGLE
@@ -33,7 +42,9 @@ from app.domain.rms_display_eligibility import (
     RmsDisplayDecision,
     RmsDisplayFacts,
     RmsDisplayReason,
+    StepOutcome,
     decide_rms_display_eligibility,
+    evaluate_steps,
     unresolved,
 )
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
@@ -42,6 +53,9 @@ from app.services.calculated_channel_staleness import first_stale_input
 from app.services.calculated_timing_service import get_calculated_result
 from app.services.errors import CalculatedChannelNotFoundError, ImportServiceError, SourceNotFoundError
 from app.services.nominal_frequency_access import NominalFrequencyAccess, SourceFrequency
+from app.services.rms_governor import within_capacity
+from app.services.rms_series_cache import fingerprint_of
+from app.services.rms_series_service import KIND_CALCULATED, KIND_SOURCE, RmsDisplayRuntime
 from app.services.workspace_registry import WorkspaceRegistry
 
 _ANGLE_QUANTITIES = frozenset({ENGINEERING_QUANTITY_VOLTAGE_ANGLE, ENGINEERING_QUANTITY_CURRENT_ANGLE})
@@ -77,8 +91,32 @@ def _source_calibration(active, channel_name: str) -> CalibrationOutcome:
     return _outcome_from_authorities([full.calibration_authority])
 
 
+def _governed_steps(runtime: RmsDisplayRuntime | None, workspace_id: str, kind: str, owner_id: str, channel: str, samples_owner):
+    """`None` (the bare R1 steps) without a runtime; otherwise the cached, governed version of the pure sample-dependent steps."""
+    if runtime is None:
+        return None
+
+    def steps(declared: str, time: np.ndarray, values: np.ndarray, hz: float) -> StepOutcome:
+        key = (workspace_id, kind, owner_id, channel, float(hz), declared)
+        fingerprint = fingerprint_of(time)
+        found = runtime.step_cache.lookup(key, samples_owner, fingerprint)
+        if found is not None:
+            return found
+        epoch = runtime.epochs.current(workspace_id)
+        if not within_capacity(time, runtime.limits):                     # reads the time axis in blocks, allocates nothing sizeable
+            outcome = StepOutcome(too_large=True)
+        else:
+            with runtime.governor.reserve(runtime.limits.eligibility_bytes_per_sample * int(time.shape[0])):
+                outcome = evaluate_steps(declared, time, values, hz)
+        runtime.step_cache.store(key, samples_owner, fingerprint, outcome, epoch)
+        return outcome
+
+    return steps
+
+
 def _evaluate_source(
     workspace_id: str, ref: ChannelRef, *, source_registry: WorkspaceRegistry, frequency_access: NominalFrequencyAccess,
+    runtime: RmsDisplayRuntime | None = None,
 ) -> RmsDisplayChannelResult:
     active = source_registry.get(workspace_id, ref.source_id)
     summary = None if active is None else next((ch for ch in active.metadata.analog_channels if ch.name == ref.channel_name), None)
@@ -95,12 +133,13 @@ def _evaluate_source(
         data = active.record.waveform_data
         return data["time"].to_numpy(), data[ref.channel_name].to_numpy()
 
-    return RmsDisplayChannelResult(ref, decide_rms_display_eligibility(facts, load_samples), frequency)
+    steps = _governed_steps(runtime, workspace_id, KIND_SOURCE, ref.source_id, ref.channel_name, active.record.waveform_data)
+    return RmsDisplayChannelResult(ref, decide_rms_display_eligibility(facts, load_samples, steps=steps), frequency)
 
 
 def _evaluate_calculated(
     workspace_id: str, ref: ChannelRef, *, source_registry: WorkspaceRegistry, calc_registry: CalculatedChannelRegistry,
-    frequency_access: NominalFrequencyAccess,
+    frequency_access: NominalFrequencyAccess, runtime: RmsDisplayRuntime | None = None,
 ) -> RmsDisplayChannelResult:
     channel = calc_registry.get(workspace_id, ref.calculated_channel_id)
     if channel is None:
@@ -118,22 +157,33 @@ def _evaluate_calculated(
         engineering_type=channel.engineering_type, engineering_quantity_is_angle=False, declared_waveform_form=channel.waveform_form,
         calibration=calibration, frequency=_frequency_facts(frequency), stale=stale,
     )
-    return RmsDisplayChannelResult(ref, decide_rms_display_eligibility(facts, lambda: (channel.time, channel.values)), frequency)
+    steps = _governed_steps(runtime, workspace_id, KIND_CALCULATED, ref.calculated_channel_id, "", channel.values)
+    return RmsDisplayChannelResult(ref, decide_rms_display_eligibility(facts, lambda: (channel.time, channel.values), steps=steps), frequency)
 
 
 def evaluate_rms_display_eligibility(
     workspace_id: str, refs: Sequence[ChannelRef], *, source_registry: WorkspaceRegistry, calc_registry: CalculatedChannelRegistry,
-    frequency_access: NominalFrequencyAccess,
+    frequency_access: NominalFrequencyAccess, runtime: RmsDisplayRuntime | None = None,
 ) -> list[RmsDisplayChannelResult]:
-    """One result per reference, in the order given. The caller bounds the batch and rejects duplicates before calling."""
+    """One result per reference, in the order given. The caller bounds the batch and rejects duplicates before calling. With a `runtime`
+    the whole batch holds one in-flight eligibility slot (`RmsBusyError` when none is free) and its sample work is cached and governed."""
+    if runtime is None:
+        return _evaluate_all(workspace_id, refs, source_registry, calc_registry, frequency_access, None)
+    with runtime.governor.eligibility_request():
+        return _evaluate_all(workspace_id, refs, source_registry, calc_registry, frequency_access, runtime)
+
+
+def _evaluate_all(workspace_id, refs, source_registry, calc_registry, frequency_access, runtime) -> list[RmsDisplayChannelResult]:
     results: list[RmsDisplayChannelResult] = []
     for ref in refs:
         try:
             if ref.kind == "source":
-                result = _evaluate_source(workspace_id, ref, source_registry=source_registry, frequency_access=frequency_access)
+                result = _evaluate_source(
+                    workspace_id, ref, source_registry=source_registry, frequency_access=frequency_access, runtime=runtime)
             else:
                 result = _evaluate_calculated(
-                    workspace_id, ref, source_registry=source_registry, calc_registry=calc_registry, frequency_access=frequency_access)
+                    workspace_id, ref, source_registry=source_registry, calc_registry=calc_registry, frequency_access=frequency_access,
+                    runtime=runtime)
         except (SourceNotFoundError, CalculatedChannelNotFoundError):
             result = RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.CHANNEL_NOT_FOUND), None)
         results.append(result)

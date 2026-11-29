@@ -134,9 +134,10 @@ class TestItIsIsolated:
         for name in ("api/v1/sources.py", "api/v1/calculated_channels.py", "services/waveform_service.py"):
             assert "value_representation" not in (APP / name).read_text(encoding="utf-8"), name
 
-    def test_no_cache_or_concurrency_machinery_was_introduced(self):
+    def test_the_r1_modules_hold_no_lock_thread_or_cache_of_their_own(self):
+        """R1 introduced none; R3 (owner-approved) added the cache and the governor as SEPARATE modules the eligibility service merely uses
+        (`app.services.rms_governor`, `rms_series_cache`, `rms_series_service`; guarded by `test_rms_display_r3_guards.py`)."""
         for key, path in NEW_MODULES.items():
             names = imported_names(path)
-            assert not [n for n in names if n.split(".")[0] in ("threading", "asyncio", "concurrent", "multiprocessing", "functools")
-                        and n not in ("functools",)], key
-            assert not [n for n in names if n.endswith(("lru_cache", "cache"))], key
+            assert not [n for n in names if n.split(".")[0] in ("threading", "asyncio", "concurrent", "multiprocessing")], key
+            assert not [n for n in names if n.endswith(("functools.lru_cache", "functools.cache"))], key

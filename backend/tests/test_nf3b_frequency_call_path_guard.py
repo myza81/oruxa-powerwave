@@ -61,6 +61,7 @@ FREQUENCY_KEYS = {
 #: G3. Every numeric literal equal to 50, 60 or 0.02 (a hard-coded fundamental or window length would be one of these).
 #: value = (count, class, note)
 NUMERIC_LITERALS = {
+    "config.py": (1, "K", "RMS Waveform Toggle R3: the default per-workspace cache quota, 50 percent (unrelated to a frequency)"),
     "domain/auto_base_evidence.py": (2, "K", "0.02 kV tolerance; 60 kV in a standard-voltage table"),
     # NF-3H retired the two power kernels' `nominal_frequency_hz=50.0` defaults (C-12): the frequency is a required argument; the two literals and this row are gone.
     "domain/damping_estimation.py": (1, "K", "0.02 envelope floor fraction"),

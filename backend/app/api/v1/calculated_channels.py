@@ -63,6 +63,7 @@ from app.services.engineering_context_registry import EngineeringContextRegistry
 from app.services.errors import ImportServiceError, InvalidCalibrationAuthorityError
 from app.services.calculated_channel_staleness import frequency_staleness
 from app.services.nominal_frequency_access import NominalFrequencyAccess
+from app.services.rms_series_service import KIND_CALCULATED, RmsDisplayRuntime
 from app.services.line_to_line_voltage_service import (
     create_line_to_line_voltage_channels,
     list_line_to_line_readiness,
@@ -166,6 +167,10 @@ def get_current_group_config_registry(request: Request) -> CurrentGroupConfigReg
 
 def get_nominal_frequency_access(request: Request) -> NominalFrequencyAccess:
     return request.app.state.nominal_frequency_access
+
+
+def get_rms_display_runtime(request: Request) -> RmsDisplayRuntime:
+    return request.app.state.rms_display
 
 
 def get_engineering_context_registry(request: Request) -> EngineeringContextRegistry:
@@ -402,6 +407,7 @@ def delete_channel(
     calculated_channel_id: str,
     calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
     per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> None:
     """Section 25/63: BLOCKED (never a silent cascade) if another
     calculated channel still depends on this one."""
@@ -413,6 +419,7 @@ def delete_channel(
         )
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
+    rms_display.evict_owner(workspace_id, KIND_CALCULATED, calculated_channel_id)       # RMS Waveform Toggle R3
 
 
 @router.get("/{calculated_channel_id}/waveform", response_model=CalculatedWaveformRangeOut)
