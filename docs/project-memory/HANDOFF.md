@@ -8,7 +8,20 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-11-29** — RMS Waveform Toggle slice R1 (backend display eligibility) implemented locally on `feature/rms-display-r1-eligibility` and awaiting owner review (first section below); `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+Last updated: **2026-11-29** — RMS Waveform Toggle slice R3 (cache and resource governor) implemented locally on `feature/rms-display-r3-cache-governor` and awaiting owner review (first section below); R1 accepted; `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+
+---
+
+## RMS Waveform Toggle — R3 cache and resource governor (2026-11-29)
+
+[BUILT] Branch `feature/rms-display-r3-cache-governor`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r3`, functional commit `20b6782`, stacked on the R1 documentation HEAD `b79762c` (R1 itself is accepted; `main` is `f120f9b`). Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md](RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md).
+
+- New: `services/rms_governor.py` (admission, in-flight, compute slot, transient budget), `services/rms_series_cache.py` (series cache, eligibility-step cache, epochs), `services/rms_series_service.py` (`lease_series`, single flight, runtime), `RmsDisplayLimits` in `config.py`, three errors, `tests/perf/rms_display_benchmark.py`. Eviction hooks in the three delete endpoints; the R1 eligibility endpoint is now governed (503 `rms_busy`) and cached (only the pure steps) and reports `rms_too_large`.
+- Verified: 166 new tests, 49/50 injected regressions caught (the survivor was equivalent and removed), one full backend run 17,336 passed / 411 skipped / 0 failed. Benchmark (workstation, 2 cores pinned, **not the VPS**): a 2,097,152-sample uniform series in 0.23 s, cached 0.4 ms; a pane of 6 × 561,737 samples 0.33 s first, 1 ms cached; 16 callers → 8 served / 8 refused / 1 computation.
+- Findings to read before R2: admission estimates raised to 128 / 58 / 20 B/sample after verification (irregular measured up to 52 vs the approved 45); the irregular path degrades other requests while it runs; estimates verified on Windows only.
+- Limits (initial DEV values, configurable): cache 128 MiB, quota 50%, largest entry 32 MiB, transient 256 MiB, 1 compute slot, in-flight 8 / 2, irregular cap 1,000,000, queue 15 s. Ceiling of the feature itself 384 MiB against 2,568 MiB observed available on the DEV VPS (point-in-time).
+
+[NEXT] Owner reviews R3 and decides **D5** (`value_representation=native|rms`). R2 (the eight display endpoints on `lease_series`) follows on approval; then R4 (D1–D3, D7; mandatory loading-state acceptance) and R5. Still due: the consolidated Nominal Frequency follow-up UAT after the toggle.
 
 ---
 

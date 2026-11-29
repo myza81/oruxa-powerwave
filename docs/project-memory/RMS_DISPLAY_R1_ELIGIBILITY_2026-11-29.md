@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-29
 **Branch / worktree:** `feature/rms-display-r1-eligibility`, `D:\Programming\oruxa-powerwave\.local-data\rms-r1` (from accepted `main` `f120f9b`)
-**Status:** implemented and verified locally. **Not pushed, merged or deployed.** Stopped for owner review; R3 has not been started.
+**Status:** implemented and verified locally; **accepted by the owner on 2026-11-29** with the documented regression qualifications (interpretations approved; see [RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md](RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md), section 1). **Not pushed, merged or deployed.**
 **Authority:** the owner's "RMS Waveform Toggle R1 Implementation Authorisation" (2026-11-29): the R1 brief approved with clarifications (64 channels per request; Voltage and Current scope; reuse of the shared authorities; no frontend, caching or concurrency work).
 
 Labels follow the project convention: **[FACT]** verified, **[PROPOSAL]** not yet decided, **[OPEN]** needs an owner decision.
