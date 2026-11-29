@@ -8,7 +8,22 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-11-28** — Nominal Frequency owner UAT recorded as PASS WITH CONDITIONS, consolidated follow-up UAT deferred until after the RMS Waveform Toggle (first section below); UI refinement (scope paragraph removed) implemented locally on `feature/nf-ui-remove-scope-note`; PR #15 (NF-1..NF-3I) is merged into `main` as `e8000bc` and deployed to DEV. Earlier engineering handoffs follow.
+Last updated: **2026-11-29** — RMS Waveform Toggle slice R1 (backend display eligibility) implemented locally on `feature/rms-display-r1-eligibility` and awaiting owner review (first section below); `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+
+---
+
+## RMS Waveform Toggle — R1 backend display eligibility (2026-11-29)
+
+[BUILT] Branch `feature/rms-display-r1-eligibility`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r1`, functional commit `dbf49d5` on `main` `f120f9b`. Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md](RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md).
+
+- New: `domain/rms_display_eligibility.py` (pure decision), `services/rms_display_service.py`, `schemas/rms_display.py`, `api/v1/rms_display.py`, two lines in `main.py`. Existing services unchanged; three inventory tripwires gained reviewed entries.
+- Contract: `POST .../rms-display/eligibility`, 1–64 channels, first failing step decides, one result per channel in request order; frequency always from `NominalFrequencyAccess` with its provenance reported; no frequency in the request.
+- Verified: 173 new tests, 24/24 injected regressions caught, one full backend run (17,168 passed, 411 skipped, 2 tripwires fixed). Measured cost: ~3 s for 64 channels of 561,750 samples (workstation, no cache by design).
+- Limits: four detector false rejections (existing, not desired); no cache or governor until R3; DEV VPS figures unknown.
+
+[NEXT] Owner reviews R1. R3 (cache + resource governor) follows on approval; then R2, R4, R5. D4 and the DEV VPS resource figures gate R3; D5 gates R2; D1–D3 and D7 gate R4.
+
+[MANDATORY, R4] The owner's loading-state requirement (LS-01 to LS-10) and its UAT rows are recorded in [RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md](RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md); implement it in the frontend slice, not before. The consolidated Nominal Frequency follow-up UAT is still due after the toggle.
 
 ---
 

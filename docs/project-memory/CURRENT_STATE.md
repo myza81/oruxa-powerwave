@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## RMS Waveform Toggle — R1 backend display eligibility implemented; local, awaiting owner review (2026-11-29)
+
+[BUILT] Slice R1 (branch `feature/rms-display-r1-eligibility`, functional commit `dbf49d5`, from `main` `f120f9b`): one read-only endpoint, `POST /api/v1/workspaces/{ws}/rms-display/eligibility`, says per Voltage or Current channel whether the Waveform page may show a one-cycle RMS (limit **64 channels per request**; oversized and duplicate batches fail validation before any detector runs). It computes and returns no RMS value, writes and caches nothing, has no override, and touches neither the frontend nor the waveform path. First failing step decides: quantity (Power, Frequency and every other quantity are `quantity_not_supported`) → angle → calibration → the effective nominal frequency (`NominalFrequencyAccess`; declared, assumed, Manual or a typed `nominal_frequency_unusable`; stale calculated channels) → window prerequisites → input form (a declared RMS or magnitude channel is never converted again). Reuses R0, the unchanged detector, the Calculated Channels calibration gate and the NF-3E staleness authority. 173 new tests; 24 of 24 injected regressions caught; one full backend run 17,168 passed, 411 skipped, 2 reviewed inventory tripwires updated. Record: [RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md](RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md).
+
+[LIMITS] The four documented detector false rejections remain as existing limitations, not desired behaviour; no cache or governor yet (a 64-channel batch of the largest checked-in records costs about 3 s on a workstation); the DEV VPS limits are still unmeasured. **Not pushed, merged or deployed.** R3 (cache and resource protection) is next and starts only on owner approval.
+
+[ACCEPTANCE] The owner's loading-state requirement (a centred spinner with stage text, dimmed waveform, no layout shift, no duplicate requests, outdated responses ignored, no artificial delay) is a **mandatory frontend acceptance requirement for R4** with its owner-UAT rows, all not yet verified: [RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md](RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md). The consolidated Nominal Frequency follow-up UAT stays mandatory after the toggle is complete.
+
 ## Per-Unit workstream — owner UAT passed; accepted and frozen (2026-11-27)
 
 [UAT] The owner accepted the Per-Unit migration (PU-MIG S1–S6), DEC-219, the W-1 auto-base alignment and the final Voltage-configuration UI simplification
