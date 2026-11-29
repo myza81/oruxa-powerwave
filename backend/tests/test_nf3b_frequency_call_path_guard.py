@@ -110,6 +110,9 @@ ACCESS_IMPORTERS = {
     # NF-3E closeout: compliance execution takes the accessor (type only) so a NEW assessment can refuse a stale calculated input through the
     # shared staleness authority; it never reads a frequency itself.
     "services/compliance_series.py",
+    # RMS Waveform Toggle R1: the display-eligibility service asks the accessor for the effective frequency of each channel's recording (declared,
+    # assumed or Manual; usable or not) and reports it; the router hands it the accessor. Neither reads the imported value or defaults a frequency.
+    "services/rms_display_service.py", "api/v1/rms_display.py",
 }
 #: Files that may mention the registry at all; of these only the service layer may READ it (lifecycle removal is the rest).
 REGISTRY_USERS = {
@@ -267,7 +270,10 @@ class TestTheAuthorityCannotBeBypassed:
                          "services/calculated_channel_staleness.py",                  # NF-3E: ORIGIN_* names for the reason text only
                          # NF-3G (O-9): the classifier applies the shared multi-recording agreement rule (`agreed_frequency`), which lives in the
                          # domain module so no domain code imports a service; it reads no registry and resolves nothing.
-                         "domain/oscillation_classification.py"}
+                         "domain/oscillation_classification.py",
+                         # RMS Waveform Toggle R1: the pure eligibility decision names the assumed-default origin (a vocabulary constant) to raise the
+                         # `nominal_frequency_assumed` qualifier; it resolves nothing and reads no registry.
+                         "domain/rms_display_eligibility.py"}
 
     def test_the_server_side_gate_is_read_from_settings_by_one_place(self):
         users = sorted(rel for rel, _ in _files(APP_DIR) if "nominal_frequency_manual_override_enabled" in (APP_DIR / rel).read_text(encoding="utf-8"))

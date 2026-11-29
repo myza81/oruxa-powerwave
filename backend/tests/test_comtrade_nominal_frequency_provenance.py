@@ -195,8 +195,12 @@ class TestExistingConventionIsReused:
             "domain/metadata.py",
             "domain/nominal_frequency.py",  # NF-1: the one recording-level resolver (DEC-217), the reviewed new reader
             "domain/oscillation_classification.py",
+            # RMS Waveform Toggle R1: the pure eligibility decision and its schema NAME the `nominal_frequency_assumed` qualifier they report; neither reads
+            # the provenance flag (the effective frequency, and whether it is assumed, comes from the central accessor).
+            "domain/rms_display_eligibility.py",
             "providers/ben/provider.py",
             "providers/comtrade.py",
+            "schemas/rms_display.py",
             "services/oscillation_cross_signal_service.py",
             "services/oscillation_damping_service.py",
             # NF-3C: oscillation_representation_service is gone from this list -- it asks the central accessor and no longer reads the flag.
