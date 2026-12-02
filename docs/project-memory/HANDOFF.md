@@ -8,9 +8,17 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-02** — RMS Waveform Toggle slice R5 (OpenAPI description, annotation placement, release visibility, final verification) complete locally on `feature/rms-display-r5-final-verification` and awaiting the owner's final R5 review (first section below; R4 accepted with qualifications); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-03** — RMS Waveform Toggle merged (PR #17, `93f8e62`) and deployed to DEV; awaiting owner UAT and controlled DEV performance verification (first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
+
+## RMS Waveform Toggle — merged and deployed to DEV (2026-12-03)
+
+[DONE] PR #17 merged `93f8e62`; DEV deployment run `46910143631` (attempt 1 SSH timeout, attempt 2 success after the owner restored connectivity); DEV `/health` `93f8e62`, flags `nominalFrequencyOverride` + `rmsDisplay` on, served frontend identical to `main`, 12 RMS variants and the refusals in `/openapi.json`, API smoke 16/16. Record: [RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md](RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md).
+
+- Gotchas: the DEV hosts are `api.dev.powerwave.oruxa.uk` / `dev.powerwave.oruxa.uk` (curl works, headless browsers and Python TLS do not behind Zscaler); a failed deploy job is retried with `gh run rerun <id> --failed`; any merge to `main` auto-redeploys DEV and clears workspace state; the cursor-values request fields are `cursor_a_time` / `cursor_b_time`.
+
+[NEXT] Owner UAT on DEV (RMS checklist, then the consolidated Nominal Frequency UAT); controlled DEV performance verification with the owner's read-only VPS measurements; no further development until UAT.
 
 ## RMS Waveform Toggle — R5 final verification (2026-12-02)
 
@@ -22,7 +30,7 @@ Last updated: **2026-12-02** — RMS Waveform Toggle slice R5 (OpenAPI descripti
 - Gotchas: a bare `featureFlags` assertion in two older tests was adapted to `nominalFrequencyOverride`; the entrypoint test matrix needs `RELAY_REVIEW_SIGNING_KEY` for production inputs and takes ~90 s (real `sh` per case); a full browser run rewrites tracked `docs/project-memory/evidence/*.png` (restore with `git checkout -- docs/project-memory/evidence`); `nf2_recording_details_nominal_frequency.spec.js:170/:194` fail intermittently on `f120f9b` (upload helper counts the list before it settles); stale Python servers from another worktree (ic01 runtime, ports 31542/31543) are not ours.
 - Regression reconciliation: six reproduced baseline failures accepted; Mho circle and PULU-09 are unreproduced observations.
 
-[NEXT] Owner reviews R5 and decides on push / PR / merge / DEV deployment; then the DEV performance plan (owner supplies read-only VPS measurements), the RMS owner UAT, and then the consolidated NF follow-up UAT.
+[NEXT] (superseded by the section above) then the DEV performance plan (owner supplies read-only VPS measurements), the RMS owner UAT, and then the consolidated NF follow-up UAT.
 
 ## RMS Waveform Toggle — R4 frontend pane control (2026-12-02)
 

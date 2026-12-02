@@ -9,7 +9,15 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## RMS Waveform Toggle — R5 final verification complete; local, awaiting the owner's final R5 acceptance review (2026-12-02)
+## RMS Waveform Toggle — merged (PR #17, `93f8e62`) and deployed to DEV; awaiting owner UAT and controlled DEV performance verification (2026-12-03)
+
+[DONE] R5 accepted by the owner. PR #17 merged with a merge commit **`93f8e62`** (lineage R1/R3/R2/R4/R5 on `f120f9b`; Linux CI 17,464 passed / 410 skipped / 0 failed; post-merge CI green). The automatic DEV deployment failed once on an SSH timeout (VPS unreachable, connectivity), was re-run after the owner confirmed connectivity and **succeeded**: DEV `/health` reports `93f8e62`; `/config.js` carries `featureFlags: { nominalFrequencyOverride: true, rmsDisplay: true }`; the served `index.html` is byte-identical to `main`; `/openapi.json` documents the RMS variants and refusals. Live DEV API smoke: **16/16 passed** (eligibility, RMS waveform at 50 Hz, cursor, peak, annotation anchor, original-sample preservation, ENG/PU and Nominal Frequency APIs, typed refusals). Record: [RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md](RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md).
+
+[OPEN] (1) Owner hands-on UAT on DEV: [RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md](RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md) (A–E, UAT-LS-1..9; **all not yet verified by the owner**). (2) Then the consolidated Nominal Frequency follow-up UAT (Nominal Frequency stays PASS WITH CONDITIONS until it is done). (3) Controlled DEV performance verification per [RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md](RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md): not started; needs the owner's recordings, a quiet window and read-only VPS measurements; limits unchanged; DEV measurements kept apart from workstation figures. (4) Deferred: the narrow-width Annotations drawer obstruction ([BACKLOG_ANNOTATIONS_DRAWER_NARROW_WIDTH_OBSTRUCTION_2026-12-02.md](BACKLOG_ANNOTATIONS_DRAWER_NARROW_WIDTH_OBSTRUCTION_2026-12-02.md)); Mho circle and PULU-09 remain unreproduced observations.
+
+[CAUTION] A redeploy (also the automatic one after any merge to `main`) clears DEV's ephemeral workspace state; land no further merge until UAT and the performance run are done. RMS is not released in PROD; PROD untouched and not inspected.
+
+## RMS Waveform Toggle — R5 final verification complete (accepted 2026-12-02)
 
 [ACCEPTED] R4 accepted with qualifications (D1, D2, D3, D7, request coordination, LS-01..LS-10); the six reproduced baseline browser failures accepted; the Mho circle (`distance_protection_analysis.spec.js:574`) and PULU-09 failures of the combined run are **unreproduced observations** (suspected timing/load), not confirmed baseline failures; the annotation placement and RMS release-visibility corrections accepted subject to the focused results (now green except one baseline-reproduced failure).
 
@@ -21,7 +29,7 @@
 
 [READY] One history-preserving Pull Request and the DEV deployment / DEV performance plan: [RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md](RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md). Owner UAT checklist (UAT-LS-1..9 and A–E, all **not yet verified by the owner**): [RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md](RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md); the consolidated Nominal Frequency UAT runs after it.
 
-[OPEN] Owner's final R5 acceptance; authorisation to push, open the PR, merge and deploy DEV (none done); DEV resource measurements are supplied by the owner read-only after deployment. PROD untouched and not inspected; RMS not released there. **Not pushed, merged or deployed.**
+[OPEN] Owner's final R5 acceptance; authorisation to push, open the PR, merge and deploy DEV (none done); DEV resource measurements are supplied by the owner read-only after deployment. PROD untouched and not inspected; RMS not released there. Superseded by the section above: merged and deployed to DEV.
 
 ## RMS Waveform Toggle — R4 frontend Waveform / RMS pane control implemented; accepted with qualifications (2026-12-02)
 
