@@ -126,10 +126,9 @@ class TestNoFrequencyOfItsOwn:
 
 
 class TestScopeOfTheSlice:
-    def test_the_frontend_is_untouched_and_the_services_take_no_representation_parameter(self):
+    def test_the_services_take_no_representation_parameter(self):
         """R3 added no endpoint parameter. (R2 added `value_representation` to the eight endpoints; its boundary is guarded in
-        `test_rms_display_r2_guards.py`: the services receive only a pre-computed series.)"""
-        text = (BACKEND.parent / "frontend" / "index.html").read_text(encoding="utf-8")
-        assert "rms-display" not in text and "rmsDisplay" not in text and "value_representation" not in text
+        `test_rms_display_r2_guards.py`: the services receive only a pre-computed series. R4 added the frontend, guarded in
+        `test_frontend_rms_waveform_toggle.py`.)"""
         for rel in ("services/waveform_service.py", "services/calculated_channel_service.py", "api/v1/rms_display.py"):
             assert "value_representation" not in (APP / rel).read_text(encoding="utf-8"), rel

@@ -128,9 +128,7 @@ class TestItIsIsolated:
         assert "app.domain.rms_prerequisites.check_rms_window_prerequisites" in imported_names(NEW_MODULES["domain"])
         assert "app.domain.rms_prerequisites.classify_input_form" in imported_names(NEW_MODULES["domain"])
 
-    def test_this_backend_only_slice_leaves_the_frontend_untouched(self):
-        text = FRONTEND_INDEX.read_text(encoding="utf-8")
-        assert "rms-display" not in text and "rmsDisplay" not in text and "value_representation" not in text
+    # (R4 added the frontend; its boundary is guarded in `test_frontend_rms_waveform_toggle.py`.)
 
     def test_the_representation_parameter_is_confined_to_the_eight_endpoints_their_scope_and_schemas(self):
         """R2 (D5) added `value_representation`; it must stay out of the services (they only receive a pre-computed series), the eligibility

@@ -127,8 +127,10 @@ REGISTRY_READ_METHODS = {"get", "snapshot", "revision", "set", "clear", "count"}
 
 #: G6. The frontend (`frontend/index.html`): exact occurrence counts of every frequency token. NF-3A C-22..C-24 and the NF-2 block.
 FRONTEND_TOKENS = {
-    "nominal_frequency_hz": 9,
-    "nominal_frequency(bare)": 11,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload)
+    # RMS Waveform Toggle R4: +2 / +3 -- the pane reads the effective frequency and its origin that the eligibility answer and an RMS waveform
+    # response REPORT (`nominal_frequency_hz`, `_origin`, `_revision`), only to label the "RMS" chip and its tooltip. It never sends, stores or defaults a frequency.
+    "nominal_frequency_hz": 11,
+    "nominal_frequency(bare)": 14,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload); R4: +3 (see above)
     "nominalFrequency": 56,          # NF-3C: +2 (the dormant facts card takes an optional `nominalFrequencyInfo`); NF-3E: +23 (O-8 builder authority)
     "reference_frequency": 2,
     "nominalFrequencyOverride": 2,

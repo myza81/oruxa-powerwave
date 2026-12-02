@@ -5968,6 +5968,23 @@
         #viewWaveform .ww-pane-unit-mode button:hover { color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); }
         #viewWaveform .ww-pane-unit-mode button[aria-pressed="true"] { color: var(--text); background: var(--hover-tint); }
         #viewWaveform .ww-pane-unit-mode button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        /* RMS Waveform Toggle (R4): the per-pane Waveform / RMS control, drawn like the Voltage Display control beside it. The pressed segment is
+           marked by shape (an underline bar) as well as by colour, so the state never depends on colour alone. */
+        #viewWaveform .ww-pane-repr { display: flex; align-items: center; gap: 5px; flex: none; padding-right: 8px; border-right: 1px solid var(--panel-border); }
+        #viewWaveform .ww-pane-repr[hidden] { display: none; }
+        #viewWaveform .ww-pane-repr .theme-toggle { padding: 0; gap: 2px; border: 0; background: transparent; box-shadow: none; }
+        #viewWaveform .ww-pane-repr button { display: inline-flex; align-items: center; justify-content: center; flex: none;
+            width: auto; min-width: 34px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 999px;
+            color: var(--text-dim); background: transparent; font-size: 10px; position: relative; box-shadow: none; }
+        #viewWaveform .ww-pane-repr button .ww-icon { width: 14px; height: 14px; }
+        #viewWaveform .ww-pane-repr button:hover { color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); }
+        #viewWaveform .ww-pane-repr button[aria-pressed="true"] { color: var(--text); background: var(--hover-tint); border-color: var(--panel-border);
+            box-shadow: inset 0 -2px 0 currentColor; }
+        #viewWaveform .ww-pane-repr button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+        #viewWaveform .ww-pane-repr button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        #viewWaveform .ww-repr-chip { display: inline-flex; align-items: center; margin-left: 4px; padding: 0 5px; height: 14px; border: 1px solid var(--panel-border);
+            border-radius: 999px; font-size: 9px; line-height: 12px; color: var(--text-dim); white-space: nowrap; }
+        #viewWaveform .ww-repr-chip[data-repr-chip="rms"] { color: var(--text); }
         /* WUI-003: presentation belongs to Waveform, including unified lanes.
            Plotly's height, margins, data and axis authority stay unchanged. */
         #viewWaveform .ww-panel { display: flex; flex-direction: column; border-radius: 12px;
@@ -6479,6 +6496,11 @@
             border-radius: 999px;
         }
         .ww-chart-loading[hidden] { display: none; }
+        /* RMS Waveform Toggle (R4, LS-01 to LS-05): while an RMS stage runs, the existing pane loader is centred on the chart and the waveform
+           behind it stays visible, dimmed. Opacity only: the pane keeps its size and nothing around it moves. No timer, no percentage. */
+        .ww-chart-loading[data-stage="rms"] { top: 50%; right: auto; left: 50%; transform: translate(-50%, -50%); z-index: 3;
+            box-shadow: 0 1px 4px var(--surface-tint); }
+        .ww-panel[data-repr-stage] .ww-chart { opacity: 0.45; }
         .ww-error {
             margin-top: 8px;
             font-size: 0.8rem;
@@ -16466,6 +16488,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // this delivery -- stays inline (see its own markup). --
             PAGE_RECORDINGS: "assets/icons/navigation/recordings_page.svg",
             PAGE_WAVEFORM: "assets/icons/navigation/waveform_page.svg",
+            // RMS Waveform Toggle (R4): the Instantaneous segment of the pane representation control reuses the existing owner-supplied sine pictogram.
+            REPR_INSTANTANEOUS: "assets/icons/navigation/waveform_page.svg",
             PAGE_EVENT_RECONSTRUCTION: "assets/icons/navigation/event_reconstruction_page.svg",
             PAGE_TABLE: "assets/icons/navigation/table_page.svg",
             PAGE_CALCULATED_CHANNEL: "assets/icons/navigation/calculated_channel_page.svg",
@@ -34618,6 +34642,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // regardless of the Voltage Display toggle.
                 unitMode: channelEntry.engineeringType === "Current" ? "engineering" : ww.unitMode,
                 timeOffsetS: alignmentOffset,
+                // RMS Waveform Toggle (R4): "rms" only while the pane asks for it and the channel is not known to be unsupported.
+                valueRepresentation: wwReprFetchRepresentation(channelEntry.sourceId, channelEntry.channelName),
             });
             if (workspaceId !== currentWorkspaceId() || epochAtStart !== ww.epoch) return { superseded: true };
             return result;
@@ -34632,7 +34658,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // requestSeq): a newer call aborts the older one, and a superseded
         // response is reported as `{ superseded: true }`.
         async function wwFetchWaveformRange(request) {
-            const { requestState, sourceId, channelName, isCalculated, nativeStart, nativeEnd, pointBudget, unitMode, timeOffsetS } = request;
+            const { requestState, sourceId, channelName, isCalculated, nativeStart, nativeEnd, pointBudget, unitMode, timeOffsetS, valueRepresentation } = request;
             if (wwTimingSourcesForDisplay(sourceId).some(id => wwRemovedSourceIds.has(id))) return { superseded: true };
             const timingAtStart = wwDisplayTimingFingerprint(sourceId);
             if (requestState.abortController) requestState.abortController.abort();
@@ -34663,8 +34689,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (nativeEnd !== null && nativeEnd !== undefined) url.searchParams.set("end_time", nativeEnd);
             url.searchParams.set("point_budget", String(pointBudget));
             url.searchParams.set("unit_mode", unitMode);
+            if (valueRepresentation === "rms") url.searchParams.set("value_representation", "rms");
 
-            const response = await fetch(url.toString(), { signal: controller.signal });
+            // RMS requests share one small scheduler and a bounded Retry-After retry; every other request is the plain fetch it always was.
+            const response = await wwReprFetch(url.toString(), { signal: controller.signal }, valueRepresentation);
             if (seq !== requestState.requestSeq || timingAtStart !== wwDisplayTimingFingerprint(sourceId)) return { superseded: true };
 
             const bodyText = await response.text();
@@ -34675,7 +34703,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             if (!response.ok) {
                 const detail = (body && body.detail) || {};
-                return { superseded: false, error: detail };
+                return { superseded: false, error: detail, status: response.status };
             }
             // Slice 1: the response's own `time` array is source-native
             // (the backend never applies synchronization -- see
@@ -34704,7 +34732,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         }
 
         function wwSetLoading(panel, isLoading) {
-            if (panel.loadingEl) panel.loadingEl.hidden = !isLoading;
+            if (!panel.loadingEl) return;
+            if (!isLoading && panel.reprStage) return;     // RMS Waveform Toggle (R4): the stage's loader stays until the stage itself ends
+            panel.loadingEl.hidden = !isLoading;
         }
         function wwShowError(panel, message) {
             if (!panel.errorEl) return;
@@ -34730,29 +34760,36 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwSetLoading(panel, true);
             wwClearError(panel);
 
+            const representation = wwReprFetchRepresentation(channelEntry.sourceId, channelEntry.channelName);
             let result;
             try {
                 result = await wwFetchChannelRange(channelEntry, startTime, endTime, wwPointBudgetForPanel(panel));
             } catch (error) {
                 if (error.name === "AbortError") return;
                 wwSetLoading(panel, false);
+                if (representation === "rms") { wwReprOnFailure(panel, channelEntry, { network: true }); return; }
                 wwShowError(panel, "Could not reach the backend. Check your connection and try again.");
                 return;
             }
             if (result.superseded) return;
+            // The engineer changed this pane's representation while the request was in flight: its arrays are not what the pane shows now.
+            if (wwReprFetchRepresentation(channelEntry.sourceId, channelEntry.channelName) !== representation) return;
 
             wwSetLoading(panel, false);
 
             if (result.error) {
+                if (representation === "rms") { wwReprOnFailure(panel, channelEntry, { status: result.status, code: result.error.code }); return; }
                 wwShowError(panel, wwFriendlyError(result.error.code, result.error.message));
                 return;
             }
             if (!result.body) {
+                if (representation === "rms") { wwReprOnFailure(panel, channelEntry, { network: true }); return; }
                 wwShowError(panel, "Could not reach the backend. Check your connection and try again.");
                 return;
             }
 
             const body = result.body;
+            wwReprRecord(channelEntry, representation, body);      // what the server APPLIED (the pane draws from this, never from the request)
 
             channelEntry.time = body.time;
             channelEntry.values = body.values;
@@ -34894,7 +34931,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<span class="ww-pane-marker" aria-hidden="true"></span><span class="ww-pane-heading">' +
                 '<span class="ww-pane-heading-line"><span class="ww-panel-label">' + escapeHtml(label) + '</span>' +
                 '<span class="ww-pane-time-group"></span></span><span class="ww-pane-subtitle"></span></span></button>' +
-                '<div class="ww-pane-header-tools">' + wwPaneUnitModeHtml() +
+                '<div class="ww-pane-header-tools">' + wwPaneUnitModeHtml() + wwPaneRepresentationHtml() +
                 '<div class="ww-pane-y-tools" role="group" aria-label="Vertical scale">' +
                 [['out', 'Zoom Y Out', 'ZOOM_Y_OUT'], ['in', 'Zoom Y In', 'ZOOM_Y_IN'],
                  ['auto', 'Autoscale Y', 'AUTOSCALE_Y']].map(([action, text, icon]) =>
@@ -35090,12 +35127,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 wwSetActivePanel(panel);
                 const unitButton = event.target.closest('[data-pane-unit-mode]');
                 if (unitButton) { wwApplyPaneUnitMode(panel, unitButton); return; }
+                const reprButton = event.target.closest('[data-pane-repr]');
+                if (reprButton) {                              // RMS Waveform Toggle (R4): independent of ENG/PU; a disabled RMS does nothing
+                    if (reprButton.getAttribute('aria-disabled') !== 'true') wwApplyPaneRepresentation(panel, reprButton.dataset.paneRepr);
+                    return;
+                }
                 if (!button) return;
                 if (button.dataset.paneY === "auto") wwAutoscaleYPanel(panel);
                 else wwStepZoomYPanel(panel, button.dataset.paneY);
             });
             wwApplyToolIcons(header);
             wwSyncPaneUnitModeControls(panel);
+            wwSyncPaneRepresentationControls(panel);
         }
 
         // Phase 4A-UAT4 (owner clarification): Separate-mode-ONLY now --
@@ -35225,7 +35268,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (!calibrationBySource.has(channel.sourceId)) calibrationBySource.set(channel.sourceId,
                     new Map(((data && data.analog_channels) || []).map(item => [item.name, item])));
                 const inventory = calibrationBySource.get(channel.sourceId).get(channel.channelName);
-                const qualification = wwPuReferenceBadgeHtml(reference) + (calc ? wwCalcChannelProvenanceBadgeHtml(calc) : wwSourceCalibrationBadgeHtml(inventory));
+                const qualification = wwPuReferenceBadgeHtml(reference) + (calc ? wwCalcChannelProvenanceBadgeHtml(calc) : wwSourceCalibrationBadgeHtml(inventory)) + wwReprChipHtml(channel);
                 return { channel, key: wwChannelKey(channel.sourceId, channel.channelName), base,
                     baseHtml: wwChannelDisplayNameHtml(channel.sourceId, channel.channelName), sourceName, context,
                     label: base, prefix: '', qualification, reference };
@@ -35507,7 +35550,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const xFormat = wwGroupUsesClockTimeDisplay(groupId) && !wwHasT0(groupId) ? "%{customdata}" : "%{x:.6f}s";
             return xFormat + ": %{y}" + (channel.unit ? " " + channel.unit : "") +
                 "<extra>" + escapeHtml(wwChannelDisplayName(channel.sourceId, channel.channelName) +
-                    wwPuReferenceSuffix(wwDisplayedReference(channel.sourceId, channel.channelName))) + "</extra>";
+                    wwPuReferenceSuffix(wwDisplayedReference(channel.sourceId, channel.channelName)) + wwReprHoverSuffix(channel)) + "</extra>";
         }
 
         // ------------------------------------------------------------------
@@ -36427,7 +36470,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         const wwDisplayBasisGenerations = new Map();
 
         function wwWaveformDisplayContext(sourceId) {
-            return JSON.stringify([currentWorkspaceId(), ww.epoch, ww.unitMode, wwUnitModeGeneration,
+            return JSON.stringify([currentWorkspaceId(), ww.epoch, ww.unitMode, wwUnitModeGeneration, wwRepr.generation,
                 wwDisplayBasisGenerations.get(sourceId) || 0, wwDisplayTimingFingerprint(sourceId)]);
         }
 
@@ -36496,6 +36539,484 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             await Promise.all([...cursorJobs, ...annotationJobs]);
         }
 
+
+        // ------------------------------------------------------------------
+        // RMS Waveform Toggle (R4): a per-pane Waveform / RMS choice.
+        //
+        // The backend does all the engineering (R0-R3): `value_representation=rms` serves the authoritative full-resolution one-cycle RMS of
+        // a Voltage or Current channel at the recording's EFFECTIVE nominal frequency, computed before display reduction and before any
+        // per-unit conversion; a channel the display may not convert comes back as recorded, labelled. This block only owns the CHOICE, the
+        // request coordination and the presentation:
+        //  * one value per channel (`requested`), kept equal across a pane (I1); the control writes it for the whole pane;
+        //  * the response (`info`) says what was actually applied, and the pane draws from that, never from the request;
+        //  * RMS requests share ONE small scheduler (at most WW_RMS_MAX_CONCURRENT at a time, the backend's eligibility limit), honour
+        //    Retry-After with a bounded retry, and are abort-aware; native requests never go through it;
+        //  * a flow is identified by a token: a newer choice makes the older one obsolete and its responses are dropped;
+        //  * the loader (LS-01..LS-10) is the existing pane loader, centred, with the real stage as text and the waveform dimmed behind it.
+        // The frequency is never chosen here: it is the recording's effective one (Recording Details), reported back on every response.
+        // ------------------------------------------------------------------
+        const WW_RMS_MAX_CONCURRENT = 2;
+        const WW_RMS_RETRY_LIMIT = 3;
+        const WW_RMS_RETRY_DEFAULT_S = 5;
+        const WW_RMS_RETRY_MAX_S = 10;
+        const WW_RMS_ELIGIBILITY_BATCH = 64;
+        const WW_RMS_STAGE_CHECK = "Checking RMS eligibility…";
+        const WW_RMS_STAGE_PREPARE = "Preparing RMS waveform…";
+        const wwRepr = {
+            requested: new Map(),    // channel key -> "native" | "rms": the engineer's choice (equal across a pane)
+            info: new Map(),         // channel key -> what the last response applied (applied, reason, frequency, window)
+            eligibility: new Map(),  // channel key -> the eligibility decision of the eligibility endpoint
+            unsupported: new Map(),  // channel key -> reason code: shown as recorded although the pane asked for RMS
+            generation: 0,           // bumped on every choice; part of the display context so stale responses are dropped
+            active: 0,               // requests currently running through the scheduler
+            waiters: [],             // requests waiting for a slot, first come first served
+        };
+
+        function wwReprKey(channel) { return wwChannelKey(channel.sourceId, channel.channelName); }
+
+        // Voltage and Current only, and never an angle: the approved eligibility scope (the backend decides the rest).
+        function wwReprIsCandidate(channel) {
+            const type = wwIsCalculatedSourceId(channel.sourceId) ? wwCalculatedEngineeringTypeFor(channel.sourceId) : channel.engineeringType;
+            return (type === "Voltage" || type === "Current") && !wwChannelUsesAngleQuantity(channel);
+        }
+
+        function wwReprMembers(panel) { return panel.channels.filter(wwReprIsCandidate); }
+
+        function wwReprStateOf(channels) {
+            if (!channels.length) return "native";
+            const values = new Set(channels.map(channel => wwRepr.requested.get(wwReprKey(channel)) || "native"));
+            return values.size > 1 ? "mixed" : values.values().next().value;
+        }
+
+        function wwReprPaneState(panel) { return wwReprStateOf(wwReprMembers(panel)); }
+
+        // What a WAVEFORM request asks for: RMS only while the pane asks for it and the channel is not known to be unsupported.
+        function wwReprFetchRepresentation(sourceId, channelName) {
+            const key = wwChannelKey(sourceId, channelName);
+            return wwRepr.requested.get(key) === "rms" && !wwRepr.unsupported.has(key) ? "rms" : "native";
+        }
+
+        // What a MEASUREMENT request (cursor, peak, callout anchor) asks for: RMS only once a response confirmed it was applied.
+        function wwReprMeasurementRepresentation(sourceId, channelName) {
+            const info = wwRepr.info.get(wwChannelKey(sourceId, channelName));
+            return info && info.applied === "rms" && wwRepr.requested.get(wwChannelKey(sourceId, channelName)) === "rms" ? "rms" : "native";
+        }
+
+        // ---- the request scheduler (RMS requests only) --------------------------------------------------
+        function wwRmsAbort() { return new DOMException("Aborted", "AbortError"); }
+
+        function wwRmsAcquire(signal) {
+            if (signal && signal.aborted) return Promise.reject(wwRmsAbort());
+            if (wwRepr.active < WW_RMS_MAX_CONCURRENT) { wwRepr.active += 1; return Promise.resolve(); }
+            return new Promise((resolve, reject) => {
+                const waiter = { resolve, reject, signal, onAbort: null };
+                waiter.onAbort = () => {
+                    const index = wwRepr.waiters.indexOf(waiter);
+                    if (index >= 0) wwRepr.waiters.splice(index, 1);
+                    reject(wwRmsAbort());
+                };
+                if (signal) signal.addEventListener("abort", waiter.onAbort, { once: true });
+                wwRepr.waiters.push(waiter);
+            });
+        }
+
+        function wwRmsRelease() {
+            const next = wwRepr.waiters.shift();
+            if (next) {                     // the slot passes straight to the next request
+                if (next.signal) next.signal.removeEventListener("abort", next.onAbort);
+                next.resolve();
+            } else {
+                wwRepr.active -= 1;
+            }
+        }
+
+        function wwRmsDelay(milliseconds, signal) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(resolve, milliseconds);
+                if (signal) signal.addEventListener("abort", () => { clearTimeout(timer); reject(wwRmsAbort()); }, { once: true });
+            });
+        }
+
+        // The one fetch every RMS request uses: bounded concurrency, and a bounded, Retry-After-honouring retry of a busy (503) answer.
+        // The last answer is returned as it is (a 503 after the last retry is a failure the caller turns into a revert to native).
+        async function wwRmsFetch(url, init) {
+            init = init || {};
+            for (let attempt = 0; ; attempt += 1) {
+                await wwRmsAcquire(init.signal);
+                let response;
+                try { response = await fetch(url, init); } finally { wwRmsRelease(); }
+                if (response.status !== 503 || attempt >= WW_RMS_RETRY_LIMIT) return response;
+                const header = Number(response.headers.get("Retry-After"));
+                const seconds = Math.min(WW_RMS_RETRY_MAX_S, Math.max(0, Number.isFinite(header) ? header : WW_RMS_RETRY_DEFAULT_S));
+                await wwRmsDelay(seconds * 1000, init.signal);
+            }
+        }
+
+        // A measurement request: through the scheduler only when it asks for RMS, exactly the existing fetch otherwise.
+        function wwReprFetch(url, init, representation) {
+            return representation === "rms" ? wwRmsFetch(url, init) : fetch(url, init);
+        }
+
+        // ---- what a response says -----------------------------------------------------------------------
+        function wwReprRecord(channel, representation, body) {
+            const key = wwReprKey(channel);
+            if (representation !== "rms") { wwRepr.info.delete(key); return; }
+            const d = body && body.display_representation;
+            if (!d) { wwRepr.info.delete(key); return; }
+            wwRepr.info.set(key, {
+                applied: d.applied, reasonCode: d.reason_code, message: d.message, qualifiers: d.qualifiers || [],
+                hz: d.nominal_frequency_hz, origin: d.nominal_frequency_origin, revision: d.nominal_frequency_revision,
+                windowSeconds: d.window ? d.window.seconds : null, firstValidTime: d.first_valid_time,
+            });
+            // The server left the channel as recorded: the arrays are recorded values, so it is "as recorded" until the next choice.
+            if (d.applied === "rms") wwRepr.unsupported.delete(key); else wwRepr.unsupported.set(key, d.reason_code || "not_eligible");
+        }
+
+        function wwReprClearAll() {
+            wwRepr.requested.clear(); wwRepr.info.clear(); wwRepr.eligibility.clear(); wwRepr.unsupported.clear();
+            wwRepr.generation += 1;
+        }
+
+        function wwReprForget(channel) {
+            const key = wwReprKey(channel);
+            wwRepr.requested.delete(key); wwRepr.info.delete(key); wwRepr.eligibility.delete(key); wwRepr.unsupported.delete(key);
+        }
+
+        // ---- the loader (LS-01..LS-10): the existing pane loader, centred, real stage text, the waveform dimmed behind it ----
+        function wwReprSetStage(panel, text) {
+            panel.reprStage = text || null;
+            const el = panel.loadingEl;
+            if (!el || !panel.containerEl) return;
+            const label = Array.from(el.childNodes).find(node => node.nodeType === 3);
+            if (text) {
+                if (label) label.textContent = text;
+                el.dataset.stage = "rms";
+                el.hidden = false;
+                el.setAttribute("role", "status");
+                panel.containerEl.dataset.reprStage = "1";
+            } else {
+                delete el.dataset.stage;
+                delete panel.containerEl.dataset.reprStage;
+                if (label) label.textContent = "Loading…";
+                el.hidden = true;
+                el.removeAttribute("role");
+            }
+        }
+
+        // ---- controls, legend chip, hover -----------------------------------------------------------------
+        function wwPaneRepresentationHtml() {
+            return '<div class="ww-pane-repr" role="group" aria-label="Waveform representation" title="Waveform representation (this pane)" hidden>' +
+                '<div class="theme-toggle ww-icon-group">' +
+                '<button type="button" data-pane-repr="native" aria-pressed="true" title="Instantaneous waveform" aria-label="Instantaneous waveform">' +
+                '<span class="ww-icon" data-ww-icon="REPR_INSTANTANEOUS"></span></button>' +
+                '<button type="button" data-pane-repr="rms" aria-pressed="false" title="RMS waveform" aria-label="RMS waveform">RMS</button>' +
+                '</div></div>';
+        }
+
+        function wwSyncPaneRepresentationControls(panel) {
+            const group = panel.headerEl && panel.headerEl.querySelector(".ww-pane-repr");
+            if (!group) return;
+            const members = wwReprMembers(panel);
+            group.hidden = members.length === 0;
+            if (!members.length) return;
+            const state = wwReprStateOf(members);
+            group.querySelectorAll("[data-pane-repr]").forEach(button => {
+                button.setAttribute("aria-pressed", String(button.dataset.paneRepr === state));
+            });
+            const known = members.every(channel => wwRepr.eligibility.has(wwReprKey(channel)));
+            const none = known && members.every(channel => { const d = wwRepr.eligibility.get(wwReprKey(channel)); return !(d && d.eligible); });
+            const rmsButton = group.querySelector('[data-pane-repr="rms"]');
+            rmsButton.setAttribute("aria-disabled", String(none && state !== "rms"));
+            const text = none && state !== "rms" ? "RMS unavailable — no eligible instantaneous channels" : "RMS waveform";
+            rmsButton.title = text;
+            rmsButton.setAttribute("aria-label", text);
+            group.setAttribute("aria-busy", String(!!panel.reprStage));
+        }
+
+        function wwReprSyncPane(panel) {
+            wwSyncPaneRepresentationControls(panel);
+            wwRenderLegend(panel);
+        }
+
+        // The effective nominal frequency as the response reports it (declared, assumed or Manual); formatted here, never read from the
+        // Recording Details control (which keeps its own isolated code).
+        function wwReprFrequencyText(info) {
+            if (!info || !info.hz) return "";
+            const origin = info.origin === "recording_metadata" ? "recording metadata" : info.origin === "import_supplied" ? "supplied at upload"
+                : info.origin === "assumed_default" ? "assumed default" : info.origin === "manual" ? "manual" : "";
+            return (Math.round(info.hz * 1000) / 1000) + " Hz" + (origin ? " (" + origin + ")" : "");
+        }
+
+        function wwReprChipHtml(channel) {
+            const key = wwReprKey(channel);
+            if (wwRepr.requested.get(key) !== "rms") return "";
+            const info = wwRepr.info.get(key);
+            const pane = ww.displayed.get(key);
+            if (info && info.applied === "rms") {
+                const hz = info.hz ? " at " + wwReprFrequencyText(info) : "";
+                return '<span class="ww-repr-chip" data-repr-chip="rms" title="' + escapeHtml("RMS — one cycle" + hz) + '">RMS</span>';
+            }
+            if (wwRepr.unsupported.has(key) || (info && info.applied === "native")) {
+                const reason = (info && (info.message || info.reasonCode)) || wwRepr.unsupported.get(key) || "";
+                return '<span class="ww-repr-chip" data-repr-chip="recorded" title="' + escapeHtml("As recorded — " + reason) + '">As recorded</span>';
+            }
+            return pane && pane.panel.reprStage ? '<span class="ww-repr-chip" data-repr-chip="pending" title="RMS is being prepared">RMS…</span>' : "";
+        }
+
+        function wwReprHoverSuffix(channel) {
+            const key = wwReprKey(channel);
+            if (wwRepr.requested.get(key) !== "rms") return "";
+            const info = wwRepr.info.get(key);
+            if (info && info.applied === "rms") return " · RMS (one cycle" + (info.hz ? ", " + (Math.round(info.hz * 1000) / 1000) + " Hz" : "") + ")";
+            return " · as recorded";
+        }
+
+        // ---- the pane flow --------------------------------------------------------------------------------
+        function wwReprRangeFor(channel) {
+            const range = ww.timeGroupViewports.get(wwTimeGroupIdForDisplaySourceId(channel.sourceId)) || ww.viewport;
+            return range ? [range.start, range.end] : [null, null];
+        }
+
+        // The current viewport of each channel's own Time Group, exactly what a unit-mode switch refetches with.
+        function wwReprReloadChannels(panel, channels) {
+            return Promise.all(channels.map(channel => {
+                const [start, end] = wwReprRangeFor(channel);
+                return wwLoadChannelRange(panel, channel, start, end, { isInitialLoad: false });
+            }));
+        }
+
+        function wwReprChannelRef(channel) {
+            return wwIsCalculatedSourceId(channel.sourceId)
+                ? { kind: "calculated", calculated_channel_id: channel.sourceId }
+                : { kind: "source", source_id: channel.sourceId, channel_name: channel.channelName };
+        }
+
+        // One eligibility answer per channel (the batch limit is 64 per request). null = the question could not be answered.
+        async function wwReprFetchEligibility(channels, signal) {
+            const answers = new Map();
+            const workspaceId = currentWorkspaceId();
+            for (let start = 0; start < channels.length; start += WW_RMS_ELIGIBILITY_BATCH) {
+                const batch = channels.slice(start, start + WW_RMS_ELIGIBILITY_BATCH);
+                let response;
+                try {
+                    response = await wwRmsFetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) + "/rms-display/eligibility", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ channels: batch.map(wwReprChannelRef) }), signal,
+                    });
+                } catch (error) {
+                    return null;                         // aborted (an obsolete flow) or unreachable: the caller decides from its token
+                }
+                if (!response.ok) return null;
+                const body = await response.json().catch(() => null);
+                if (!body || !Array.isArray(body.results)) return null;
+                batch.forEach((channel, index) => answers.set(wwReprKey(channel), body.results[index]));
+            }
+            return answers;
+        }
+
+        function wwReprNotice(panel, text) {
+            if (ww.panels.includes(panel)) wwShowError(panel, text);
+        }
+
+        // The pane goes back to recorded values (D2): complete failure or retry exhaustion. Never presents recorded values as RMS.
+        async function wwReprRevertPane(panel, text) {
+            if (!ww.panels.includes(panel)) return;
+            panel.reprToken = ++wwRepr.generation;           // any flow still running for this pane is now obsolete
+            const members = wwReprMembers(panel);
+            const wasRms = members.filter(channel => wwRepr.requested.get(wwReprKey(channel)) === "rms");
+            for (const channel of members) {
+                const key = wwReprKey(channel);
+                wwRepr.requested.set(key, "native"); wwRepr.info.delete(key); wwRepr.unsupported.delete(key);
+            }
+            wwReprSetStage(panel, null);
+            wwReprSyncPane(panel);
+            await wwReprReloadChannels(panel, wasRms);
+            if (!ww.panels.includes(panel)) return;
+            wwAutoscaleYPanel(panel);
+            wwReprSyncPane(panel);
+            wwReprRefreshMeasurements(wasRms);
+            wwReprNotice(panel, text);
+        }
+
+        // A single RMS waveform request failed (initial toggle, zoom, pan, frequency change alike).
+        function wwReprOnFailure(panel, channel, failure) {
+            const key = wwReprKey(channel);
+            if (failure && failure.code === "rms_too_large") {
+                // Per channel: this record cannot be served as RMS; it stays as recorded, said so. The rest of the pane is unaffected.
+                wwRepr.unsupported.set(key, "rms_too_large");
+                wwRepr.info.set(key, { applied: "native", reasonCode: "rms_too_large", message: "Too large for RMS; shown as recorded" });
+                const [start, end] = wwReprRangeFor(channel);
+                wwLoadChannelRange(panel, channel, start, end, { isInitialLoad: false }).then(() => wwReprSyncPane(panel));
+                return;
+            }
+            const busy = failure && failure.status === 503;
+            wwReprRevertPane(panel, busy
+                ? "RMS is unavailable right now (the server is busy). Showing recorded values."
+                : "RMS could not be shown. Showing recorded values.");
+        }
+
+        async function wwApplyPaneRepresentation(panel, target, options) {
+            options = options || {};
+            const members = wwReprMembers(panel);
+            if (!members.length || !ww.panels.includes(panel)) return;
+            // Selecting what is already selected is not a request.
+            if (!options.refresh && wwReprPaneState(panel) === target && !panel.reprStage) return;
+            const token = ++wwRepr.generation;               // a newer choice makes every older flow obsolete
+            panel.reprToken = token;
+            if (panel.reprAbort) panel.reprAbort.abort();    // and cancels what it still has queued or in flight
+            panel.reprAbort = new AbortController();
+            const current = () => panel.reprToken === token && ww.panels.includes(panel);
+            for (const channel of members) {
+                const key = wwReprKey(channel);
+                wwRepr.requested.set(key, target);
+                wwRepr.unsupported.delete(key);
+                if (!options.refresh || target !== "rms") wwRepr.info.delete(key);
+            }
+            wwClearError(panel);
+            wwReprSyncPane(panel);                           // the selection is immediate; the data follows
+            try {
+                if (target === "native") {
+                    wwReprSetStage(panel, null);
+                    await wwReprReloadChannels(panel, members);
+                } else {
+                    wwReprSetStage(panel, WW_RMS_STAGE_CHECK);
+                    wwReprSyncPane(panel);
+                    const answers = await wwReprFetchEligibility(members, panel.reprAbort.signal);
+                    if (!current()) return;
+                    if (answers === null) { await wwReprRevertPane(panel, "RMS is unavailable right now (the server is busy). Showing recorded values."); return; }
+                    const eligible = [];
+                    for (const channel of members) {
+                        const key = wwReprKey(channel);
+                        const answer = answers.get(key);
+                        wwRepr.eligibility.set(key, answer || { eligible: false, reason_code: "channel_not_found" });
+                        if (answer && answer.eligible) { eligible.push(channel); continue; }
+                        wwRepr.unsupported.set(key, answer ? answer.reason_code : "channel_not_found");
+                        wwRepr.info.set(key, { applied: "native", reasonCode: answer ? answer.reason_code : "channel_not_found",
+                            message: answer ? answer.message : null, qualifiers: answer ? answer.qualifiers : [],
+                            hz: answer ? answer.nominal_frequency_hz : null, origin: answer ? answer.nominal_frequency_origin : null });
+                    }
+                    if (!eligible.length) {                  // nothing here can be shown as RMS: the pane stays as recorded
+                        const first = answers.get(wwReprKey(members[0]));
+                        for (const channel of members) {
+                            const key = wwReprKey(channel);
+                            wwRepr.requested.set(key, "native"); wwRepr.info.delete(key); wwRepr.unsupported.delete(key);
+                        }
+                        wwReprSetStage(panel, null);
+                        wwReprSyncPane(panel);
+                        wwReprNotice(panel, "RMS is not available for this pane: " + ((first && first.message) || "no eligible instantaneous channel") + ".");
+                        return;
+                    }
+                    wwReprSetStage(panel, WW_RMS_STAGE_PREPARE);
+                    wwReprSyncPane(panel);
+                    await wwReprReloadChannels(panel, eligible);
+                }
+                if (!current()) return;
+                if (!options.refresh) wwAutoscaleYPanel(panel);   // D3: the Y axis is reset, the X viewport and the cursors are not touched
+                wwReprSetStage(panel, null);
+                wwReprSyncPane(panel);
+                await wwReprRefreshMeasurements(members);
+            } finally {
+                if (panel.reprToken === token && panel.reprStage) { wwReprSetStage(panel, null); if (ww.panels.includes(panel)) wwReprSyncPane(panel); }
+            }
+        }
+
+        // Cursor values, peak annotations and callout anchors of the channels whose representation changed are asked again, in the new one.
+        function wwReprRefreshMeasurements(channels) {
+            const names = new Map();
+            for (const channel of channels) {
+                if (!names.has(channel.sourceId)) names.set(channel.sourceId, new Set());
+                names.get(channel.sourceId).add(channel.channelName);
+            }
+            for (const [sourceId, set] of names) {
+                wwCursorValuesGeneration.set(sourceId, (wwCursorValuesGeneration.get(sourceId) || 0) + 1);
+                wwPeakValuesGeneration.set(sourceId, (wwPeakValuesGeneration.get(sourceId) || 0) + 1);
+                wwClearCursorValuesForChannels(sourceId, Array.from(set));
+                wwUpdateCursorValueCellsForChannels(sourceId, Array.from(set));
+            }
+            const jobs = [];
+            const peakSources = new Set();
+            for (const annotation of ww.annotations.values()) {
+                const data = annotation.data || {};
+                const set = names.get(data.sourceId);
+                if (!set || !set.has(data.channelName)) continue;
+                if (annotation.type === "callout") {
+                    data.anchorValue = null; data.unit = ""; data.perUnitStatus = null; data.perUnitReferenceCompatibility = null; data.perUnitVerificationState = null;
+                    jobs.push(wwResolveCalloutAnchorMove(annotation.id, data.sourceId, data.channelName, data.anchorElapsedSeconds, true));
+                } else if (wwIsPeakType(annotation.type)) {
+                    data.peakValue = null; data.unit = ""; data.perUnitStatus = null; data.perUnitReferenceCompatibility = null; data.perUnitVerificationState = null;
+                    peakSources.add(data.sourceId);
+                }
+            }
+            for (const sourceId of peakSources) {
+                const range = wwTimeGroupVisibleRange(wwTimeGroupIdForDisplaySourceId(sourceId));
+                if (range) jobs.push(wwRecalculatePeakAnnotationsForSource(sourceId, range.start, range.end));
+            }
+            if (jobs.length) { wwRenderAnnotations(); wwRenderAnnotationList(); }
+            for (const sourceId of names.keys()) jobs.push(wwFetchCursorValuesForSource(sourceId));
+            return Promise.all(jobs);
+        }
+
+        // A channel joining a pane that shows RMS shows RMS too (the pane has one choice).
+        function wwReprInherit(panel, channel) {
+            if (!wwReprIsCandidate(channel)) return;
+            const others = wwReprMembers(panel).filter(member => member !== channel);
+            if (others.length && wwReprStateOf(others) === "rms") wwRepr.requested.set(wwReprKey(channel), "rms");
+        }
+
+        // After a removal: a pane left with no RMS channel at all goes back to recorded values (and its control follows).
+        function wwReprAfterMembershipChange(panel) {
+            if (!ww.panels.includes(panel)) return;
+            const members = wwReprMembers(panel);
+            if (members.length && wwReprStateOf(members) === "rms" && !panel.reprStage &&
+                !members.some(channel => { const info = wwRepr.info.get(wwReprKey(channel)); return info && info.applied === "rms"; })) {
+                for (const channel of members) {
+                    const key = wwReprKey(channel);
+                    wwRepr.requested.set(key, "native"); wwRepr.info.delete(key); wwRepr.unsupported.delete(key);
+                }
+            }
+            wwReprSyncPane(panel);
+        }
+
+        // Panels were rebuilt (layout switch, per-unit switch, custom grouping). Members of one pane that disagree go back to recorded
+        // values (D1); a pane whose members agree keeps its choice, whatever caused the rebuild.
+        function wwReprReconcileAfterRebuild() {
+            for (const panel of ww.panels.slice()) {
+                const members = wwReprMembers(panel);
+                if (wwReprStateOf(members) !== "mixed") { wwReprSyncPane(panel); continue; }
+                const changed = members.filter(channel => wwRepr.requested.get(wwReprKey(channel)) === "rms");
+                for (const channel of members) {
+                    const key = wwReprKey(channel);
+                    wwRepr.requested.set(key, "native"); wwRepr.info.delete(key); wwRepr.unsupported.delete(key);
+                }
+                wwReprSyncPane(panel);
+                wwReprReloadChannels(panel, changed).then(() => {
+                    if (!ww.panels.includes(panel)) return;
+                    wwAutoscaleYPanel(panel);
+                    wwReprRefreshMeasurements(changed);
+                    wwReprNotice(panel, "Panes with different representations were combined. Showing recorded values.");
+                });
+            }
+        }
+
+        // The recording's effective nominal frequency changed (Recording Details): the RMS window and its eligibility change with it.
+        function wwReprOnNominalFrequencyChanged(sourceId) {
+            for (const panel of ww.panels.slice()) {
+                const members = wwReprMembers(panel).filter(channel => channel.sourceId === sourceId || wwTimingSourcesForDisplay(channel.sourceId).includes(sourceId));
+                if (!members.length) continue;
+                for (const channel of members) wwRepr.eligibility.delete(wwReprKey(channel));
+                if (wwReprPaneState(panel) === "rms") wwApplyPaneRepresentation(panel, "rms", { refresh: true });
+                else wwReprSyncPane(panel);
+            }
+        }
+
+        // The Recording Details notification (NF-3E) already tells other consumers that a recording's nominal frequency changed; an RMS
+        // pane asks for its values again, because the RMS window is the effective frequency's cycle.
+        const WW_NF_CHANGED_EVENT = "nominal-frequency-changed";
+        document.addEventListener(WW_NF_CHANGED_EVENT, function(event) {
+            const detail = event.detail || {};
+            if (detail.workspaceId && detail.workspaceId !== currentWorkspaceId()) return;
+            if (detail.sourceId) wwReprOnNominalFrequencyChanged(detail.sourceId);
+        });
 
         // RD-1 Slice B (D2 decision): scoped state for the Recording Details
         // page. Persists across navigation ("hide, don't destroy" lifecycle).
@@ -39772,9 +40293,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // calculated channel's anchor moves through
             // /calculated-channels/{id}/annotation-anchor.
             const isCalculated = wwIsCalculatedSourceId(sourceId);
+            const anchorRepresentation = wwReprMeasurementRepresentation(sourceId, channelName);
             let response;
             try {
-                response = await fetch(
+                response = await wwReprFetch(
                     apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                     (isCalculated
                         ? "/calculated-channels/" + encodeURIComponent(sourceId) + "/annotation-anchor"
@@ -39782,16 +40304,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(
+                        body: JSON.stringify(Object.assign(
                             isCalculated
                                 ? { approximate_elapsed_seconds: requestedTime, unit_mode: ww.unitMode }
                                 : { channel_name: channelName, approximate_elapsed_seconds: requestedTime,
                                     // DEC-212 §2: raw Current channels always use engineering units.
                                     // Primary: annotation.data.engineeringType (reliable even when channel is hidden).
                                     // Fallback: live ww.displayed lookup for annotations created before Slice 6C.1.
-                                    unit_mode: ((annotation.data?.engineeringType ?? ww.displayed.get(wwChannelKey(sourceId, channelName))?.channel?.engineeringType) === "Current") ? "engineering" : ww.unitMode }
+                                    unit_mode: ((annotation.data?.engineeringType ?? ww.displayed.get(wwChannelKey(sourceId, channelName))?.channel?.engineeringType) === "Current") ? "engineering" : ww.unitMode },
+                            anchorRepresentation === "rms" ? { value_representation: "rms" } : {})
                         ),
-                    }
+                    },
+                    anchorRepresentation
                 );
             } catch (error) {
                 if (!isCurrent()) return;
@@ -40521,9 +41045,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // the response, so both channel kinds share this exact same
             // reading code.
             const isCalculated = wwIsCalculatedSourceId(sourceId);
+            const createRepresentation = wwReprMeasurementRepresentation(sourceId, channelName);
             let response;
             try {
-                response = await fetch(
+                response = await wwReprFetch(
                     apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                     (isCalculated
                         ? "/calculated-channels/" + encodeURIComponent(sourceId) + "/annotation-anchor"
@@ -40531,14 +41056,16 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(
+                        body: JSON.stringify(Object.assign(
                             isCalculated
                                 ? { approximate_elapsed_seconds: approximateElapsedSeconds, unit_mode: ww.unitMode }
                                 : { channel_name: channelName, approximate_elapsed_seconds: approximateElapsedSeconds,
                                     // DEC-212 §2: raw Current channels always use engineering units.
-                                    unit_mode: channel.engineeringType === "Current" ? "engineering" : ww.unitMode }
+                                    unit_mode: channel.engineeringType === "Current" ? "engineering" : ww.unitMode },
+                            createRepresentation === "rms" ? { value_representation: "rms" } : {})
                         ),
-                    }
+                    },
+                    createRepresentation
                 );
             } catch (error) {
                 wwShowError(panel, "Could not create callout: could not reach the backend.");
@@ -40646,8 +41173,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             ww.annotationPlacementBusy = true;
             try {
                 let response;
+                const peakRepresentation = wwReprMeasurementRepresentation(sourceId, channelName);
                 try {
-                    response = await fetch(
+                    response = await wwReprFetch(
                         apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         (isCalculated
                             ? "/calculated-channels/peak-values"
@@ -40655,7 +41183,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
+                            body: JSON.stringify(Object.assign({
                                 requests: [
                                     isCalculated
                                         ? { calculated_channel_id: sourceId, mode: mode }
@@ -40666,8 +41194,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                                 // DEC-212 §2: raw (non-calculated) Current channels always use engineering units.
                                 // Calculated channels follow ww.unitMode pending Slice 6D explicit normalisation.
                                 unit_mode: (!isCalculated && channel.engineeringType === "Current") ? "engineering" : ww.unitMode,
-                            }),
-                        }
+                            }, peakRepresentation === "rms" ? { value_representation: "rms" } : {})),
+                        },
+                        peakRepresentation
                     );
                 } catch (error) {
                     // Bug fix: a cancelled/superseded session never shows a
@@ -40811,7 +41340,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // Sends one peak-values batch and updates the annotations in batchItems.
             // Returns false if the batch should abort further processing (stale / network
             // error / non-OK); true if the batch completed successfully.
-            const processPeakBatch = async (batchItems, batchUnitMode) => {
+            const processPeakBatch = async (batchItems, batchUnitMode, batchRepresentation) => {
                 if (batchItems.length === 0) return true;
                 const batchRequests = batchItems.map(a =>
                     isCalculated
@@ -40820,7 +41349,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 );
                 let batchResponse;
                 try {
-                    batchResponse = await fetch(
+                    batchResponse = await wwReprFetch(
                         apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         (isCalculated
                             ? "/calculated-channels/peak-values"
@@ -40828,8 +41357,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ requests: batchRequests, start_time: startTime, end_time: endTime, unit_mode: batchUnitMode }),
-                        }
+                            body: JSON.stringify(Object.assign(
+                                { requests: batchRequests, start_time: startTime, end_time: endTime, unit_mode: batchUnitMode },
+                                batchRepresentation === "rms" ? { value_representation: "rms" } : {})),
+                        },
+                        batchRepresentation
                     );
                 } catch (error) {
                     // Section 68: a transient network failure during a routine
@@ -40871,9 +41403,15 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 return true;
             };
 
+            // RMS Waveform Toggle (R4): an annotation on a channel whose RMS was applied is resolved against the RMS series, in its own batch.
+            const itemRepresentation = a => wwReprMeasurementRepresentation(a.data.sourceId, a.data.channelName);
+            const rmsItems = list => list.filter(a => itemRepresentation(a) === "rms");
+            const recordedItems = list => list.filter(a => itemRepresentation(a) !== "rms");
             // Non-Current peaks follow ww.unitMode; Current peaks always use engineering.
-            if (dec212OtherItems.length > 0) { if (!await processPeakBatch(dec212OtherItems, ww.unitMode)) return; }
-            if (dec212CurrentItems.length > 0) { await processPeakBatch(dec212CurrentItems, "engineering"); }
+            if (recordedItems(dec212OtherItems).length > 0) { if (!await processPeakBatch(recordedItems(dec212OtherItems), ww.unitMode, "native")) return; }
+            if (rmsItems(dec212OtherItems).length > 0) { if (!await processPeakBatch(rmsItems(dec212OtherItems), ww.unitMode, "rms")) return; }
+            if (recordedItems(dec212CurrentItems).length > 0) { if (!await processPeakBatch(recordedItems(dec212CurrentItems), "engineering", "native")) return; }
+            if (rmsItems(dec212CurrentItems).length > 0) { await processPeakBatch(rmsItems(dec212CurrentItems), "engineering", "rms"); }
         }
 
         // Section 31: the ONE dispatcher wwApplyAndFetchGroupViewport()
@@ -41093,6 +41631,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     requestSeq: 0,
                 };
                 panel.channels.push(channelEntry);
+                wwReprInherit(panel, channelEntry);                // RMS Waveform Toggle (R4): a pane has one choice
                 ww.displayed.set(key, { panel, channel: channelEntry });
                 // Owner UAT hardening pass: the ONE place an analog (or,
                 // for a calculated channel, its real reference source's)
@@ -41238,6 +41777,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (panel.plotlyReady) Plotly.deleteTraces(panel.chartEl, idx);
             panel.channels.splice(idx, 1);
             ww.displayed.delete(wwChannelKey(channel.sourceId, channel.channelName));
+            wwReprForget(channel);
 
             if (panel.channels.length === 0) {
                 wwRemovePanelDom(panel);
@@ -41250,6 +41790,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // nothing is left stranded on a now-meaningless axis.
                 wwSyncPanelAngleAxis(panel);
                 wwRenderLegend(panel);
+                wwReprAfterMembershipChange(panel);
             }
             wwUpdateEmptyState();
             wwApplyTimeAxisChrome();
@@ -41341,6 +41882,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 for (const channel of channels) {
                     if (channel.abortController) channel.abortController.abort();
                     ww.displayed.delete(wwChannelKey(channel.sourceId, channel.channelName));
+                    wwReprForget(channel);
                 }
                 if (panel.plotlyReady && indices.length > 0) Plotly.deleteTraces(panel.chartEl, indices);
                 for (const idx of indices) panel.channels.splice(idx, 1);
@@ -41353,6 +41895,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     // wwRemoveChannel() performs, batched per panel here.
                     wwSyncPanelAngleAxis(panel);
                     wwRenderLegend(panel);
+                    wwReprAfterMembershipChange(panel);
                 }
             }
             wwUpdateEmptyState();
@@ -46013,6 +46556,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             ww.lastActiveTimeGroupIds = new Set();
             ww.panels = [];
             ww.displayed.clear();
+            wwReprClearAll();
             if (options.resetSourceBounds) {
                 ww.sourceBounds.clear();
                 // Owner UAT hardening pass: same scoping/lifecycle as
@@ -49498,11 +50042,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const workspaceId = currentWorkspaceId();
             const epoch = ww.epoch;
             const unitMode = ww.unitMode;
+            const reprGeneration = wwRepr.generation;           // RMS Waveform Toggle (R4): a new choice makes this answer obsolete
             const timing = wwDisplayTimingFingerprint(sourceId);
             const isCurrent = () => {
                 const active = ww.timeGroupCursorState.get(groupId);
                 return wwCursorValuesGeneration.get(sourceId) === generation && epoch === ww.epoch &&
-                    workspaceId === currentWorkspaceId() && unitMode === ww.unitMode &&
+                    workspaceId === currentWorkspaceId() && unitMode === ww.unitMode && reprGeneration === wwRepr.generation &&
                     timing === wwDisplayTimingFingerprint(sourceId) && active === cursors && active.enabled &&
                     groupId === wwTimeGroupIdForDisplaySourceId(sourceId) &&
                     (active.a.visible && Number.isFinite(active.a.time) ? active.a.time : null) === aTime &&
@@ -49521,14 +50066,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // Calculated path: unchanged (calculated channels follow ww.unitMode per DEC-212 §3).
                 let calcBody = null;
                 try {
-                    const calcResponse = await fetch(
+                    const calcRepresentation = wwReprMeasurementRepresentation(sourceId, analogNames[0]);
+                    const calcResponse = await wwReprFetch(
                         apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
                         "/calculated-channels/cursor-values",
                         {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ calculated_channel_ids: [sourceId], cursor_a_time: nativeATime, cursor_b_time: nativeBTime, unit_mode: ww.unitMode }),
-                        }
+                            body: JSON.stringify(Object.assign(
+                                { calculated_channel_ids: [sourceId], cursor_a_time: nativeATime, cursor_b_time: nativeBTime, unit_mode: ww.unitMode },
+                                calcRepresentation === "rms" ? { value_representation: "rms" } : {})),
+                        },
+                        calcRepresentation
                     );
                     if (!isCurrent()) return;
                     if (!calcResponse.ok) {
@@ -49574,24 +50123,25 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             // Fetches one raw cursor-values batch. Returns false if the batch is stale
             // or failed (caller should return); true on success.
-            const fetchRawCursorBatch = async (batchAnalogNames, batchDigitalNames, batchUnitMode) => {
+            const fetchRawCursorBatch = async (batchAnalogNames, batchDigitalNames, batchUnitMode, batchRepresentation) => {
                 if (batchAnalogNames.length === 0 && batchDigitalNames.length === 0) return true;
                 let batchBody = null;
                 try {
-                    const batchResponse = await fetch(
+                    const batchResponse = await wwReprFetch(
                         apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
                         "/sources/" + encodeURIComponent(sourceId) + "/cursor-values",
                         {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
+                            body: JSON.stringify(Object.assign({
                                 analog_channel_names: batchAnalogNames,
                                 digital_channel_names: batchDigitalNames,
                                 cursor_a_time: nativeATime,
                                 cursor_b_time: nativeBTime,
                                 unit_mode: batchUnitMode,
-                            }),
-                        }
+                            }, batchRepresentation === "rms" ? { value_representation: "rms" } : {})),
+                        },
+                        batchRepresentation
                     );
                     if (!isCurrent()) return false;
                     if (!batchResponse.ok) {
@@ -49643,13 +50193,23 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 return true;
             };
 
+            // RMS Waveform Toggle (R4): channels whose RMS was applied are asked for RMS values, in their own batch (one source: one batch per
+            // unit mode and representation, as before). Everything else is the existing request.
+            const rmsOf = names => names.filter(name => wwReprMeasurementRepresentation(sourceId, name) === "rms");
+            const recordedOf = names => names.filter(name => wwReprMeasurementRepresentation(sourceId, name) !== "rms");
             // Non-Current channels (and digital channels) use ww.unitMode.
-            if (dec212OtherNames.length > 0 || digitalNames.length > 0) {
-                if (!await fetchRawCursorBatch(dec212OtherNames, digitalNames, unitMode)) return;
+            if (recordedOf(dec212OtherNames).length > 0 || digitalNames.length > 0) {
+                if (!await fetchRawCursorBatch(recordedOf(dec212OtherNames), digitalNames, unitMode, "native")) return;
+            }
+            if (rmsOf(dec212OtherNames).length > 0) {
+                if (!await fetchRawCursorBatch(rmsOf(dec212OtherNames), [], unitMode, "rms")) return;
             }
             // Current channels always use engineering (DEC-212 §2).
-            if (dec212CurrentNames.length > 0) {
-                await fetchRawCursorBatch(dec212CurrentNames, [], "engineering");
+            if (recordedOf(dec212CurrentNames).length > 0) {
+                if (!await fetchRawCursorBatch(recordedOf(dec212CurrentNames), [], "engineering", "native")) return;
+            }
+            if (rmsOf(dec212CurrentNames).length > 0) {
+                await fetchRawCursorBatch(rmsOf(dec212CurrentNames), [], "engineering", "rms");
             }
         }
 
@@ -50517,6 +51077,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // visible immediately after a layout switch, rather than only
             // on the next unrelated re-render.
             wwSyncActivePanelVisual();
+            // RMS Waveform Toggle (R4): the pane objects are new -- each one's choice follows its channels (D1: members that disagree go back
+            // to recorded values; members that agree keep it, whatever caused the rebuild).
+            wwReprReconcileAfterRebuild();
         }
 
         // Phase 4A-UAT7 (DEC-035): a lightweight, on-demand console

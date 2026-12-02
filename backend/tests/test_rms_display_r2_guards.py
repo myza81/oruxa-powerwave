@@ -110,9 +110,7 @@ class TestNativeResponsesCannotChange:
 
 
 class TestScopeOfTheSlice:
-    def test_the_frontend_is_untouched(self):
-        text = (BACKEND.parent / "frontend" / "index.html").read_text(encoding="utf-8")
-        assert "value_representation" not in text and "display_representation" not in text and "rms-display" not in text
+    # (R4 added the frontend; its boundary is guarded in `test_frontend_rms_waveform_toggle.py`.)
 
     def test_no_other_consumer_reads_the_representation_parameter(self):
         users = {p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if "rms_scope" in p.read_text(encoding="utf-8")}
