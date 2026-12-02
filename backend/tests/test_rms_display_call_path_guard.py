@@ -139,7 +139,9 @@ class TestItIsIsolated:
         # represented); those four modules are the only pre-existing users and are not touched by the RMS display.
         assert users - compliance == {"api/v1/sources.py", "api/v1/calculated_channels.py", "api/v1/rms_display_scope.py", "schemas/cursor_values.py",
                                       "schemas/annotation_anchor.py", "schemas/peak_value.py", "schemas/calculated_channel.py",
-                                      "schemas/display_representation.py"}
+                                      "schemas/display_representation.py",
+                                      # R5: the OpenAPI description of the RMS response (documentation only: it never serialises a response)
+                                      "api/v1/rms_display_openapi.py"}
 
     def test_the_r1_modules_hold_no_lock_thread_or_cache_of_their_own(self):
         """R1 introduced none; R3 (owner-approved) added the cache and the governor as SEPARATE modules the eligibility service merely uses
