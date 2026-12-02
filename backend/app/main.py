@@ -20,6 +20,7 @@ from app.api.v1.measurement_groups import router as measurement_groups_v1_router
 from app.api.v1.measurement_side import router as measurement_side_v1_router
 from app.api.v1.nominal_frequency import router as nominal_frequency_v1_router
 from app.api.v1.rms_display import router as rms_display_v1_router
+from app.api.v1.rms_display_openapi import install_rms_display_openapi
 from app.api.v1.oscillation import router as oscillation_v1_router
 from app.api.v1.per_unit import router as per_unit_v1_router
 from app.api.v1.preparation_sources import router as preparation_sources_v1_router
@@ -269,6 +270,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(oscillation_v1_router)
     app.include_router(relay_import_v1_router)
     app.include_router(vi_pairs_v1_router)
+    install_rms_display_openapi(app)    # RMS Waveform Toggle R5: documents the additive RMS response members (the native models are untouched)
 
     @app.get("/health")
     def health():
