@@ -104,8 +104,6 @@ async function expectCursors(page, source, value, { a = true, b = true, name = "
 }
 
 async function switchMode(page, mode) {
-  // The annotation drawer narrows the pane and a peak box can then sit over the header controls (RMS Waveform Toggle R4 widened the header); close it first.
-  await page.evaluate(() => wwSetAnnotationDrawerOpen(false));
   await page.locator(mode === "per_unit" ? "#wwUnitPerUnitBtn" : "#wwUnitEngineeringBtn").click();
   await page.evaluate(() => Promise.all(window.unitJobs));
   await expect(page.locator(mode === "per_unit" ? "#wwUnitPerUnitBtn" : "#wwUnitEngineeringBtn"))

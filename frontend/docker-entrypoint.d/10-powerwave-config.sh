@@ -52,13 +52,30 @@ if [ "$NF_OVERRIDE" -eq 1 ] && [ "$ENVIRONMENT" != "development" ]; then
     exit 1
 fi
 
+# RMS Waveform Toggle (R5): the Waveform / RMS pane control is shown only where the backend releases the RMS display. This is the backend's own rule
+# (Settings.rms_display_released: any environment but production, or production once RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED is an explicit
+# 1/true/yes), restated here only so the page does not offer a control the server would refuse; the backend still enforces it (HTTP 403
+# rms_display_not_released), and tests/test_frontend_entrypoint.py pins the two rules to each other. The default is closed: no flag, no control.
+RMS_APPROVED_RAW="$(printf '%s' "${RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED:-}" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+case "$RMS_APPROVED_RAW" in
+    1|true|yes) RMS_APPROVED=1 ;;
+    *)          RMS_APPROVED=0 ;;
+esac
+# The backend reads the environment name trimmed and lower-cased (load_settings), so the same normalisation applies here: " Production " is production.
+RMS_ENVIRONMENT="$(printf '%s' "$ENVIRONMENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+if [ "$RMS_ENVIRONMENT" != "production" ] || [ "$RMS_APPROVED" -eq 1 ]; then RMS_RELEASED=1; else RMS_RELEASED=0; fi
+
+FEATURE_FLAGS=""
+if [ "$NF_OVERRIDE" -eq 1 ]; then FEATURE_FLAGS="nominalFrequencyOverride: true"; fi
+if [ "$RMS_RELEASED" -eq 1 ]; then FEATURE_FLAGS="${FEATURE_FLAGS:+${FEATURE_FLAGS}, }rmsDisplay: true"; fi
+
 {
     echo "window.POWERWAVE_CONFIG = {"
     echo "  apiBaseUrl: \"${API_BASE_URL}\","
     echo "  environment: \"${ENVIRONMENT}\","
     echo "  buildVersion: \"${APP_VERSION}\","
-    if [ "$NF_OVERRIDE" -eq 1 ]; then
-        echo "  featureFlags: { nominalFrequencyOverride: true },"
+    if [ -n "$FEATURE_FLAGS" ]; then
+        echo "  featureFlags: { ${FEATURE_FLAGS} },"
     fi
     echo "};"
 } > "${CONFIG_DIR}/config.js"
@@ -66,3 +83,4 @@ fi
 echo "powerwave: API base URL set to ${API_BASE_URL}"
 echo "powerwave: build version set to ${APP_VERSION}"
 if [ "$NF_OVERRIDE" -eq 1 ]; then echo "powerwave: nominal-frequency Manual override control enabled (DEV)"; fi
+if [ "$RMS_RELEASED" -eq 1 ]; then echo "powerwave: RMS Waveform / RMS pane control enabled (RMS display released)"; fi

@@ -414,7 +414,7 @@ test('regrouping (D1): matching RMS panes keep RMS when merged; differing panes 
 test('a Nominal Frequency change refreshes an RMS pane from the new effective frequency', async ({ page, context }) => {
   const DEFAULT_CONFIG = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'config.js'), 'utf8');
   await context.route('**/config.js', route => route.fulfill({ contentType: 'application/javascript',
-    body: DEFAULT_CONFIG + '\nwindow.POWERWAVE_CONFIG.featureFlags = {nominalFrequencyOverride:true};\n' }));
+    body: DEFAULT_CONFIG + '\nwindow.POWERWAVE_CONFIG.featureFlags = {nominalFrequencyOverride:true,rmsDisplay:true};\n' }));
   const { sourceIds } = await scenario(page);
   const voltage = await paneLocator(page, 'Voltage');
   await voltage.locator('[data-pane-repr="rms"]').click(); await waitIdle(page);
@@ -435,4 +435,92 @@ test('a Nominal Frequency change refreshes an RMS pane from the new effective fr
   });
   console.log('R4-EVIDENCE NF refresh', JSON.stringify(await infoOf()));
   expect((await reprState(page, 'Voltage')).state).toBe('rms');
+});
+
+// ------------------------------------------------------------------------------------------------ release visibility (R5)
+// The control is offered only where the RMS display is released: window.POWERWAVE_CONFIG.featureFlags.rmsDisplay === true (the container
+// entrypoint emits it from the backend's own release rule). The backend still refuses an unreleased request with HTTP 403.
+const withFlags = async (context, flags) => {
+  const DEFAULT_CONFIG = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'config.js'), 'utf8');
+  await context.route('**/config.js', route => route.fulfill({ contentType: 'application/javascript',
+    body: DEFAULT_CONFIG + (flags === undefined ? '\ndelete window.POWERWAVE_CONFIG.featureFlags;\n' : '\nwindow.POWERWAVE_CONFIG.featureFlags = ' + JSON.stringify(flags) + ';\n') }));
+};
+
+test('release visibility: the checked-in (development) configuration shows the control on every eligible pane', async ({ page }) => {
+  await scenario(page);
+  expect(await page.evaluate(() => window.POWERWAVE_CONFIG.featureFlags)).toEqual({ rmsDisplay: true });
+  for (const type of ['Voltage', 'Current']) await expect((await paneLocator(page, type)).locator('.ww-pane-repr')).toBeVisible();
+});
+
+for (const [label, flags] of [
+  ['no feature flags at all (unreleased)', undefined],
+  ['an empty feature-flag object', {}],
+  ['rmsDisplay false', { rmsDisplay: false }],
+  ['rmsDisplay the string "true" (only the boolean opens it)', { rmsDisplay: 'true' }],
+  ['only the Nominal Frequency flag', { nominalFrequencyOverride: true }],
+]) {
+  test(`release visibility: ${label} - no control, no RMS request, the rest of the pane header is untouched`, async ({ page, context }) => {
+    await withFlags(context, flags);
+    const seen = [];
+    page.on('request', request => { if (isRmsRequest(request)) seen.push(request.url()); });
+    await scenario(page);
+    for (const type of ['Voltage', 'Current']) {
+      const pane = await paneLocator(page, type);
+      await expect(pane.locator('.ww-pane-repr')).toBeHidden();
+      await expect(pane.locator('.ww-pane-identity')).toBeVisible();
+      await expect(pane.locator('[data-pane-y="auto"]')).toBeVisible();
+    }
+    await expect((await paneLocator(page, 'Voltage')).locator('.ww-pane-unit-mode')).toBeVisible();   // ENG/PU is unaffected
+    // the hidden control cannot be reached by keyboard either
+    expect(await page.evaluate(() => [...document.querySelectorAll('[data-pane-repr]')].filter(node => node.offsetParent !== null).length)).toBe(0);
+    expect(seen).toEqual([]);
+  });
+}
+
+test('release visibility: a 403 rms_display_not_released answer hides the control everywhere and the pane stays as recorded', async ({ page }) => {
+  await scenario(page);
+  await page.route('**/rms-display/eligibility', route => route.fulfill(refused(403, 'rms_display_not_released')));
+  const voltage = await paneLocator(page, 'Voltage');
+  await voltage.locator('[data-pane-repr="rms"]').click(); await waitIdle(page);
+  await expect(page.locator('.ww-pane-repr:visible')).toHaveCount(0);
+  const state = await reprState(page, 'Voltage');
+  expect(state.state).toBe('native');
+  expect(state.infos.every(applied => applied === null)).toBe(true);
+  await expect(page.locator('body')).toContainText('RMS is not available in this environment. Showing recorded values.');
+  await expect(voltage.locator('.ww-pane-identity')).toBeVisible();
+});
+
+// ------------------------------------------------------------------------------------------------ Waveform -> RMS -> Waveform preservation (R5)
+test('Waveform -> RMS -> Waveform restores the recorded samples, time base, X viewport and cursors exactly', async ({ page }) => {
+  await scenario(page);
+  const snapshot = () => page.evaluate(() => {
+    const panel = ww.panels.find(p => p.channels.some(c => c.engineeringType === 'Voltage'));
+    return {
+      channels: panel.channels.map(c => ({ name: c.channelName, unit: c.unit, values: Array.from(c.values), times: Array.from(c.time || []) })),
+      xrange: panel.chartEl._fullLayout.xaxis.range.slice(),
+      traceY: panel.chartEl.data.map(trace => Array.from(trace.y)),
+      traceX: panel.chartEl.data.map(trace => Array.from(trace.x)),
+    };
+  });
+  // a zoomed viewport and two cursors, so that "exactly" covers more than the samples
+  await page.evaluate(() => { const panel = ww.panels[0]; Plotly.relayout(panel.chartEl, { 'xaxis.range': [0.03, 0.12] }); });
+  await page.waitForTimeout(500); await waitIdle(page);
+  const before = await snapshot();
+  expect(before.channels.length).toBe(3);
+  const voltage = await paneLocator(page, 'Voltage');
+  await voltage.locator('[data-pane-repr="rms"]').click(); await waitIdle(page);
+  const during = await snapshot();
+  expect((await reprState(page, 'Voltage')).infos).toEqual(['rms', 'rms', 'rms']);
+  expect(during.traceY).not.toEqual(before.traceY);                         // the pane really showed something else
+  await voltage.locator('[data-pane-repr="native"]').click(); await waitIdle(page);
+  await page.waitForTimeout(300); await waitIdle(page);
+  const after = await snapshot();
+  expect(after.channels.map(c => c.name)).toEqual(before.channels.map(c => c.name));
+  expect(after.channels.map(c => c.unit)).toEqual(before.channels.map(c => c.unit));
+  expect(after.channels.map(c => c.values)).toEqual(before.channels.map(c => c.values));   // bit-identical recorded samples
+  expect(after.channels.map(c => c.times)).toEqual(before.channels.map(c => c.times));
+  expect(after.traceY).toEqual(before.traceY);
+  expect(after.traceX).toEqual(before.traceX);
+  expect(after.xrange).toEqual(before.xrange);                              // the viewport was not touched
+  expect((await reprState(page, 'Voltage')).infos).toEqual([null, null, null]);
 });

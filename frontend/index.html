@@ -36562,6 +36562,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         const WW_RMS_ELIGIBILITY_BATCH = 64;
         const WW_RMS_STAGE_CHECK = "Checking RMS eligibility…";
         const WW_RMS_STAGE_PREPARE = "Preparing RMS waveform…";
+        const WW_RMS_NOT_RELEASED_TEXT = "RMS is not available in this environment. Showing recorded values.";
         const wwRepr = {
             requested: new Map(),    // channel key -> "native" | "rms": the engineer's choice (equal across a pane)
             info: new Map(),         // channel key -> what the last response applied (applied, reason, frequency, window)
@@ -36570,9 +36571,26 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             generation: 0,           // bumped on every choice; part of the display context so stale responses are dropped
             active: 0,               // requests currently running through the scheduler
             waiters: [],             // requests waiting for a slot, first come first served
+            refused: false,          // the backend answered 403 rms_display_not_released: this environment does not release RMS
         };
 
         function wwReprKey(channel) { return wwChannelKey(channel.sourceId, channel.channelName); }
+
+        // The control exists only where the RMS display is released. The page reads the release from the runtime configuration
+        // (window.POWERWAVE_CONFIG.featureFlags.rmsDisplay === true; the container entrypoint emits it from the backend's own release rule and
+        // the default is closed). It decides nothing: the backend still refuses an unreleased request (403 rms_display_not_released), and an
+        // answer of exactly that refusal hides the control as well, so a stale or hand-edited configuration cannot leave a control that cannot work.
+        function wwReprReleased() {
+            const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
+            return !!flags && flags.rmsDisplay === true && !wwRepr.refused;
+        }
+
+        // A 403 `rms_display_not_released` answer: the environment does not release the RMS display. Every pane drops the control.
+        function wwReprOnNotReleased() {
+            if (wwRepr.refused) return;
+            wwRepr.refused = true;
+            ww.panels.forEach(panel => wwSyncPaneRepresentationControls(panel));
+        }
 
         // Voltage and Current only, and never an angle: the approved eligibility scope (the backend decides the rest).
         function wwReprIsCandidate(channel) {
@@ -36717,8 +36735,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const group = panel.headerEl && panel.headerEl.querySelector(".ww-pane-repr");
             if (!group) return;
             const members = wwReprMembers(panel);
-            group.hidden = members.length === 0;
-            if (!members.length) return;
+            group.hidden = members.length === 0 || !wwReprReleased();
+            if (group.hidden) return;
             const state = wwReprStateOf(members);
             group.querySelectorAll("[data-pane-repr]").forEach(button => {
                 button.setAttribute("aria-pressed", String(button.dataset.paneRepr === state));
@@ -36806,6 +36824,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 } catch (error) {
                     return null;                         // aborted (an obsolete flow) or unreachable: the caller decides from its token
                 }
+                if (response.status === 403) wwReprOnNotReleased();
                 if (!response.ok) return null;
                 const body = await response.json().catch(() => null);
                 if (!body || !Array.isArray(body.results)) return null;
@@ -36841,6 +36860,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // A single RMS waveform request failed (initial toggle, zoom, pan, frequency change alike).
         function wwReprOnFailure(panel, channel, failure) {
             const key = wwReprKey(channel);
+            if (failure && failure.status === 403 && failure.code === "rms_display_not_released") wwReprOnNotReleased();
             if (failure && failure.code === "rms_too_large") {
                 // Per channel: this record cannot be served as RMS; it stays as recorded, said so. The rest of the pane is unaffected.
                 wwRepr.unsupported.set(key, "rms_too_large");
@@ -36850,7 +36870,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 return;
             }
             const busy = failure && failure.status === 503;
-            wwReprRevertPane(panel, busy
+            wwReprRevertPane(panel, wwRepr.refused ? WW_RMS_NOT_RELEASED_TEXT : busy
                 ? "RMS is unavailable right now (the server is busy). Showing recorded values."
                 : "RMS could not be shown. Showing recorded values.");
         }
@@ -36883,7 +36903,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     wwReprSyncPane(panel);
                     const answers = await wwReprFetchEligibility(members, panel.reprAbort.signal);
                     if (!current()) return;
-                    if (answers === null) { await wwReprRevertPane(panel, "RMS is unavailable right now (the server is busy). Showing recorded values."); return; }
+                    if (answers === null) {
+                        await wwReprRevertPane(panel, wwRepr.refused ? WW_RMS_NOT_RELEASED_TEXT : "RMS is unavailable right now (the server is busy). Showing recorded values.");
+                        return;
+                    }
                     const eligible = [];
                     for (const channel of members) {
                         const key = wwReprKey(channel);
@@ -40188,6 +40211,59 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             };
         }
 
+        // RMS R5: the default place of a NEW Callout / Peak box. The box is created at the stored default offset from its anchor
+        // ({x: 80, y: -60}); near the top of a pane that places it over the pane header (identity, ENG/PU, Waveform/RMS, Y buttons), which
+        // is fixed UI the engineer needs. Only when the default box would cover one of those, the box is moved straight down to just below the
+        // header (clamped to the bottom of the plotting area), keeping the x offset. Only the stored RELATIVE offset changes: the anchor, the
+        // measured value and the connector (still anchor -> box) are untouched, and an annotation the engineer has positioned is never
+        // visited, because this runs once, at creation. No search, no new placement model.
+        const WW_ANNOTATION_HEADER_CLEARANCE_PX = 6;
+
+        function wwSettleNewAnnotationBox(id) {
+            const annotation = ww.annotations.get(id);
+            const el = document.querySelector('.ww-annotation[data-annotation-id="' + CSS.escape(id) + '"]');
+            const regionEl = document.getElementById("activeViewArea");
+            if (!annotation || !annotation.data || !annotation.data.boxOffset || !el || !regionEl || el.style.display === "none") return;
+            const anchor = wwAnchoredAnnotationContentPosition(annotation);
+            const entry = ww.displayed.get(wwChannelKey(annotation.data.sourceId, annotation.data.channelName));
+            if (!anchor || !entry || !entry.panel) return;
+            const region = regionEl.getBoundingClientRect();
+            const contentRect = (node) => {
+                const r = node.getBoundingClientRect();
+                return { left: r.left - region.left + regionEl.scrollLeft, top: r.top - region.top + regionEl.scrollTop, width: r.width, height: r.height };
+            };
+            const width = el.offsetWidth, height = el.offsetHeight;
+            const left = anchor.x + annotation.data.boxOffset.x;
+            const gap = WW_ANNOTATION_HEADER_CLEARANCE_PX;
+            let top = anchor.y + annotation.data.boxOffset.y;
+            // Fixed header content a box must not hide, and the bottom edge of the header that carries it.
+            const covered = [];
+            for (const panel of ww.panels) {
+                const header = panel.headerEl;
+                if (!header || !header.isConnected) continue;
+                const headerRect = contentRect(header);
+                if (!headerRect.width || !headerRect.height) continue;
+                const parts = header.querySelectorAll(".ww-pane-identity, .ww-pane-header-tools");
+                const targets = parts.length ? Array.from(parts).map(contentRect) : [headerRect];
+                covered.push({ targets: targets.filter(rect => rect.width && rect.height), bottom: headerRect.top + headerRect.height });
+            }
+            const hits = (candidateTop) => covered.find(item => item.targets.some(rect =>
+                left < rect.left + rect.width + gap && left + width > rect.left - gap &&
+                candidateTop < rect.top + rect.height + gap && candidateTop + height > rect.top - gap));
+            const first = hits(top);
+            if (!first) return;                                       // the default fits: nothing moves
+            let settled = first.bottom + gap;
+            for (let guard = 0; guard < covered.length; guard += 1) {  // a second header below could be covered in turn
+                const next = hits(settled);
+                if (!next || next.bottom + gap <= settled) break;
+                settled = next.bottom + gap;
+            }
+            const plot = contentRect(entry.panel.chartEl);
+            const lowest = plot.top + plot.height - height;
+            if (settled > lowest) settled = Math.max(first.bottom + gap, lowest);
+            wwUpdateAnnotation(id, { data: { boxOffset: { x: annotation.data.boxOffset.x, y: settled - anchor.y } } });
+        }
+
         // Section 21: the connector's box-side endpoint -- the point where
         // a ray from the box's own center toward the anchor crosses the
         // box's rectangular border. A center/nearest-edge implementation,
@@ -41107,6 +41183,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // clicked waveform point -- never elaborate auto-placement.
                 boxOffset: { x: 80, y: -60 },
             });
+            wwSettleNewAnnotationBox(annotation.id);   // RMS R5: keeps the default unless it would cover the pane header
             // Section 18: immediate edit, exactly like Text Note.
             wwBeginAnnotationEdit(annotation.id);
         }
@@ -41241,7 +41318,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // mode/boxOffset) alongside the dynamic measurement fields --
                 // NO `text` field (section 27: never arbitrary editable text),
                 // `available: true` since this is a just-succeeded resolution.
-                wwCreateAnnotation(type, "main", { x: 0, y: 0 }, {
+                const createdPeak = wwCreateAnnotation(type, "main", { x: 0, y: 0 }, {
                     sourceId: sourceId,
                     channelName: channelName,
                     mode: mode,
@@ -41260,6 +41337,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     // avoids covering the clicked waveform point.
                     boxOffset: { x: 80, y: -60 },
                 });
+                wwSettleNewAnnotationBox(createdPeak.id);   // RMS R5: keeps the default unless it would cover the pane header
                 // Section 27: no immediate edit mode -- a Peak's value/time
                 // lines are system-computed, never user-editable text.
                 // Section 10/17: ONLY a successful creation completes
