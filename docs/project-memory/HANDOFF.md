@@ -8,11 +8,24 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-02** — RMS Waveform Toggle slice R2 (backend display integration, `value_representation=native|rms`) implemented locally on `feature/rms-display-r2-backend-integration` and awaiting owner review (first section below); R3 accepted; `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+Last updated: **2026-12-02** — RMS Waveform Toggle slice R4 (frontend Waveform / RMS pane control) implemented locally on `feature/rms-display-r4-frontend` and awaiting owner review (first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
 
-## RMS Waveform Toggle — R2 backend display integration (2026-12-02)
+## RMS Waveform Toggle — R4 frontend pane control (2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r4-frontend`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r4`, functional commit `fb8daf4`, stacked on the accepted R2 docs HEAD `d84d231` (R2 functional `3fbf595`). Frontend only (`frontend/index.html`); **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R4_FRONTEND_2026-12-02.md](RMS_DISPLAY_R4_FRONTEND_2026-12-02.md); screenshots in `evidence/rms-r4-2026-12-02/`.
+
+- One RMS block (state `wwRepr`, scheduler, flow tokens, control, chips, failure/revert, D1 reconcile, NF refresh) plus small hooks in the fetch core, the cursor/peak/anchor requests, the legend, rebuild and channel add/remove. Native requests unchanged (no representation field).
+- Scheduler: 2 RMS requests in flight, FIFO, abort-aware; `503` retried per `Retry-After` (default 5 s, cap 10 s, 3 retries); one batched eligibility request per choice. Backend limits untouched.
+- Verified: `browser-tests/rms_waveform_toggle.spec.js` 15/15; `backend/tests/test_frontend_rms_waveform_toggle.py` 9 guards (129 with the related suites); existing waveform/PU browser specs green after two reported test adaptations; no backend change, so no backend regression repeat.
+- Gotchas: Plotly panels are re-created on a rebuild — address panes by position in tests, not by `data-panel-id`; the three older "frontend untouched" guards were retired in favour of the R4 guard file; the NF-3E staleness test finds the first `nominal-frequency-changed` listener literal, so the RMS listener is registered through a constant; the NF-2 guard forbids `wwRdNf*` outside the Recording Details code.
+
+[NEXT] Owner reviews R4 (and the loading-state UAT rows). R5 (validation, OpenAPI documentation of the RMS response, DEV timing at realistic record sizes, owner UAT) follows on approval; then the consolidated Nominal Frequency UAT.
+
+---
+
+## RMS Waveform Toggle — R2 backend display integration (accepted 2026-12-02)
 
 [BUILT] Branch `feature/rms-display-r2-backend-integration`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r2`, functional commit `3fbf595`, stacked on the accepted R3 docs HEAD `7e9bc19` (R3 functional `20b6782`; `main` is `f120f9b`). Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md](RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md).
 

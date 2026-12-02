@@ -9,7 +9,17 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## RMS Waveform Toggle — R2 backend display integration implemented; local, awaiting owner review (2026-12-02)
+## RMS Waveform Toggle — R4 frontend Waveform / RMS pane control implemented; local, awaiting owner review (2026-12-02)
+
+[ACCEPTED] R2 (`3fbf595`, docs `d84d231`) is accepted by the owner (17,397 passed / 411 skipped / 0 failed; 33/33 injected regressions caught), with whole-request oversize 422, unreleased 403 and native response compatibility. Decisions **D1** (matching panes keep their representation on a merge; different ones merge to Waveform), **D2** (honour `Retry-After` with a bounded retry; on exhaustion or complete failure revert the pane to Waveform with a notice; never present recorded values as RMS; individual unsupported channels stay "as recorded"), **D3** (reset the affected Y axis to autorange, preserve X viewport, alignment, zoom and cursors) and **D7** (non-colour pressed cue; ENG/PU not redesigned) are approved. The OpenAPI RMS-response documentation gap is recorded for R5.
+
+[BUILT] Slice R4 (branch `feature/rms-display-r4-frontend`, functional commit `fb8daf4`, stacked on `d84d231`): a pane-level Waveform / RMS control, independent of ENG/PU, on panes with Voltage or Current channels; full-resolution RMS served by the R2 endpoints; one effective nominal frequency (read back, never sent); waveform, cursor values, peaks and annotation anchors share the representation; a small RMS-only scheduler (2 in flight, `Retry-After` retry limit 3) inside the unchanged backend limits; the existing pane loader with real stage text (LS-01..LS-10). Frontend only; native requests carry no representation field. 15 new browser tests and 9 static guards pass. Record: [RMS_DISPLAY_R4_FRONTEND_2026-12-02.md](RMS_DISPLAY_R4_FRONTEND_2026-12-02.md).
+
+[FINDINGS] Two existing browser tests were adapted because the new control legitimately changes the header (keyboard order; a peak box over the ENG button with the annotation drawer open — annotation overlays covering pane-header controls at narrow widths is a pre-existing **[OPEN]** item). Cold six-channel toggle: no own request refused, at most 2 in flight, about 0.7–1.0 s on tiny synthetic records on a workstation (not VPS performance).
+
+[OPEN] Owner review of R4; the loading-state UAT rows (UAT-LS-1..9) remain **not yet verified by owner**; R5 (validation, OpenAPI documentation, DEV timing, owner UAT) not started; consolidated NF UAT follows the toggle. **Not pushed, merged or deployed.**
+
+## RMS Waveform Toggle — R2 backend display integration (accepted 2026-12-02)
 
 [ACCEPTED] R3 (`20b6782`, docs `7e9bc19`) is accepted by the owner: full backend regression 17,336 passed / 411 skipped / 0 failed, and the cache, governor and benchmark evidence. Approved: admission estimates **128 / 58 / 20** bytes per sample (uniform / irregular / eligibility; configurable initial DEV estimates, not validated production sizing); the earlier cache and concurrency settings unchanged; the 1,000,000-sample irregular limit **retained for now** (to be revisited during DEV performance verification); `rms_too_large` as an eligibility reason; the production release protection; **D5: `value_representation=native|rms`, default `native`**.
 

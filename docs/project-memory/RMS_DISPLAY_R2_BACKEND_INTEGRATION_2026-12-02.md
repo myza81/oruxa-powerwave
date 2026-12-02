@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-02
 **Branch / worktree:** `feature/rms-display-r2-backend-integration`, `D:\Programming\oruxa-powerwave\.local-data\rms-r2`, stacked on the accepted R3 documentation HEAD `7e9bc19` (R3 functional `20b6782`, R1 functional `dbf49d5`; accepted `main` baseline `f120f9b`). The `rms-r0`, `rms-r1` and `rms-r3` worktrees are untouched.
-**Status:** implemented and verified locally. **Not pushed, merged or deployed.** Stopped for owner review; R4 has not been started.
+**Status:** accepted by the owner (2026-12-02; D1–D3 and D7 decided). Not pushed, merged or deployed. R4 followed: [RMS_DISPLAY_R4_FRONTEND_2026-12-02.md](RMS_DISPLAY_R4_FRONTEND_2026-12-02.md).
 **Authority:** the owner's "RMS R3 Acceptance and R2 Implementation" (2026-12-02).
 
 Labels follow the project convention: **[FACT]** verified, **[PROPOSAL]** not yet decided, **[OPEN]** needs an owner decision.
