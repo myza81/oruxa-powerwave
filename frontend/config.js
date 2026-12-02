@@ -12,4 +12,7 @@ window.POWERWAVE_CONFIG = {
   apiBaseUrl: "http://127.0.0.1:8000",
   environment: "development",
   buildVersion: "local",
+  // RMS Waveform Toggle (R5): this default describes a local development session, where the RMS display is released (the backend releases it
+  // for every environment but production). The container entrypoint regenerates this from the backend's own release rule.
+  featureFlags: { rmsDisplay: true },
 };

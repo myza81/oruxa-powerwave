@@ -148,6 +148,8 @@ test('native keyboard activation, annotation capture, readiness and resize',asyn
   await setupTwoPanelsOneGroup(page);
   const pane=page.locator('#viewWaveform .ww-panel').last(),button=pane.locator('[data-pane-y=in]');
   await pane.locator('.ww-pane-identity').focus();
+  // RMS Waveform Toggle (R4): the pane's Waveform / RMS control now sits between the identity and the Y buttons.
+  for(const mode of ['native','rms']) {await page.keyboard.press('Tab');await expect(pane.locator(`[data-pane-repr=${mode}]`)).toBeFocused();}
   await page.keyboard.press('Tab');await expect(pane.locator('[data-pane-y=out]')).toBeFocused();
   await page.keyboard.press('Tab');await expect(button).toBeFocused();
   await page.evaluate(()=>wwEnterAnnotationPlacementMode('text_note'));

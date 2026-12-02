@@ -39,6 +39,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from collections.abc import Mapping
+
 import numpy as np
 
 from app.domain.channel_classification import (
@@ -366,6 +368,7 @@ def extract_waveform_range(
     voltage_config_registry: VoltageGroupConfigRegistry | None = None,
     current_config_registry: CurrentGroupConfigRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> WaveformRangeResult:
     """Extract an exact time range for one analog channel, then prepare it for display.
 
@@ -406,7 +409,8 @@ def extract_waveform_range(
 
     waveform_data = active.record.waveform_data
     time_full = waveform_data["time"].to_numpy()
-    values_full = waveform_data[channel_name].to_numpy()
+    # RMS Waveform Toggle R2: the authoritative RMS series replaces the recorded samples here, before the clip and the reduction.
+    values_full = waveform_data[channel_name].to_numpy() if rms_series is None else rms_series
 
     effective_start, effective_end, original_sample_count, representation, out_time, out_values = _clip_and_reduce(
         time_full, values_full, start_time=start_time, end_time=end_time, point_budget=point_budget
@@ -584,6 +588,7 @@ def extract_cursor_values(
     voltage_config_registry: VoltageGroupConfigRegistry | None = None,
     current_config_registry: CurrentGroupConfigRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series_by_name: Mapping[str, np.ndarray] | None = None,
 ) -> CursorValuesResult:
     """Recorded channel values/states at cursor A/B, from full-resolution
     source data (Phase 4C1 analog, Phase 4C2 digital).
@@ -641,7 +646,8 @@ def extract_cursor_values(
         unit = unit_by_name.get(name)
         if unit is None:
             continue
-        values_full = waveform_data[name].to_numpy()
+        # RMS Waveform Toggle R2: a channel in the mapping is read from its RMS series instead of its recorded samples.
+        values_full = rms_series_by_name[name] if rms_series_by_name and name in rms_series_by_name else waveform_data[name].to_numpy()
         # DEC-084 (Slice 3): the recorded sample AT this index may itself
         # be an explicit-null gap -- `_finite_or_none` reports that as
         # `None` ("unavailable"), never a raw NaN, never a fabricated
@@ -754,6 +760,7 @@ def resolve_annotation_anchor(
     voltage_config_registry: VoltageGroupConfigRegistry | None = None,
     current_config_registry: CurrentGroupConfigRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> AnnotationAnchorResult:
     """Resolve a Callout annotation's anchor to the nearest ACTUAL
     full-resolution recorded sample on one analog channel (Phase 4F,
@@ -778,7 +785,7 @@ def resolve_annotation_anchor(
     unit = _resolve_analog_channel(active, channel_name)
     waveform_data = active.record.waveform_data
     time_full = waveform_data["time"].to_numpy()
-    values_full = waveform_data[channel_name].to_numpy()
+    values_full = waveform_data[channel_name].to_numpy() if rms_series is None else rms_series      # RMS Waveform Toggle R2
 
     index = _nearest_sample_index(time_full, approximate_elapsed_seconds)
     if index is None:
@@ -907,6 +914,7 @@ def resolve_peak_value(
     voltage_config_registry: VoltageGroupConfigRegistry | None = None,
     current_config_registry: CurrentGroupConfigRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> PeakValueResult:
     """Resolve one analog channel's maximum or minimum RECORDED sample
     value within `[start_time, end_time]` (Phase 4G, DEC-046).
@@ -952,7 +960,7 @@ def resolve_peak_value(
     unit = _resolve_analog_channel(active, channel_name)
     waveform_data = active.record.waveform_data
     time_full = waveform_data["time"].to_numpy()
-    values_full = waveform_data[channel_name].to_numpy()
+    values_full = waveform_data[channel_name].to_numpy() if rms_series is None else rms_series      # RMS Waveform Toggle R2
 
     available, sample_index, elapsed_seconds, value = _peak_in_range(
         time_full, values_full, mode=mode, start_time=start_time, end_time=end_time

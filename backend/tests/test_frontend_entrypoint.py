@@ -168,20 +168,20 @@ class TestNominalFrequencyOverrideFlag:
     carries it fails the container start, exactly as the backend refuses it."""
 
     VAR = "NOMINAL_FREQUENCY_MANUAL_OVERRIDE_ENABLED"
-    FLAG = "featureFlags: { nominalFrequencyOverride: true }"
+    FLAG = "nominalFrequencyOverride: true"
 
     def test_no_variable_emits_no_flag(self, tmp_path):
         result = run(tmp_path)
 
         assert result.returncode == 0, result.stderr
-        assert "featureFlags" not in config_js(tmp_path)
+        assert "nominalFrequencyOverride" not in config_js(tmp_path)          # R5: the RMS release flag may be present; this one never is
 
     @pytest.mark.parametrize("value", ["", "0", "false", "no", "off", "enabled", "2", "on", "y"])
     def test_anything_but_an_explicit_affirmative_emits_no_flag(self, tmp_path, value):
         result = run(tmp_path, ENVIRONMENT="development", **{self.VAR: value})
 
         assert result.returncode == 0, result.stderr
-        assert "featureFlags" not in config_js(tmp_path)
+        assert "nominalFrequencyOverride" not in config_js(tmp_path)
 
     @pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", " Yes "])
     def test_an_explicit_affirmative_in_development_emits_the_flag(self, tmp_path, value):
@@ -215,3 +215,67 @@ class TestNominalFrequencyOverrideFlag:
         content = config_js(tmp_path)
         assert content.startswith("window.POWERWAVE_CONFIG = {") and content.rstrip().endswith("};")
         assert content.count("{") == content.count("}")
+
+
+class TestRmsDisplayReleaseFlag:
+    """RMS Waveform Toggle R5: the Waveform / RMS control is shown only where the backend releases the RMS display. The entrypoint restates the
+    backend's own rule (`Settings.rms_display_released`); this class pins the two to each other over the whole environment x approval matrix, so
+    the frontend flag can never disagree with the server's release policy."""
+
+    APPROVAL = "RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED"
+    ENVIRONMENTS = ["development", "production", "Production", " production ", "staging", "test", "DEV", ""]
+    APPROVALS = [None, "", "0", "false", "no", "off", "2", "1", "true", "TRUE", "yes", " Yes ", "enabled"]
+    CASES = (
+        # every environment, without and with an explicit approval (the approval only matters in production)
+        [(environment, approval) for environment in ENVIRONMENTS for approval in (None, "1")]
+        # every approval spelling in production (and in a non-production environment, where it must change nothing)
+        + [("production", approval) for approval in APPROVALS if approval not in (None, "1")]
+        + [("development", approval) for approval in ("0", "enabled")]
+    )
+
+    @staticmethod
+    def flag_is_open(content: str) -> bool:
+        return "rmsDisplay: true" in content
+
+    @staticmethod
+    def backend_released(environment: str, approval) -> bool:
+        import sys
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from app.config import load_settings
+
+        env = {"ENVIRONMENT": environment, "STORAGE_PATH": "x", "CORS_ORIGINS": "https://example.test",
+               "RELAY_REVIEW_SIGNING_KEY": "k" * 32}      # a deployed (production) environment requires it; irrelevant to the release rule
+        if approval is not None:
+            env["RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED"] = approval
+        return load_settings(env).rms_display_released
+
+    @pytest.mark.parametrize("environment,approval", CASES)
+    def test_the_flag_follows_the_backend_release_policy_exactly(self, tmp_path, environment, approval):
+        env = {"ENVIRONMENT": environment, "API_BASE_URL": PROD_URL}
+        if approval is not None:
+            env[self.APPROVAL] = approval
+
+        result = run(tmp_path, **env)
+
+        assert result.returncode == 0, result.stderr
+        assert self.flag_is_open(config_js(tmp_path)) == self.backend_released(environment, approval)
+
+    def test_the_default_development_container_releases_it(self, tmp_path):
+        assert run(tmp_path).returncode == 0
+        assert "featureFlags: { rmsDisplay: true }" in config_js(tmp_path)
+
+    def test_production_without_approval_emits_no_flag_and_is_otherwise_unchanged(self, tmp_path):
+        assert run(tmp_path, ENVIRONMENT="production", API_BASE_URL=PROD_URL).returncode == 0
+        content = config_js(tmp_path)
+        assert "featureFlags" not in content and "rmsDisplay" not in content and PROD_URL in content
+
+    def test_approved_production_emits_it(self, tmp_path):
+        assert run(tmp_path, ENVIRONMENT="production", API_BASE_URL=PROD_URL, **{self.APPROVAL: "1"}).returncode == 0
+        assert "featureFlags: { rmsDisplay: true }" in config_js(tmp_path)
+
+    def test_both_flags_are_one_object_and_the_file_stays_valid(self, tmp_path):
+        run(tmp_path, ENVIRONMENT="development", NOMINAL_FREQUENCY_MANUAL_OVERRIDE_ENABLED="1")
+        content = config_js(tmp_path)
+        assert "featureFlags: { nominalFrequencyOverride: true, rmsDisplay: true }," in content
+        assert content.count("featureFlags") == 1 and content.count("{") == content.count("}")

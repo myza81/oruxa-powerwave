@@ -43,6 +43,92 @@ class ConfigurationError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class RmsDisplayLimits:
+    """RMS Waveform Toggle R3: the resource limits of the process-local RMS display cache and governor.
+
+    The defaults are the owner's INITIAL DEV values (2026-11-29, DEV VPS: 2 vCPU, 3,819 MiB, no swap, no container limits, other
+    applications on the host); they are neither permanent engineering limits nor approved production sizing, which is why the RMS display
+    computes nothing in a production environment until the owner's approval of production sizing is stated (see
+    `Settings.rms_display_released`). The three bytes-per-sample figures are the
+    admission ESTIMATES of the transient memory of the real code paths, measured on the application's own DataFrame-backed arrays
+    (uniform 115-117, irregular 49-52, eligibility steps 17 bytes per sample) plus a margin of roughly 10%.
+    """
+
+    cache_mb: int = 128
+    eligibility_cache_entries: int = 4096
+    workspace_quota_percent: int = 50
+    max_entry_mb: int = 32
+    transient_budget_mb: int = 256
+    max_concurrency: int = 1
+    max_inflight: int = 8
+    eligibility_max_inflight: int = 2
+    max_irregular_samples: int = 1_000_000
+    queue_timeout_s: float = 15.0
+    uniform_bytes_per_sample: int = 128
+    irregular_bytes_per_sample: int = 58
+    eligibility_bytes_per_sample: int = 20
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            if getattr(self, name) <= 0:
+                raise ConfigurationError(f"RMS display limit {name} must be positive (got {getattr(self, name)!r})")
+        if self.workspace_quota_percent > 100:
+            raise ConfigurationError("RMS display workspace quota must be at most 100 percent")
+        if self.max_entry_bytes > self.workspace_quota_bytes:
+            raise ConfigurationError("RMS display largest cacheable entry must fit in one workspace's cache quota")
+        if self.max_inflight < self.max_concurrency:
+            raise ConfigurationError("RMS display in-flight limit must be at least the number of compute slots")
+
+    @property
+    def cache_bytes(self) -> int:
+        return self.cache_mb * 1024 * 1024
+
+    @property
+    def workspace_quota_bytes(self) -> int:
+        return self.cache_bytes * self.workspace_quota_percent // 100
+
+    @property
+    def max_entry_bytes(self) -> int:
+        return self.max_entry_mb * 1024 * 1024
+
+    @property
+    def transient_budget_bytes(self) -> int:
+        return self.transient_budget_mb * 1024 * 1024
+
+
+#: Environment variable -> RmsDisplayLimits field. All optional.
+RMS_DISPLAY_ENV_FIELDS = {
+    "RMS_DISPLAY_CACHE_MB": ("cache_mb", int),
+    "RMS_DISPLAY_ELIGIBILITY_CACHE_ENTRIES": ("eligibility_cache_entries", int),
+    "RMS_DISPLAY_WORKSPACE_QUOTA_PERCENT": ("workspace_quota_percent", int),
+    "RMS_DISPLAY_MAX_ENTRY_MB": ("max_entry_mb", int),
+    "RMS_DISPLAY_TRANSIENT_BUDGET_MB": ("transient_budget_mb", int),
+    "RMS_DISPLAY_MAX_CONCURRENCY": ("max_concurrency", int),
+    "RMS_DISPLAY_MAX_INFLIGHT": ("max_inflight", int),
+    "RMS_DISPLAY_ELIGIBILITY_MAX_INFLIGHT": ("eligibility_max_inflight", int),
+    "RMS_DISPLAY_MAX_IRREGULAR_SAMPLES": ("max_irregular_samples", int),
+    "RMS_DISPLAY_QUEUE_TIMEOUT_S": ("queue_timeout_s", float),
+    "RMS_DISPLAY_UNIFORM_BYTES_PER_SAMPLE": ("uniform_bytes_per_sample", int),
+    "RMS_DISPLAY_IRREGULAR_BYTES_PER_SAMPLE": ("irregular_bytes_per_sample", int),
+    "RMS_DISPLAY_ELIGIBILITY_BYTES_PER_SAMPLE": ("eligibility_bytes_per_sample", int),
+}
+
+
+def load_rms_display_limits(env: Mapping[str, str]) -> RmsDisplayLimits:
+    """The RMS display limits from the environment; anything not stated keeps the initial DEV value."""
+    values = {}
+    for name, (field_name, kind) in RMS_DISPLAY_ENV_FIELDS.items():
+        raw = env.get(name, "").strip()
+        if not raw:
+            continue
+        try:
+            values[field_name] = kind(raw)
+        except ValueError:
+            raise ConfigurationError(f"{name} must be a number (got {raw!r})") from None
+    return RmsDisplayLimits(**values)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     environment: str
     storage_type: str
@@ -78,6 +164,16 @@ class Settings:
     # every recording, and no engineering consumer can be influenced by a stored override. Never frontend-controlled: the UI
     # flag only shows or hides a control, it is not enforcement.
     nominal_frequency_manual_override_enabled: bool = False
+    # RMS Waveform Toggle R3: the cache and resource-governor limits (initial DEV values by default; every one explicit in production).
+    rms_display: RmsDisplayLimits = field(default_factory=RmsDisplayLimits)
+    # RMS Waveform Toggle R3: the owner has approved PRODUCTION sizing of those limits (RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED=1). False
+    # by default; only consulted when ENVIRONMENT=production. Never frontend-controlled.
+    rms_display_production_approved: bool = False
+
+    @property
+    def rms_display_released(self) -> bool:
+        """The RMS display may compute: any non-production environment (the limits are DEV sizing), or production once approved."""
+        return not self.is_production or self.rms_display_production_approved
 
     @property
     def is_production(self) -> bool:
@@ -229,4 +325,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         relay_review_token_ttl_hours=relay_review_token_ttl_hours,
         ben5k_experimental_enabled=ben5k_experimental_enabled,
         nominal_frequency_manual_override_enabled=nominal_frequency_manual_override_enabled,
+        rms_display=load_rms_display_limits(env),
+        rms_display_production_approved=env.get("RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED", "").strip().lower() in ("1", "true", "yes"),
     )

@@ -61,6 +61,7 @@ FREQUENCY_KEYS = {
 #: G3. Every numeric literal equal to 50, 60 or 0.02 (a hard-coded fundamental or window length would be one of these).
 #: value = (count, class, note)
 NUMERIC_LITERALS = {
+    "config.py": (1, "K", "RMS Waveform Toggle R3: the default per-workspace cache quota, 50 percent (unrelated to a frequency)"),
     "domain/auto_base_evidence.py": (2, "K", "0.02 kV tolerance; 60 kV in a standard-voltage table"),
     # NF-3H retired the two power kernels' `nominal_frequency_hz=50.0` defaults (C-12): the frequency is a required argument; the two literals and this row are gone.
     "domain/damping_estimation.py": (1, "K", "0.02 envelope floor fraction"),
@@ -110,6 +111,12 @@ ACCESS_IMPORTERS = {
     # NF-3E closeout: compliance execution takes the accessor (type only) so a NEW assessment can refuse a stale calculated input through the
     # shared staleness authority; it never reads a frequency itself.
     "services/compliance_series.py",
+    # RMS Waveform Toggle R1: the display-eligibility service asks the accessor for the effective frequency of each channel's recording (declared,
+    # assumed or Manual; usable or not) and reports it; the router hands it the accessor. Neither reads the imported value or defaults a frequency.
+    "services/rms_display_service.py", "api/v1/rms_display.py",
+    # RMS Waveform Toggle R2: the scope that serves `value_representation=rms` takes the accessor (type only) to hand it to the eligibility service,
+    # and the source endpoints that gained the scope declare the accessor dependency; neither reads the imported value or defaults a frequency.
+    "api/v1/rms_display_scope.py", "api/v1/sources.py",
 }
 #: Files that may mention the registry at all; of these only the service layer may READ it (lifecycle removal is the rest).
 REGISTRY_USERS = {
@@ -120,8 +127,10 @@ REGISTRY_READ_METHODS = {"get", "snapshot", "revision", "set", "clear", "count"}
 
 #: G6. The frontend (`frontend/index.html`): exact occurrence counts of every frequency token. NF-3A C-22..C-24 and the NF-2 block.
 FRONTEND_TOKENS = {
-    "nominal_frequency_hz": 9,
-    "nominal_frequency(bare)": 11,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload)
+    # RMS Waveform Toggle R4: +2 / +3 -- the pane reads the effective frequency and its origin that the eligibility answer and an RMS waveform
+    # response REPORT (`nominal_frequency_hz`, `_origin`, `_revision`), only to label the "RMS" chip and its tooltip. It never sends, stores or defaults a frequency.
+    "nominal_frequency_hz": 11,
+    "nominal_frequency(bare)": 14,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload); R4: +3 (see above)
     "nominalFrequency": 56,          # NF-3C: +2 (the dormant facts card takes an optional `nominalFrequencyInfo`); NF-3E: +23 (O-8 builder authority)
     "reference_frequency": 2,
     "nominalFrequencyOverride": 2,
@@ -267,7 +276,10 @@ class TestTheAuthorityCannotBeBypassed:
                          "services/calculated_channel_staleness.py",                  # NF-3E: ORIGIN_* names for the reason text only
                          # NF-3G (O-9): the classifier applies the shared multi-recording agreement rule (`agreed_frequency`), which lives in the
                          # domain module so no domain code imports a service; it reads no registry and resolves nothing.
-                         "domain/oscillation_classification.py"}
+                         "domain/oscillation_classification.py",
+                         # RMS Waveform Toggle R1: the pure eligibility decision names the assumed-default origin (a vocabulary constant) to raise the
+                         # `nominal_frequency_assumed` qualifier; it resolves nothing and reads no registry.
+                         "domain/rms_display_eligibility.py"}
 
     def test_the_server_side_gate_is_read_from_settings_by_one_place(self):
         users = sorted(rel for rel, _ in _files(APP_DIR) if "nominal_frequency_manual_override_enabled" in (APP_DIR / rel).read_text(encoding="utf-8"))

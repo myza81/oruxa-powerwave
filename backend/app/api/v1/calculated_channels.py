@@ -63,6 +63,8 @@ from app.services.engineering_context_registry import EngineeringContextRegistry
 from app.services.errors import ImportServiceError, InvalidCalibrationAuthorityError
 from app.services.calculated_channel_staleness import frequency_staleness
 from app.services.nominal_frequency_access import NominalFrequencyAccess
+from app.services.rms_series_service import KIND_CALCULATED, RmsDisplayRuntime
+from app.api.v1.rms_display_scope import ValueRepresentation, calculated_ref, rms_scope
 from app.services.line_to_line_voltage_service import (
     create_line_to_line_voltage_channels,
     list_line_to_line_readiness,
@@ -166,6 +168,10 @@ def get_current_group_config_registry(request: Request) -> CurrentGroupConfigReg
 
 def get_nominal_frequency_access(request: Request) -> NominalFrequencyAccess:
     return request.app.state.nominal_frequency_access
+
+
+def get_rms_display_runtime(request: Request) -> RmsDisplayRuntime:
+    return request.app.state.rms_display
 
 
 def get_engineering_context_registry(request: Request) -> EngineeringContextRegistry:
@@ -402,6 +408,7 @@ def delete_channel(
     calculated_channel_id: str,
     calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
     per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> None:
     """Section 25/63: BLOCKED (never a silent cascade) if another
     calculated channel still depends on this one."""
@@ -413,6 +420,7 @@ def delete_channel(
         )
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
+    rms_display.evict_owner(workspace_id, KIND_CALCULATED, calculated_channel_id)       # RMS Waveform Toggle R3
 
 
 @router.get("/{calculated_channel_id}/waveform", response_model=CalculatedWaveformRangeOut)
@@ -423,6 +431,7 @@ def get_channel_waveform(
     end_time: float | None = None,
     point_budget: int = DEFAULT_POINT_BUDGET,
     unit_mode: str = "engineering",
+    value_representation: ValueRepresentation = "native",
     calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
     per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
     source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
@@ -430,6 +439,8 @@ def get_channel_waveform(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> CalculatedWaveformRangeOut:
     """Section 48/49: reuses the exact same full-resolution-threshold +
     peak-preserving-reduction pipeline GET .../sources/{id}/waveform
@@ -444,18 +455,21 @@ def get_channel_waveform(
         if unit_mode == "per_unit"
         else None
     )
-    try:
-        result = extract_calculated_waveform_range(
-            channel, start_time=start_time, end_time=end_time, point_budget=point_budget,
-            unit_mode=unit_mode, per_unit_profile=per_unit_profile,
-            voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
-            workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
-            voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
-            source_registry=source_registry, per_unit_registry=per_unit_registry,
-        )
-    except ImportServiceError as exc:
-        raise _http_error(exc) from exc
-    return CalculatedWaveformRangeOut.from_result(result)
+    ref = calculated_ref(calculated_channel_id)
+    with rms_scope(value_representation, workspace_id=workspace_id, refs=lambda: [ref], runtime=rms_display, source_registry=source_registry,
+                   calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        try:
+            result = extract_calculated_waveform_range(
+                channel, start_time=start_time, end_time=end_time, point_budget=point_budget,
+                unit_mode=unit_mode, per_unit_profile=per_unit_profile,
+                voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
+                workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
+                voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
+                source_registry=source_registry, per_unit_registry=per_unit_registry, rms_series=rms.series_for(ref),
+            )
+        except ImportServiceError as exc:
+            raise _http_error(exc) from exc
+        return rms.respond_single(CalculatedWaveformRangeOut.from_result(result), ref)
 
 
 @router.get("/{calculated_channel_id}/per-unit-resolution", response_model=PerUnitResolutionOut)
@@ -579,6 +593,8 @@ def get_cursor_values(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> CalculatedCursorValuesOut:
     """Section 54: A/B cursor values for a batch of calculated channels --
     unknown ids are silently skipped (mirrors extract_cursor_values's own
@@ -598,18 +614,24 @@ def get_cursor_values(
             c.id: _voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profiles[c.id])
             for c in channels
         }
-    try:
-        results = extract_calculated_cursor_values(
-            channels, cursor_a_time=body.cursor_a_time, cursor_b_time=body.cursor_b_time,
-            unit_mode=body.unit_mode, per_unit_profiles=per_unit_profiles,
-            voltage_channel_names_by_id=voltage_channel_names_by_id,
-            workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
-            voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
-            source_registry=source_registry, per_unit_registry=per_unit_registry,
-        )
-    except ImportServiceError as exc:
-        raise _http_error(exc) from exc
-    return CalculatedCursorValuesOut(channels=[CalculatedCursorValuesItemOut.from_result(r) for r in results])
+    refs_by_id = {c.id: calculated_ref(c.id) for c in channels}
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: list(refs_by_id.values()), runtime=rms_display,
+                   source_registry=source_registry, calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        try:
+            results = extract_calculated_cursor_values(
+                channels, cursor_a_time=body.cursor_a_time, cursor_b_time=body.cursor_b_time,
+                unit_mode=body.unit_mode, per_unit_profiles=per_unit_profiles,
+                voltage_channel_names_by_id=voltage_channel_names_by_id,
+                workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
+                voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
+                source_registry=source_registry, per_unit_registry=per_unit_registry,
+                rms_series_by_id=rms.series_map(lambda r: r.calculated_channel_id),
+            )
+        except ImportServiceError as exc:
+            raise _http_error(exc) from exc
+        return rms.respond_cursor_values(
+            CalculatedCursorValuesOut(channels=[CalculatedCursorValuesItemOut.from_result(r) for r in results]),
+            key_field="calculated_channel_id", ref_by_key=refs_by_id, a_time=body.cursor_a_time, b_time=body.cursor_b_time)
 
 
 @router.post("/peak-values", response_model=CalculatedPeakBatchOut)
@@ -623,6 +645,8 @@ def get_peak_values(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> CalculatedPeakBatchOut:
     """Section 55: +Peak/-Peak for a batch of calculated channels, mirroring
     the source-channel .../peak-values batch contract (DEC-046) --
@@ -637,35 +661,38 @@ def get_peak_values(
                 message=f"start_time ({body.start_time}) must not be greater than end_time ({body.end_time}).",
             ).model_dump(),
         )
-    results: list[CalculatedPeakResultOut] = []
-    for item in body.requests:
-        channel = _validated_result(calc_registry, source_registry, workspace_id, item.calculated_channel_id)
-        if channel is None:
-            results.append(
-                CalculatedPeakResultOut(
-                    calculated_channel_id=item.calculated_channel_id, mode=item.mode, available=False,
-                    sample_index=None, elapsed_seconds=None, value=None, unit=None,
+    item_refs = [calculated_ref(item.calculated_channel_id) for item in body.requests]
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: item_refs, runtime=rms_display,
+                   source_registry=source_registry, calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        results: list[CalculatedPeakResultOut] = []
+        for item, item_ref in zip(body.requests, item_refs, strict=True):
+            channel = _validated_result(calc_registry, source_registry, workspace_id, item.calculated_channel_id)
+            if channel is None:
+                results.append(
+                    CalculatedPeakResultOut(
+                        calculated_channel_id=item.calculated_channel_id, mode=item.mode, available=False,
+                        sample_index=None, elapsed_seconds=None, value=None, unit=None,
+                    )
                 )
+                continue
+            per_unit_profile = (
+                _resolve_profile_for_calculated_channel(per_unit_registry, workspace_id, item.calculated_channel_id)
+                if body.unit_mode == "per_unit"
+                else None
             )
-            continue
-        per_unit_profile = (
-            _resolve_profile_for_calculated_channel(per_unit_registry, workspace_id, item.calculated_channel_id)
-            if body.unit_mode == "per_unit"
-            else None
-        )
-        try:
-            result = resolve_calculated_peak_value(
-                channel, mode=item.mode, start_time=body.start_time, end_time=body.end_time,
-                unit_mode=body.unit_mode, per_unit_profile=per_unit_profile,
-                voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
-                workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
-                voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
-                source_registry=source_registry, per_unit_registry=per_unit_registry,
-            )
-        except ImportServiceError as exc:
-            raise _http_error(exc) from exc
-        results.append(CalculatedPeakResultOut.from_result(result))
-    return CalculatedPeakBatchOut(start_time=body.start_time, end_time=body.end_time, results=results)
+            try:
+                result = resolve_calculated_peak_value(
+                    channel, mode=item.mode, start_time=body.start_time, end_time=body.end_time,
+                    unit_mode=body.unit_mode, per_unit_profile=per_unit_profile,
+                    voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
+                    workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
+                    voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
+                    source_registry=source_registry, per_unit_registry=per_unit_registry, rms_series=rms.series_for(item_ref),
+                )
+            except ImportServiceError as exc:
+                raise _http_error(exc) from exc
+            results.append(CalculatedPeakResultOut.from_result(result))
+        return rms.respond_peaks(CalculatedPeakBatchOut(start_time=body.start_time, end_time=body.end_time, results=results), item_refs)
 
 
 @router.post("/{calculated_channel_id}/annotation-anchor", response_model=CalculatedAnnotationAnchorOut)
@@ -680,6 +707,8 @@ def resolve_annotation_anchor(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> CalculatedAnnotationAnchorOut:
     """Section 56: Callout anchor resolution for a calculated channel --
     reuses the exact same nearest-sample rule
@@ -693,26 +722,29 @@ def resolve_annotation_anchor(
         if body.unit_mode == "per_unit"
         else None
     )
-    try:
-        result = resolve_calculated_annotation_anchor(
-            channel, approximate_elapsed_seconds=body.approximate_elapsed_seconds,
-            unit_mode=body.unit_mode, per_unit_profile=per_unit_profile,
-            voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
-            workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
-            voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
-            source_registry=source_registry, per_unit_registry=per_unit_registry,
-        )
-    except ImportServiceError as exc:
-        raise _http_error(exc) from exc
-    if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=ErrorOut(
-                code="invalid_time_range",
-                message=(
-                    f"approximate_elapsed_seconds ({body.approximate_elapsed_seconds}) is outside "
-                    "this calculated channel's own recorded time bounds."
-                ),
-            ).model_dump(),
-        )
-    return CalculatedAnnotationAnchorOut.from_result(result)
+    ref = calculated_ref(calculated_channel_id)
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: [ref], runtime=rms_display, source_registry=source_registry,
+                   calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        try:
+            result = resolve_calculated_annotation_anchor(
+                channel, approximate_elapsed_seconds=body.approximate_elapsed_seconds,
+                unit_mode=body.unit_mode, per_unit_profile=per_unit_profile,
+                voltage_channel_names=_voltage_channel_names_for_profile(source_registry, workspace_id, per_unit_profile),
+                workspace_id=workspace_id, calc_registry=calc_registry, group_registry=measurement_group_registry,
+                voltage_config_registry=voltage_group_config_registry, current_config_registry=current_group_config_registry, side_authority=recorded_authority,
+                source_registry=source_registry, per_unit_registry=per_unit_registry, rms_series=rms.series_for(ref),
+            )
+        except ImportServiceError as exc:
+            raise _http_error(exc) from exc
+        if result is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=ErrorOut(
+                    code="invalid_time_range",
+                    message=(
+                        f"approximate_elapsed_seconds ({body.approximate_elapsed_seconds}) is outside "
+                        "this calculated channel's own recorded time bounds."
+                    ),
+                ).model_dump(),
+            )
+        return rms.respond_single(CalculatedAnnotationAnchorOut.from_result(result), ref, unavailable=lambda b: b["value"] is None)

@@ -23,7 +23,9 @@ def _nf_block() -> str:
 
 def test_the_checked_in_runtime_config_does_not_enable_the_control():
     config = (FRONTEND / "config.js").read_text(encoding="utf-8")
-    assert GATE_FLAG not in config and "featureFlags" not in config
+    assert GATE_FLAG not in config
+    # RMS R5: the one flag the checked-in (local development) configuration carries is the RMS display release flag
+    assert re.findall(r"featureFlags:\s*\{([^}]*)\}", config) == [" rmsDisplay: true "]
 
 
 def test_the_container_entrypoint_emits_the_flag_only_behind_the_explicit_dev_variable():
@@ -37,7 +39,7 @@ def test_the_container_entrypoint_emits_the_flag_only_behind_the_explicit_dev_va
             continue
         assert mentions
         # the emit line sits inside the branch guarded by the parsed variable, and the same script refuses any non-development environment
-        emit = text.index("featureFlags")
+        emit = text.index(GATE_FLAG)
         guard = text.rindex('if [ "$NF_OVERRIDE" -eq 1 ]; then', 0, emit)
         assert text.index("fi", emit) > emit > guard
         assert "NOMINAL_FREQUENCY_MANUAL_OVERRIDE_ENABLED" in text

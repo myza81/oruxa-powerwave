@@ -8,7 +8,73 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-11-28** — Nominal Frequency owner UAT recorded as PASS WITH CONDITIONS, consolidated follow-up UAT deferred until after the RMS Waveform Toggle (first section below); UI refinement (scope paragraph removed) implemented locally on `feature/nf-ui-remove-scope-note`; PR #15 (NF-1..NF-3I) is merged into `main` as `e8000bc` and deployed to DEV. Earlier engineering handoffs follow.
+Last updated: **2026-12-02** — RMS Waveform Toggle slice R5 (OpenAPI description, annotation placement, release visibility, final verification) complete locally on `feature/rms-display-r5-final-verification` and awaiting the owner's final R5 review (first section below; R4 accepted with qualifications); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+
+---
+
+## RMS Waveform Toggle — R5 final verification (2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r5-final-verification`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r5`, functional candidate `1727a23` (OpenAPI `847a62a`, guard inventory `c77fe21`) on R4 (`fb8daf4`, docs `9ab0f64`), baseline `main` `f120f9b`. **Not pushed, merged or deployed**; PROD not inspected. Report: [RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md](RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md).
+
+- OpenAPI: `backend/app/api/v1/rms_display_openapi.py` documents `display_representation` and the 403/422/503(+`Retry-After`)/500 refusals on the eight display operations; the native schemas are identical to the undecorated document (26 tests). Operations are selected from the generated document (FastAPI nests routers).
+- Annotation placement: `wwSettleNewAnnotationBox()` runs once at creation; the original PU-sync test interaction is restored.
+- Release visibility: `featureFlags.rmsDisplay`; entrypoint rule = `Settings.rms_display_released` (trim + lower-case environment, approval 1/true/yes); checked-in `frontend/config.js` carries it for local development; PROD emits nothing.
+- Gotchas: a bare `featureFlags` assertion in two older tests was adapted to `nominalFrequencyOverride`; the entrypoint test matrix needs `RELAY_REVIEW_SIGNING_KEY` for production inputs and takes ~90 s (real `sh` per case); a full browser run rewrites tracked `docs/project-memory/evidence/*.png` (restore with `git checkout -- docs/project-memory/evidence`); `nf2_recording_details_nominal_frequency.spec.js:170/:194` fail intermittently on `f120f9b` (upload helper counts the list before it settles); stale Python servers from another worktree (ic01 runtime, ports 31542/31543) are not ours.
+- Regression reconciliation: six reproduced baseline failures accepted; Mho circle and PULU-09 are unreproduced observations.
+
+[NEXT] Owner reviews R5 and decides on push / PR / merge / DEV deployment; then the DEV performance plan (owner supplies read-only VPS measurements), the RMS owner UAT, and then the consolidated NF follow-up UAT.
+
+## RMS Waveform Toggle — R4 frontend pane control (2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r4-frontend`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r4`, functional commit `fb8daf4`, stacked on the accepted R2 docs HEAD `d84d231` (R2 functional `3fbf595`). Frontend only (`frontend/index.html`); **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R4_FRONTEND_2026-12-02.md](RMS_DISPLAY_R4_FRONTEND_2026-12-02.md); screenshots in `evidence/rms-r4-2026-12-02/`.
+
+- One RMS block (state `wwRepr`, scheduler, flow tokens, control, chips, failure/revert, D1 reconcile, NF refresh) plus small hooks in the fetch core, the cursor/peak/anchor requests, the legend, rebuild and channel add/remove. Native requests unchanged (no representation field).
+- Scheduler: 2 RMS requests in flight, FIFO, abort-aware; `503` retried per `Retry-After` (default 5 s, cap 10 s, 3 retries); one batched eligibility request per choice. Backend limits untouched.
+- Verified: `browser-tests/rms_waveform_toggle.spec.js` 15/15; `backend/tests/test_frontend_rms_waveform_toggle.py` 9 guards (129 with the related suites); existing waveform/PU browser specs green after two reported test adaptations; no backend change, so no backend regression repeat.
+- Gotchas: Plotly panels are re-created on a rebuild — address panes by position in tests, not by `data-panel-id`; the three older "frontend untouched" guards were retired in favour of the R4 guard file; the NF-3E staleness test finds the first `nominal-frequency-changed` listener literal, so the RMS listener is registered through a constant; the NF-2 guard forbids `wwRdNf*` outside the Recording Details code.
+
+[NEXT] Superseded: R4 was accepted with qualifications and R5 is complete locally (section above); the loading-state UAT rows are still the owner's.
+
+---
+
+## RMS Waveform Toggle — R2 backend display integration (accepted 2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r2-backend-integration`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r2`, functional commit `3fbf595`, stacked on the accepted R3 docs HEAD `7e9bc19` (R3 functional `20b6782`; `main` is `f120f9b`). Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md](RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md).
+
+- New: `api/v1/rms_display_scope.py` (the request scope), `schemas/display_representation.py`; one optional series argument on each of the eight display service functions; the parameter on the eight endpoints (`value_representation`, default `native`); additive body field on the six `POST` request schemas.
+- Contract and numbers: native byte-identical; rms mode = R3 lease on the unchanged kernel, eligibility first, effective nominal frequency, RMS before downsampling and PU; not-eligible channels returned as recorded with `applied: native` and the reason; 422 / 503 (+`Retry-After`) / 500 / 403 typed refusals.
+- Verified: 61 new tests, 33/33 injected regressions caught, one full backend run 17,397 passed / 411 skipped / 0 failed. Cached RMS waveform 44 ms (native 44 ms), cached cursor-drag step 9.9 ms (workstation).
+- Findings for R4: the eligibility in-flight limit (2) refuses 4 of 6 simultaneous cold RMS requests (warm bursts almost never) — issue a pane's first RMS requests sequentially or honour `Retry-After`; an irregular computation slows other requests (limit retained).
+
+[NEXT] Owner reviews R2 and decides **D1–D3 and D7**. R4 (frontend; mandatory loading-state acceptance LS-01..10 and UAT rows) follows on approval, then R5 (validation and owner UAT). Still due: the consolidated Nominal Frequency follow-up UAT after the toggle.
+
+---
+
+## RMS Waveform Toggle — R3 cache and resource governor (2026-11-29)
+
+[BUILT] Branch `feature/rms-display-r3-cache-governor`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r3`, functional commit `20b6782`, stacked on the R1 documentation HEAD `b79762c` (R1 itself is accepted; `main` is `f120f9b`). Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md](RMS_DISPLAY_R3_CACHE_GOVERNOR_2026-11-29.md).
+
+- New: `services/rms_governor.py` (admission, in-flight, compute slot, transient budget), `services/rms_series_cache.py` (series cache, eligibility-step cache, epochs), `services/rms_series_service.py` (`lease_series`, single flight, runtime), `RmsDisplayLimits` in `config.py`, three errors, `tests/perf/rms_display_benchmark.py`. Eviction hooks in the three delete endpoints; the R1 eligibility endpoint is now governed (503 `rms_busy`) and cached (only the pure steps) and reports `rms_too_large`.
+- Verified: 166 new tests, 49/50 injected regressions caught (the survivor was equivalent and removed), one full backend run 17,336 passed / 411 skipped / 0 failed. Benchmark (workstation, 2 cores pinned, **not the VPS**): a 2,097,152-sample uniform series in 0.23 s, cached 0.4 ms; a pane of 6 × 561,737 samples 0.33 s first, 1 ms cached; 16 callers → 8 served / 8 refused / 1 computation.
+- Findings to read before R2: admission estimates raised to 128 / 58 / 20 B/sample after verification (irregular measured up to 52 vs the approved 45); the irregular path degrades other requests while it runs; estimates verified on Windows only.
+- Limits (initial DEV values, configurable): cache 128 MiB, quota 50%, largest entry 32 MiB, transient 256 MiB, 1 compute slot, in-flight 8 / 2, irregular cap 1,000,000, queue 15 s. Ceiling of the feature itself 384 MiB against 2,568 MiB observed available on the DEV VPS (point-in-time).
+
+[NEXT] Owner reviews R3 and decides **D5** (`value_representation=native|rms`). R2 (the eight display endpoints on `lease_series`) follows on approval; then R4 (D1–D3, D7; mandatory loading-state acceptance) and R5. Still due: the consolidated Nominal Frequency follow-up UAT after the toggle.
+
+---
+
+## RMS Waveform Toggle — R1 backend display eligibility (2026-11-29)
+
+[BUILT] Branch `feature/rms-display-r1-eligibility`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r1`, functional commit `dbf49d5` on `main` `f120f9b`. Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md](RMS_DISPLAY_R1_ELIGIBILITY_2026-11-29.md).
+
+- New: `domain/rms_display_eligibility.py` (pure decision), `services/rms_display_service.py`, `schemas/rms_display.py`, `api/v1/rms_display.py`, two lines in `main.py`. Existing services unchanged; three inventory tripwires gained reviewed entries.
+- Contract: `POST .../rms-display/eligibility`, 1–64 channels, first failing step decides, one result per channel in request order; frequency always from `NominalFrequencyAccess` with its provenance reported; no frequency in the request.
+- Verified: 173 new tests, 24/24 injected regressions caught, one full backend run (17,168 passed, 411 skipped, 2 tripwires fixed). Measured cost: ~3 s for 64 channels of 561,750 samples (workstation, no cache by design).
+- Limits: four detector false rejections (existing, not desired); no cache or governor until R3; DEV VPS figures unknown.
+
+[NEXT] Owner reviews R1. R3 (cache + resource governor) follows on approval; then R2, R4, R5. D4 and the DEV VPS resource figures gate R3; D5 gates R2; D1–D3 and D7 gate R4.
+
+[MANDATORY, R4] The owner's loading-state requirement (LS-01 to LS-10) and its UAT rows are recorded in [RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md](RMS_WAVEFORM_TOGGLE_FRONTEND_ACCEPTANCE_AND_UAT_2026-11-29.md); implement it in the frontend slice, not before. The consolidated Nominal Frequency follow-up UAT is still due after the toggle.
 
 ---
 

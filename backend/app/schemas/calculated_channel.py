@@ -381,6 +381,8 @@ class CalculatedCursorValuesRequest(BaseModel):
     cursor_b_time: float | None = None
     # Phase 5C (DEC-049): "engineering" (default) or "per_unit".
     unit_mode: str = "engineering"
+    # RMS Waveform Toggle R2 (D5): "native" (default; unchanged behaviour) or "rms". Additive: an existing client is unaffected.
+    value_representation: Literal["native", "rms"] = "native"
 
 
 class CalculatedCursorValuesItemOut(BaseModel):
@@ -419,6 +421,8 @@ class CalculatedPeakBatchRequest(BaseModel):
     end_time: float
     # Phase 5C (DEC-049): "engineering" (default) or "per_unit".
     unit_mode: str = "engineering"
+    # RMS Waveform Toggle R2 (D5): "native" (default; unchanged behaviour) or "rms". Additive: an existing client is unaffected.
+    value_representation: Literal["native", "rms"] = "native"
 
 
 class CalculatedPeakResultOut(BaseModel):
@@ -455,6 +459,8 @@ class CalculatedAnnotationAnchorRequest(BaseModel):
     approximate_elapsed_seconds: float
     # Phase 5C (DEC-049): "engineering" (default) or "per_unit".
     unit_mode: str = "engineering"
+    # RMS Waveform Toggle R2 (D5): "native" (default; unchanged behaviour) or "rms". Additive: an existing client is unaffected.
+    value_representation: Literal["native", "rms"] = "native"
 
 
 class CalculatedAnnotationAnchorOut(BaseModel):

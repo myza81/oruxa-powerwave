@@ -19,6 +19,8 @@ from app.api.v1.event_reconstruction import router as event_reconstruction_v1_ro
 from app.api.v1.measurement_groups import router as measurement_groups_v1_router
 from app.api.v1.measurement_side import router as measurement_side_v1_router
 from app.api.v1.nominal_frequency import router as nominal_frequency_v1_router
+from app.api.v1.rms_display import router as rms_display_v1_router
+from app.api.v1.rms_display_openapi import install_rms_display_openapi
 from app.api.v1.oscillation import router as oscillation_v1_router
 from app.api.v1.per_unit import router as per_unit_v1_router
 from app.api.v1.preparation_sources import router as preparation_sources_v1_router
@@ -39,6 +41,7 @@ from app.services.measurement_group_registry import MeasurementGroupRegistry
 from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
+from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.per_unit_registry import PerUnitRegistry
 from app.services.preparation_session_registry import PreparationSessionRegistry
 from app.services.compliance_alignment_registry import ComplianceAlignmentRegistry
@@ -133,6 +136,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.nominal_frequency_access = NominalFrequencyAccess(
             app.state.workspace_registry, app.state.nominal_frequency_registry,
             manual_override_enabled=settings.nominal_frequency_manual_override_enabled)
+        # RMS Waveform Toggle R3: the process-local RMS display runtime -- the resource governor and the two discardable caches (RMS
+        # series, eligibility steps). Memory only; limits from `Settings.rms_display`. Evicted on every source, calculated-channel and
+        # workspace deletion (see the delete endpoints). See app.services.rms_series_service's module docstring.
+        app.state.rms_display = RmsDisplayRuntime(settings.rms_display, released=settings.rms_display_released)
         # Compliance Slice 3: a tenth/eleventh sibling in-memory registry
         # pair -- custom Reference Profiles and active Reference Layers.
         # Deliberately independent of every recording/Measurement
@@ -252,6 +259,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(measurement_groups_v1_router)
     app.include_router(measurement_side_v1_router)
     app.include_router(nominal_frequency_v1_router)
+    app.include_router(rms_display_v1_router)
     app.include_router(synchronization_v1_router)
     app.include_router(event_reconstruction_v1_router)
     app.include_router(preparation_sources_v1_router)
@@ -262,6 +270,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(oscillation_v1_router)
     app.include_router(relay_import_v1_router)
     app.include_router(vi_pairs_v1_router)
+    install_rms_display_openapi(app)    # RMS Waveform Toggle R5: documents the additive RMS response members (the native models are untouched)
 
     @app.get("/health")
     def health():
