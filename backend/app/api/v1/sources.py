@@ -47,6 +47,8 @@ from app.services.engineering_context_service import prune_engineering_contexts_
 from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import KIND_CALCULATED, KIND_SOURCE, RmsDisplayRuntime
+from app.api.v1.rms_display_scope import ValueRepresentation, rms_scope, source_ref
+from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.measurement_side_service import prune_orphan_group_overrides
 from app.services.errors import (
     AmbiguousSourceUploadError,
@@ -133,6 +135,18 @@ def get_nominal_frequency_registry(request: Request) -> NominalFrequencyRegistry
 
 def get_rms_display_runtime(request: Request) -> RmsDisplayRuntime:
     return request.app.state.rms_display
+
+
+def get_nominal_frequency_access(request: Request) -> NominalFrequencyAccess:
+    return request.app.state.nominal_frequency_access
+
+
+#: The three dependencies the RMS Waveform Toggle R2 scope needs (D5: `value_representation=native|rms`, default native).
+_RMS_PARAM_DESCRIPTION = (
+    "RMS Waveform Toggle (D5): \"native\" (default; the response is exactly what it always was) or \"rms\" (the channel's one-cycle trailing "
+    "true RMS, computed on the full-resolution record before display reduction and before any per-unit conversion; a channel the RMS display "
+    "may not convert is returned as recorded with `display_representation.applied = native` and the reason)."
+)
 
 
 def get_engineering_context_registry(request: Request) -> EngineeringContextRegistry:
@@ -480,12 +494,16 @@ def get_source_waveform(
         "engineering",
         description="Phase 5C (DEC-049): \"engineering\" (default) or \"per_unit\".",
     ),
+    value_representation: ValueRepresentation = Query("native", description=_RMS_PARAM_DESCRIPTION),
     registry: WorkspaceRegistry = Depends(get_workspace_registry),
     per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
     measurement_group_registry: MeasurementGroupRegistry = Depends(get_measurement_group_registry),
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> WaveformRangeOut:
     """Phase 2A waveform range endpoint -- see docs/project-memory/MIGRATION_PLAN.md's
     Phase 2A implementation record for the full API contract and its rationale.
@@ -503,32 +521,36 @@ def get_source_waveform(
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)
     per_unit_profile = per_unit_registry.get(workspace_id, source_id) if unit_mode == "per_unit" else None
-    try:
-        result = extract_waveform_range(
-            active,
-            channel_name=channel_name,
-            start_time=start_time,
-            end_time=end_time,
-            point_budget=point_budget,
-            unit_mode=unit_mode,
-            per_unit_profile=per_unit_profile,
-            voltage_channel_names=_voltage_channel_names_for_active(active),
-            workspace_id=workspace_id,
-            group_registry=measurement_group_registry,
-            voltage_config_registry=voltage_group_config_registry,
-            current_config_registry=current_group_config_registry,
-            side_authority=recorded_authority,
-        )
-    except ImportServiceError as exc:
-        logger.info(
-            "Waveform range request rejected (%s) for workspace %s source %s: %s",
-            exc.code,
-            workspace_id,
-            source_id,
-            exc.message,
-        )
-        raise _http_error(exc) from exc
-    return WaveformRangeOut.from_result(result)
+    ref = source_ref(source_id, channel_name)
+    with rms_scope(value_representation, workspace_id=workspace_id, refs=lambda: [ref], runtime=rms_display, source_registry=registry,
+                   calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        try:
+            result = extract_waveform_range(
+                active,
+                channel_name=channel_name,
+                start_time=start_time,
+                end_time=end_time,
+                point_budget=point_budget,
+                unit_mode=unit_mode,
+                per_unit_profile=per_unit_profile,
+                voltage_channel_names=_voltage_channel_names_for_active(active),
+                workspace_id=workspace_id,
+                group_registry=measurement_group_registry,
+                voltage_config_registry=voltage_group_config_registry,
+                current_config_registry=current_group_config_registry,
+                side_authority=recorded_authority,
+                rms_series=rms.series_for(ref),
+            )
+        except ImportServiceError as exc:
+            logger.info(
+                "Waveform range request rejected (%s) for workspace %s source %s: %s",
+                exc.code,
+                workspace_id,
+                source_id,
+                exc.message,
+            )
+            raise _http_error(exc) from exc
+        return rms.respond_single(WaveformRangeOut.from_result(result), ref)
 
 
 @router.get("/{source_id}/digital-waveform", response_model=DigitalWaveformBatchOut)
@@ -589,6 +611,9 @@ def get_source_cursor_values(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> CursorValuesOut:
     """Batched A/B cursor-measurement endpoint (Phase 4C1 analog, Phase
     4C2 digital).
@@ -608,22 +633,28 @@ def get_source_cursor_values(
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)
     per_unit_profile = per_unit_registry.get(workspace_id, source_id) if body.unit_mode == "per_unit" else None
-    result = extract_cursor_values(
-        active,
-        analog_channel_names=body.analog_channel_names,
-        digital_channel_names=body.digital_channel_names,
-        cursor_a_time=body.cursor_a_time,
-        cursor_b_time=body.cursor_b_time,
-        unit_mode=body.unit_mode,
-        per_unit_profile=per_unit_profile,
-        voltage_channel_names=_voltage_channel_names_for_active(active),
-        workspace_id=workspace_id,
-        group_registry=measurement_group_registry,
-        voltage_config_registry=voltage_group_config_registry,
-        current_config_registry=current_group_config_registry,
-        side_authority=recorded_authority,
-    )
-    return CursorValuesOut.from_result(result)
+    refs_by_name = {name: source_ref(source_id, name) for name in dict.fromkeys(body.analog_channel_names)}
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: list(refs_by_name.values()), runtime=rms_display,
+                   source_registry=registry, calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        result = extract_cursor_values(
+            active,
+            analog_channel_names=body.analog_channel_names,
+            digital_channel_names=body.digital_channel_names,
+            cursor_a_time=body.cursor_a_time,
+            cursor_b_time=body.cursor_b_time,
+            unit_mode=body.unit_mode,
+            per_unit_profile=per_unit_profile,
+            voltage_channel_names=_voltage_channel_names_for_active(active),
+            workspace_id=workspace_id,
+            group_registry=measurement_group_registry,
+            voltage_config_registry=voltage_group_config_registry,
+            current_config_registry=current_group_config_registry,
+            side_authority=recorded_authority,
+            rms_series_by_name=rms.series_map(lambda r: r.channel_name),
+        )
+        return rms.respond_cursor_values(
+            CursorValuesOut.from_result(result), key_field="channel_name", ref_by_key=refs_by_name,
+            a_time=body.cursor_a_time, b_time=body.cursor_b_time)
 
 
 @router.post("/{source_id}/annotation-anchor", response_model=AnnotationAnchorOut)
@@ -637,6 +668,9 @@ def resolve_source_annotation_anchor(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> AnnotationAnchorOut:
     """Phase 4F Callout annotation anchor resolution (DEC-045).
 
@@ -654,30 +688,34 @@ def resolve_source_annotation_anchor(
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)
     per_unit_profile = per_unit_registry.get(workspace_id, source_id) if body.unit_mode == "per_unit" else None
-    try:
-        result = resolve_annotation_anchor(
-            active,
-            channel_name=body.channel_name,
-            approximate_elapsed_seconds=body.approximate_elapsed_seconds,
-            unit_mode=body.unit_mode,
-            per_unit_profile=per_unit_profile,
-            voltage_channel_names=_voltage_channel_names_for_active(active),
-            workspace_id=workspace_id,
-            group_registry=measurement_group_registry,
-            voltage_config_registry=voltage_group_config_registry,
-            current_config_registry=current_group_config_registry,
-            side_authority=recorded_authority,
-        )
-    except ImportServiceError as exc:
-        logger.info(
-            "Annotation anchor request rejected (%s) for workspace %s source %s: %s",
-            exc.code,
-            workspace_id,
-            source_id,
-            exc.message,
-        )
-        raise _http_error(exc) from exc
-    return AnnotationAnchorOut.from_result(result)
+    ref = source_ref(source_id, body.channel_name)
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: [ref], runtime=rms_display, source_registry=registry,
+                   calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        try:
+            result = resolve_annotation_anchor(
+                active,
+                channel_name=body.channel_name,
+                approximate_elapsed_seconds=body.approximate_elapsed_seconds,
+                unit_mode=body.unit_mode,
+                per_unit_profile=per_unit_profile,
+                voltage_channel_names=_voltage_channel_names_for_active(active),
+                workspace_id=workspace_id,
+                group_registry=measurement_group_registry,
+                voltage_config_registry=voltage_group_config_registry,
+                current_config_registry=current_group_config_registry,
+                side_authority=recorded_authority,
+                rms_series=rms.series_for(ref),
+            )
+        except ImportServiceError as exc:
+            logger.info(
+                "Annotation anchor request rejected (%s) for workspace %s source %s: %s",
+                exc.code,
+                workspace_id,
+                source_id,
+                exc.message,
+            )
+            raise _http_error(exc) from exc
+        return rms.respond_single(AnnotationAnchorOut.from_result(result), ref, unavailable=lambda b: b["value"] is None)
 
 
 @router.post("/{source_id}/peak-values", response_model=PeakValueBatchOut)
@@ -691,6 +729,9 @@ def resolve_source_peak_values(
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
     current_group_config_registry: CurrentGroupConfigRegistry = Depends(get_current_group_config_registry),
     recorded_authority: RecordedAuthority = Depends(get_recorded_authority),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+    rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
 ) -> PeakValueBatchOut:
     """Phase 4G Maximum/Minimum Peak annotation resolution (DEC-046).
 
@@ -733,53 +774,53 @@ def resolve_source_peak_values(
 
     per_unit_profile = per_unit_registry.get(workspace_id, source_id) if body.unit_mode == "per_unit" else None
     voltage_channel_names = _voltage_channel_names_for_active(active)
-    results: list[PeakValueResultOut] = []
-    for item in body.requests:
-        try:
-            result = resolve_peak_value(
-                active,
-                channel_name=item.channel_name,
-                mode=item.mode,
-                start_time=body.start_time,
-                end_time=body.end_time,
-                unit_mode=body.unit_mode,
-                per_unit_profile=per_unit_profile,
-                voltage_channel_names=voltage_channel_names,
-                workspace_id=workspace_id,
-                group_registry=measurement_group_registry,
-                voltage_config_registry=voltage_group_config_registry,
-                current_config_registry=current_group_config_registry,
-                side_authority=recorded_authority,
-            )
-        except ImportServiceError as exc:
-            logger.info(
-                "Peak value request item rejected (%s) for workspace %s source %s channel %s: %s",
-                exc.code,
-                workspace_id,
-                source_id,
-                item.channel_name,
-                exc.message,
-            )
-            results.append(
-                PeakValueResultOut(
+    item_refs = [source_ref(source_id, item.channel_name) for item in body.requests]
+    with rms_scope(body.value_representation, workspace_id=workspace_id, refs=lambda: item_refs, runtime=rms_display, source_registry=registry,
+                   calc_registry=calc_registry, frequency_access=frequency_access) as rms:
+        results: list[PeakValueResultOut] = []
+        for item, item_ref in zip(body.requests, item_refs, strict=True):
+            try:
+                result = resolve_peak_value(
+                    active,
                     channel_name=item.channel_name,
                     mode=item.mode,
-                    available=False,
-                    sample_index=None,
-                    elapsed_seconds=None,
-                    value=None,
-                    unit=None,
+                    start_time=body.start_time,
+                    end_time=body.end_time,
+                    unit_mode=body.unit_mode,
+                    per_unit_profile=per_unit_profile,
+                    voltage_channel_names=voltage_channel_names,
+                    workspace_id=workspace_id,
+                    group_registry=measurement_group_registry,
+                    voltage_config_registry=voltage_group_config_registry,
+                    current_config_registry=current_group_config_registry,
+                    side_authority=recorded_authority,
+                    rms_series=rms.series_for(item_ref),
                 )
-            )
-            continue
-        results.append(PeakValueResultOut.from_result(result))
+            except ImportServiceError as exc:
+                logger.info(
+                    "Peak value request item rejected (%s) for workspace %s source %s channel %s: %s",
+                    exc.code,
+                    workspace_id,
+                    source_id,
+                    item.channel_name,
+                    exc.message,
+                )
+                results.append(
+                    PeakValueResultOut(
+                        channel_name=item.channel_name,
+                        mode=item.mode,
+                        available=False,
+                        sample_index=None,
+                        elapsed_seconds=None,
+                        value=None,
+                        unit=None,
+                    )
+                )
+                continue
+            results.append(PeakValueResultOut.from_result(result))
 
-    return PeakValueBatchOut(
-        source_id=source_id,
-        start_time=body.start_time,
-        end_time=body.end_time,
-        results=results,
-    )
+        return rms.respond_peaks(
+            PeakValueBatchOut(source_id=source_id, start_time=body.start_time, end_time=body.end_time, results=results), item_refs)
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

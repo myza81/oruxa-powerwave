@@ -246,6 +246,8 @@ class RmsDisplayRuntime:
 
     def __init__(self, limits: RmsDisplayLimits, *, released: bool = True) -> None:
         self.limits = limits
+        #: False in a production environment whose RMS sizing the owner has not approved: the display computes nothing there.
+        self.released = released
         self.governor = ResourceGovernor(limits)
         self.epochs = Epochs()
         self.series_cache = RmsSeriesCache(limits, self.governor, self.epochs)

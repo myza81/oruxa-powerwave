@@ -109,8 +109,10 @@ class TestItHoldsNoFrequencyOfItsOwn:
 
 class TestItIsIsolated:
     def test_only_the_router_the_schema_and_the_wiring_reach_the_new_modules(self):
-        assert importers_of("app.services.rms_display_service") == {"api/v1/rms_display.py"}
-        assert importers_of("app.domain.rms_display_eligibility") == {"services/rms_display_service.py", "schemas/rms_display.py"}
+        # R2: the scope that serves `value_representation=rms` on the eight display endpoints asks the same eligibility service.
+        assert importers_of("app.services.rms_display_service") == {"api/v1/rms_display.py", "api/v1/rms_display_scope.py"}
+        assert importers_of("app.domain.rms_display_eligibility") == {
+            "services/rms_display_service.py", "schemas/rms_display.py", "api/v1/rms_display_scope.py"}      # R2: the scope reads the reason enum
         assert importers_of("app.schemas.rms_display") == {"api/v1/rms_display.py"}
         assert importers_of("app.api.v1.rms_display") == {"main.py"}
 
@@ -130,9 +132,16 @@ class TestItIsIsolated:
         text = FRONTEND_INDEX.read_text(encoding="utf-8")
         assert "rms-display" not in text and "rmsDisplay" not in text and "value_representation" not in text
 
-    def test_the_waveform_endpoints_take_no_representation_parameter_yet(self):
-        for name in ("api/v1/sources.py", "api/v1/calculated_channels.py", "services/waveform_service.py"):
-            assert "value_representation" not in (APP / name).read_text(encoding="utf-8"), name
+    def test_the_representation_parameter_is_confined_to_the_eight_endpoints_their_scope_and_schemas(self):
+        """R2 (D5) added `value_representation`; it must stay out of the services (they only receive a pre-computed series), the eligibility
+        router and every other module."""
+        users = {p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if "value_representation" in p.read_text(encoding="utf-8")}
+        compliance = {"api/v1/compliance.py", "domain/compliance_measurement.py", "schemas/compliance.py", "services/compliance_measurement_service.py"}
+        # `value_representation` already names an unrelated field of the Compliance measurement contract (how a compliance input is
+        # represented); those four modules are the only pre-existing users and are not touched by the RMS display.
+        assert users - compliance == {"api/v1/sources.py", "api/v1/calculated_channels.py", "api/v1/rms_display_scope.py", "schemas/cursor_values.py",
+                                      "schemas/annotation_anchor.py", "schemas/peak_value.py", "schemas/calculated_channel.py",
+                                      "schemas/display_representation.py"}
 
     def test_the_r1_modules_hold_no_lock_thread_or_cache_of_their_own(self):
         """R1 introduced none; R3 (owner-approved) added the cache and the governor as SEPARATE modules the eligibility service merely uses

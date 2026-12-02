@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from collections.abc import Mapping
+
 import numpy as np
 
 from app.domain.calculated_channel import (
@@ -1947,6 +1949,7 @@ def extract_calculated_waveform_range(
     source_registry: WorkspaceRegistry | None = None,
     per_unit_registry: PerUnitRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> CalculatedWaveformRangeResult:
     """Display-range extraction for one calculated channel -- calls the
     SAME `_clip_and_reduce()` core the source-channel waveform endpoint
@@ -1976,7 +1979,8 @@ def extract_calculated_waveform_range(
                 reason=_elig.reason,
             )
     effective_start, effective_end, original_sample_count, representation, out_time, out_values = _clip_and_reduce(
-        channel.time, channel.values, start_time=start_time, end_time=end_time, point_budget=point_budget
+        channel.time, channel.values if rms_series is None else rms_series,       # RMS Waveform Toggle R2
+        start_time=start_time, end_time=end_time, point_budget=point_budget,
     )
     unit = channel.unit
     per_unit_status: str | None = None
@@ -2038,6 +2042,7 @@ def extract_calculated_cursor_values(
     source_registry: WorkspaceRegistry | None = None,
     per_unit_registry: PerUnitRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series_by_id: Mapping[str, np.ndarray] | None = None,
 ) -> list[CalculatedCursorValues]:
     """A/B cursor values for a batch of calculated channels (section 54) --
     each channel's own full-resolution `time` array is searched
@@ -2075,8 +2080,10 @@ def extract_calculated_cursor_values(
                 )
         a_index = _nearest_sample_index(channel.time, cursor_a_time)
         b_index = _nearest_sample_index(channel.time, cursor_b_time)
-        a_value = _finite_or_none(channel.values[a_index]) if a_index is not None else None
-        b_value = _finite_or_none(channel.values[b_index]) if b_index is not None else None
+        # RMS Waveform Toggle R2: a channel in the mapping is read from its RMS series instead of its stored samples.
+        values = rms_series_by_id[channel.id] if rms_series_by_id and channel.id in rms_series_by_id else channel.values
+        a_value = _finite_or_none(values[a_index]) if a_index is not None else None
+        b_value = _finite_or_none(values[b_index]) if b_index is not None else None
 
         unit = channel.unit
         per_unit_status: str | None = None
@@ -2142,6 +2149,7 @@ def resolve_calculated_peak_value(
     source_registry: WorkspaceRegistry | None = None,
     per_unit_registry: PerUnitRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> CalculatedPeakResult:
     """+Peak/-Peak for one calculated channel (section 55) -- calls the
     SAME `_peak_in_range()` core (earliest-tie argmax/argmin, non-finite
@@ -2170,7 +2178,8 @@ def resolve_calculated_peak_value(
                 reason=_elig.reason,
             )
     available, sample_index, elapsed_seconds, value = _peak_in_range(
-        channel.time, channel.values, mode=mode, start_time=start_time, end_time=end_time
+        channel.time, channel.values if rms_series is None else rms_series,       # RMS Waveform Toggle R2
+        mode=mode, start_time=start_time, end_time=end_time,
     )
     unit = channel.unit if available else None
     per_unit_status: str | None = None
@@ -2232,6 +2241,7 @@ def resolve_calculated_annotation_anchor(
     source_registry: WorkspaceRegistry | None = None,
     per_unit_registry: PerUnitRegistry | None = None,
     side_authority: RecordedAuthority | None = None,
+    rms_series: np.ndarray | None = None,
 ) -> CalculatedAnnotationAnchorResult | None:
     """Callout anchor resolution for one calculated channel (section 56) --
     reuses `_nearest_sample_index()` directly, the exact same nearest-
@@ -2266,7 +2276,7 @@ def resolve_calculated_annotation_anchor(
     index = _nearest_sample_index(channel.time, approximate_elapsed_seconds)
     if index is None:
         return None
-    value = _finite_or_none(channel.values[index])
+    value = _finite_or_none((channel.values if rms_series is None else rms_series)[index])       # RMS Waveform Toggle R2
     unit = channel.unit
     per_unit_status: str | None = None
     per_unit_reference_compatibility: str | None = None

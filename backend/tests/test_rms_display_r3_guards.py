@@ -94,8 +94,8 @@ class TestStructureAndLockOrder:
             "services/rms_series_cache.py", "services/rms_series_service.py", "services/rms_display_service.py"}
         assert importers_of("app.services.rms_series_cache") == {"services/rms_series_service.py", "services/rms_display_service.py"}
         assert importers_of("app.services.rms_series_service") == {
-            "api/v1/rms_display.py", "api/v1/sources.py", "api/v1/calculated_channels.py", "api/v1/workspaces.py", "main.py",
-            "services/rms_display_service.py"}
+            "api/v1/rms_display.py", "api/v1/rms_display_scope.py", "api/v1/sources.py", "api/v1/calculated_channels.py", "api/v1/workspaces.py",
+            "main.py", "services/rms_display_service.py"}
 
     def test_the_runtime_is_read_from_the_application_state_only_by_the_api_modules(self):
         users = {p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if "state.rms_display" in p.read_text(encoding="utf-8")}
@@ -126,8 +126,10 @@ class TestNoFrequencyOfItsOwn:
 
 
 class TestScopeOfTheSlice:
-    def test_the_frontend_is_untouched_and_no_endpoint_accepts_a_representation(self):
+    def test_the_frontend_is_untouched_and_the_services_take_no_representation_parameter(self):
+        """R3 added no endpoint parameter. (R2 added `value_representation` to the eight endpoints; its boundary is guarded in
+        `test_rms_display_r2_guards.py`: the services receive only a pre-computed series.)"""
         text = (BACKEND.parent / "frontend" / "index.html").read_text(encoding="utf-8")
         assert "rms-display" not in text and "rmsDisplay" not in text and "value_representation" not in text
-        for rel in ("api/v1/sources.py", "api/v1/calculated_channels.py", "services/waveform_service.py", "api/v1/rms_display.py"):
+        for rel in ("services/waveform_service.py", "services/calculated_channel_service.py", "api/v1/rms_display.py"):
             assert "value_representation" not in (APP / rel).read_text(encoding="utf-8"), rel

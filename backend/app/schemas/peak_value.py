@@ -41,6 +41,8 @@ class PeakValueBatchRequest(BaseModel):
     end_time: float
     # Phase 5C (DEC-049): "engineering" (default) or "per_unit".
     unit_mode: str = "engineering"
+    # RMS Waveform Toggle R2 (D5): "native" (default; unchanged behaviour) or "rms". Additive: an existing client is unaffected.
+    value_representation: Literal["native", "rms"] = "native"
 
 
 class PeakValueResultOut(BaseModel):

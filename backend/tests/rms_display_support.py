@@ -125,3 +125,18 @@ def corpus() -> dict[str, tuple[np.ndarray, np.ndarray, float]]:
     add("full_wave_rectified_sine", np.abs(sine(t3)))
     add("magnitude_with_small_ripple", 100.0 + 0.5 * np.sin(2 * np.pi * 7.0 * t3))
     return out
+
+
+def make_client(tmp_path, **limit_overrides):
+    """A development application (Manual nominal frequency open, as on DEV) whose RMS display limits are the approved ones unless overridden."""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from app.config import RmsDisplayLimits, Settings
+    from app.main import create_app
+
+    settings = Settings(environment="development", storage_type="local", storage_path=str(tmp_path), cors_origins=("http://localhost:8101",),
+                        database_url=None, max_event_upload_size_mb=100, git_sha="local", version="local",
+                        nominal_frequency_manual_override_enabled=True, rms_display=replace(RmsDisplayLimits(), **limit_overrides))
+    return TestClient(create_app(settings), raise_server_exceptions=False)

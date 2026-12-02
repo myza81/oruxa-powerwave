@@ -114,6 +114,9 @@ ACCESS_IMPORTERS = {
     # RMS Waveform Toggle R1: the display-eligibility service asks the accessor for the effective frequency of each channel's recording (declared,
     # assumed or Manual; usable or not) and reports it; the router hands it the accessor. Neither reads the imported value or defaults a frequency.
     "services/rms_display_service.py", "api/v1/rms_display.py",
+    # RMS Waveform Toggle R2: the scope that serves `value_representation=rms` takes the accessor (type only) to hand it to the eligibility service,
+    # and the source endpoints that gained the scope declare the accessor dependency; neither reads the imported value or defaults a frequency.
+    "api/v1/rms_display_scope.py", "api/v1/sources.py",
 }
 #: Files that may mention the registry at all; of these only the service layer may READ it (lifecycle removal is the rest).
 REGISTRY_USERS = {

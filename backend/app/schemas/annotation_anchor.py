@@ -11,6 +11,8 @@ sample to this approximate time, on this channel."
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 from app.services.waveform_service import AnnotationAnchorResult
@@ -33,6 +35,8 @@ class AnnotationAnchorRequest(BaseModel):
     approximate_elapsed_seconds: float
     # Phase 5C (DEC-049): "engineering" (default) or "per_unit".
     unit_mode: str = "engineering"
+    # RMS Waveform Toggle R2 (D5): "native" (default; unchanged behaviour) or "rms". Additive: an existing client is unaffected.
+    value_representation: Literal["native", "rms"] = "native"
 
 
 class AnnotationAnchorOut(BaseModel):
