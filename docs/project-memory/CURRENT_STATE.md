@@ -9,7 +9,21 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## RMS Waveform Toggle — R4 frontend Waveform / RMS pane control implemented; local, awaiting owner review (2026-12-02)
+## RMS Waveform Toggle — R5 final verification complete; local, awaiting the owner's final R5 acceptance review (2026-12-02)
+
+[ACCEPTED] R4 accepted with qualifications (D1, D2, D3, D7, request coordination, LS-01..LS-10); the six reproduced baseline browser failures accepted; the Mho circle (`distance_protection_analysis.spec.js:574`) and PULU-09 failures of the combined run are **unreproduced observations** (suspected timing/load), not confirmed baseline failures; the annotation placement and RMS release-visibility corrections accepted subject to the focused results (now green except one baseline-reproduced failure).
+
+[BUILT] Branch `feature/rms-display-r5-final-verification`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r5`. Functional candidate **`1727a23`** on `c77fe21`/`847a62a` (OpenAPI description of the RMS responses and refusals, documentation only, native schemas proven unchanged). Corrections: a new Callout/Peak box keeps its default offset unless it would cover the pane header, then moves just below it (creation time only; anchor, value, leader and manual positions untouched); the Waveform/RMS control is shown only when `featureFlags.rmsDisplay === true`, emitted by the container entrypoint from the backend's own `rms_display_released` rule (pinned by a 33-case test; backend 403 kept). Report: [RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md](RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md).
+
+[VERIFIED] Combined backend 17,429 passed / 411 skipped / 0 unexplained; combined browser 1,899 passed / 9 skipped / 8 failed (six reproduced baseline, two unreproduced observations; no new regression identified); focused after the corrections: backend 2,379 passed, browser 168 passed / 1 skipped / 1 failed (`nf2_recording_details_nominal_frequency.spec.js:170`, an upload-helper race that **fails identically on `f120f9b`**). The full combined regression was not repeated (owner instruction).
+
+[BACKLOG] The Annotations drawer covers the right-hand Y buttons at about 560 px (with or without annotations): [BACKLOG_ANNOTATIONS_DRAWER_NARROW_WIDTH_OBSTRUCTION_2026-12-02.md](BACKLOG_ANNOTATIONS_DRAWER_NARROW_WIDTH_OBSTRUCTION_2026-12-02.md); not resolved in R5.
+
+[READY] One history-preserving Pull Request and the DEV deployment / DEV performance plan: [RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md](RMS_DISPLAY_DEV_INTEGRATION_AND_PERFORMANCE_PLAN_2026-12-02.md). Owner UAT checklist (UAT-LS-1..9 and A–E, all **not yet verified by the owner**): [RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md](RMS_WAVEFORM_TOGGLE_OWNER_UAT_CHECKLIST_2026-12-02.md); the consolidated Nominal Frequency UAT runs after it.
+
+[OPEN] Owner's final R5 acceptance; authorisation to push, open the PR, merge and deploy DEV (none done); DEV resource measurements are supplied by the owner read-only after deployment. PROD untouched and not inspected; RMS not released there. **Not pushed, merged or deployed.**
+
+## RMS Waveform Toggle — R4 frontend Waveform / RMS pane control implemented; accepted with qualifications (2026-12-02)
 
 [ACCEPTED] R2 (`3fbf595`, docs `d84d231`) is accepted by the owner (17,397 passed / 411 skipped / 0 failed; 33/33 injected regressions caught), with whole-request oversize 422, unreleased 403 and native response compatibility. Decisions **D1** (matching panes keep their representation on a merge; different ones merge to Waveform), **D2** (honour `Retry-After` with a bounded retry; on exhaustion or complete failure revert the pane to Waveform with a notice; never present recorded values as RMS; individual unsupported channels stay "as recorded"), **D3** (reset the affected Y axis to autorange, preserve X viewport, alignment, zoom and cursors) and **D7** (non-colour pressed cue; ENG/PU not redesigned) are approved. The OpenAPI RMS-response documentation gap is recorded for R5.
 
@@ -17,7 +31,7 @@
 
 [FINDINGS] Two existing browser tests were adapted because the new control legitimately changes the header (keyboard order; a peak box over the ENG button with the annotation drawer open — annotation overlays covering pane-header controls at narrow widths is a pre-existing **[OPEN]** item). Cold six-channel toggle: no own request refused, at most 2 in flight, about 0.7–1.0 s on tiny synthetic records on a workstation (not VPS performance).
 
-[OPEN] Owner review of R4; the loading-state UAT rows (UAT-LS-1..9) remain **not yet verified by owner**; R5 (validation, OpenAPI documentation, DEV timing, owner UAT) not started; consolidated NF UAT follows the toggle. **Not pushed, merged or deployed.**
+[OPEN] R4 accepted with qualifications (see the R5 section above); the loading-state UAT rows (UAT-LS-1..9) remain **not yet verified by owner**; consolidated NF UAT follows the toggle. **Not pushed, merged or deployed.**
 
 ## RMS Waveform Toggle — R2 backend display integration (accepted 2026-12-02)
 

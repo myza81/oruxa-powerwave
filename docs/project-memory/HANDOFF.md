@@ -8,9 +8,21 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-02** — RMS Waveform Toggle slice R4 (frontend Waveform / RMS pane control) implemented locally on `feature/rms-display-r4-frontend` and awaiting owner review (first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-02** — RMS Waveform Toggle slice R5 (OpenAPI description, annotation placement, release visibility, final verification) complete locally on `feature/rms-display-r5-final-verification` and awaiting the owner's final R5 review (first section below; R4 accepted with qualifications); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
+
+## RMS Waveform Toggle — R5 final verification (2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r5-final-verification`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r5`, functional candidate `1727a23` (OpenAPI `847a62a`, guard inventory `c77fe21`) on R4 (`fb8daf4`, docs `9ab0f64`), baseline `main` `f120f9b`. **Not pushed, merged or deployed**; PROD not inspected. Report: [RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md](RMS_DISPLAY_R5_FINAL_VERIFICATION_2026-12-02.md).
+
+- OpenAPI: `backend/app/api/v1/rms_display_openapi.py` documents `display_representation` and the 403/422/503(+`Retry-After`)/500 refusals on the eight display operations; the native schemas are identical to the undecorated document (26 tests). Operations are selected from the generated document (FastAPI nests routers).
+- Annotation placement: `wwSettleNewAnnotationBox()` runs once at creation; the original PU-sync test interaction is restored.
+- Release visibility: `featureFlags.rmsDisplay`; entrypoint rule = `Settings.rms_display_released` (trim + lower-case environment, approval 1/true/yes); checked-in `frontend/config.js` carries it for local development; PROD emits nothing.
+- Gotchas: a bare `featureFlags` assertion in two older tests was adapted to `nominalFrequencyOverride`; the entrypoint test matrix needs `RELAY_REVIEW_SIGNING_KEY` for production inputs and takes ~90 s (real `sh` per case); a full browser run rewrites tracked `docs/project-memory/evidence/*.png` (restore with `git checkout -- docs/project-memory/evidence`); `nf2_recording_details_nominal_frequency.spec.js:170/:194` fail intermittently on `f120f9b` (upload helper counts the list before it settles); stale Python servers from another worktree (ic01 runtime, ports 31542/31543) are not ours.
+- Regression reconciliation: six reproduced baseline failures accepted; Mho circle and PULU-09 are unreproduced observations.
+
+[NEXT] Owner reviews R5 and decides on push / PR / merge / DEV deployment; then the DEV performance plan (owner supplies read-only VPS measurements), the RMS owner UAT, and then the consolidated NF follow-up UAT.
 
 ## RMS Waveform Toggle — R4 frontend pane control (2026-12-02)
 
@@ -21,7 +33,7 @@ Last updated: **2026-12-02** — RMS Waveform Toggle slice R4 (frontend Waveform
 - Verified: `browser-tests/rms_waveform_toggle.spec.js` 15/15; `backend/tests/test_frontend_rms_waveform_toggle.py` 9 guards (129 with the related suites); existing waveform/PU browser specs green after two reported test adaptations; no backend change, so no backend regression repeat.
 - Gotchas: Plotly panels are re-created on a rebuild — address panes by position in tests, not by `data-panel-id`; the three older "frontend untouched" guards were retired in favour of the R4 guard file; the NF-3E staleness test finds the first `nominal-frequency-changed` listener literal, so the RMS listener is registered through a constant; the NF-2 guard forbids `wwRdNf*` outside the Recording Details code.
 
-[NEXT] Owner reviews R4 (and the loading-state UAT rows). R5 (validation, OpenAPI documentation of the RMS response, DEV timing at realistic record sizes, owner UAT) follows on approval; then the consolidated Nominal Frequency UAT.
+[NEXT] Superseded: R4 was accepted with qualifications and R5 is complete locally (section above); the loading-state UAT rows are still the owner's.
 
 ---
 
