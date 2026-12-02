@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-29
 **Branch / worktree:** `feature/rms-display-r3-cache-governor`, `D:\Programming\oruxa-powerwave\.local-data\rms-r3`, stacked on the accepted R1 documentation HEAD `b79762c` (R1 functional `dbf49d5`; accepted `main` baseline `f120f9b`). The `.local-data/rms-r0` and `.local-data/rms-r1` worktrees are untouched.
-**Status:** implemented and verified locally. **Not pushed, merged or deployed.** Stopped for owner review; R2 has not been started.
+**Status:** implemented and verified locally; **accepted by the owner on 2026-12-02** (full regression, cache, governor and benchmark evidence; admission estimates 128/58/20 approved as configurable initial DEV values; `rms_too_large` eligibility reason approved; production release protection accepted; D5 approved; irregular limit retained; see [RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md](RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md), section 1). **Not pushed, merged or deployed.**
 **Authority:** the owner's "RMS R3 Cache and Resource Governor Authorisation" (2026-11-29).
 
 Labels follow the project convention: **[FACT]** verified, **[PROPOSAL]** not yet decided, **[OPEN]** needs an owner decision.

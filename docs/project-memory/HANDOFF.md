@@ -8,7 +8,20 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-11-29** — RMS Waveform Toggle slice R3 (cache and resource governor) implemented locally on `feature/rms-display-r3-cache-governor` and awaiting owner review (first section below); R1 accepted; `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+Last updated: **2026-12-02** — RMS Waveform Toggle slice R2 (backend display integration, `value_representation=native|rms`) implemented locally on `feature/rms-display-r2-backend-integration` and awaiting owner review (first section below); R3 accepted; `main` is `f120f9b` (NF UI refinement merged and deployed to DEV). Earlier engineering handoffs follow.
+
+---
+
+## RMS Waveform Toggle — R2 backend display integration (2026-12-02)
+
+[BUILT] Branch `feature/rms-display-r2-backend-integration`, worktree `D:\Programming\oruxa-powerwave\.local-data\rms-r2`, functional commit `3fbf595`, stacked on the accepted R3 docs HEAD `7e9bc19` (R3 functional `20b6782`; `main` is `f120f9b`). Backend only; **not pushed, merged or deployed.** Report: [RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md](RMS_DISPLAY_R2_BACKEND_INTEGRATION_2026-12-02.md).
+
+- New: `api/v1/rms_display_scope.py` (the request scope), `schemas/display_representation.py`; one optional series argument on each of the eight display service functions; the parameter on the eight endpoints (`value_representation`, default `native`); additive body field on the six `POST` request schemas.
+- Contract and numbers: native byte-identical; rms mode = R3 lease on the unchanged kernel, eligibility first, effective nominal frequency, RMS before downsampling and PU; not-eligible channels returned as recorded with `applied: native` and the reason; 422 / 503 (+`Retry-After`) / 500 / 403 typed refusals.
+- Verified: 61 new tests, 33/33 injected regressions caught, one full backend run 17,397 passed / 411 skipped / 0 failed. Cached RMS waveform 44 ms (native 44 ms), cached cursor-drag step 9.9 ms (workstation).
+- Findings for R4: the eligibility in-flight limit (2) refuses 4 of 6 simultaneous cold RMS requests (warm bursts almost never) — issue a pane's first RMS requests sequentially or honour `Retry-After`; an irregular computation slows other requests (limit retained).
+
+[NEXT] Owner reviews R2 and decides **D1–D3 and D7**. R4 (frontend; mandatory loading-state acceptance LS-01..10 and UAT rows) follows on approval, then R5 (validation and owner UAT). Still due: the consolidated Nominal Frequency follow-up UAT after the toggle.
 
 ---
 
