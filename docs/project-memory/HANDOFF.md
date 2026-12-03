@@ -12,6 +12,16 @@ Last updated: **2026-12-03** — Recording Timestamp Verification closed with ow
 
 ---
 
+## Hierarchical Channel Grouping, Slice 1 — implemented locally (2026-12-03)
+
+[BUILT] Branch `feature/hierarchical-channel-grouping-s1`, worktree `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`, functional commit `21e5a67`, from `f0cb92d`. Frontend only (`frontend/index.html`, icon manifest, tests, evidence). Report: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md). **Not pushed, merged or deployed; stop for owner review.**
+
+- One pure model (`wwHcgBuildHierarchy`), two renderers (`wwRdRenderBrowser`, `wwHcgRenderSidebarHtml`). Sticky = native `position: sticky` on each `<summary>`; no scroll listeners; no ancestor between a header and its scroller may set `overflow` (recording card uses `overflow: clip`).
+- Gotchas: the expansion state keeps only the engineer's own toggles (state that differs from `data-default-open`), otherwise defaults drift with upload order; two recordings of one substation start collapsed, so specs must use `#wwRdExpandAll` or the id of the new source (`wwRdState.sources`) rather than `.last()`/station text; the station is a group header, not row text; `sampling-rate-format.spec.js` fails on the baseline too (CSV backlog). Editing `index.html` through a quoted Bash heredoc collapses `\n` escapes: write JS strings with `chr(92)` or use the Edit tool.
+- Decisions needed: items 1-4 of the report's "Deviations" section (Sort removal, default-open rule, Expand/Collapse scope, date derivation vs the unmerged Calculated Channels navigator).
+
+[NEXT] Owner review/UAT; then integration (with the closure docs) and a DEV deployment only on instruction; later slices for the other channel selectors.
+
 ## Recording Timestamp Verification — closed, owner UAT pass with conditions (2026-12-03)
 
 [DONE] PR #19 `dc70996` and PR #20 `c1ee20b` merged and on DEV (baseline `c1ee20b`): badge + "Recording Timestamp" dialog over the existing flow; owner visual UAT 6 passed / 0 failed / 1 not tested. Record: [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md). Authority, API, eligibility policy (known basis refused, 409) and session lifecycle unchanged.
@@ -19,7 +29,7 @@ Last updated: **2026-12-03** — Recording Timestamp Verification closed with ow
 - Open conditions: the unknown-basis editable modal is not yet owner-verified; no real declared-offset (`verified_local`) recording has been verified (no backend fixture; tested with patched page state). RMS and Nominal Frequency follow-up UAT records are unchanged.
 - Gotchas: the BEN clock fixture's header digits at `0x64` are the TRIGGER time (start = trigger minus 0.5 s); a workspace can survive `page.goto` within one test (pick the new source by id difference); timestamp specs use `browser-tests/support/timestamp_modal.js`; `wwTimeReferenceVisible` (badge) vs `wwTimeReferenceEditable` (unknown basis) are separate on purpose.
 
-[NEXT] Hierarchical Channel Grouping: design and requirements must be approved by the owner before any implementation.
+[NEXT] (superseded by the section above) Hierarchical Channel Grouping Slice 1 is implemented locally.
 
 ## RMS Waveform Toggle — implementation closed, conditional owner UAT acceptance (2026-12-03)
 

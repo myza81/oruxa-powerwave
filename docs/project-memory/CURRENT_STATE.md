@@ -9,11 +9,17 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Hierarchical Channel Grouping, Slice 1 — implemented locally, awaiting owner review (2026-12-03)
+
+[BUILT] Branch `feature/hierarchical-channel-grouping-s1` (worktree `.local-data/hcg-s1`, functional commit `21e5a67`, from `f0cb92d` = accepted baseline `c1ee20b` + the pending Recording Timestamp closure docs, so the closure is carried into the eventual integration without its own DEV deploy). Recording Details list: Event date > Substation > Recording; Waveform Available Channels: Event date > Substation > Recording > Channel, with native multi-level sticky headers, Expand all / Collapse all, search that keeps parent headers, and engineer-owned expansion state. Event date and recording time come only from the Trigger Recording Details already shows (`wwFormatSourceTimestamp`). Frontend only; no engine, API, timestamp authority, Time Groups, RMS, PU, NF or CT/VT change. Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md). **Not pushed, merged or deployed.**
+
+[OPEN] Provisional, for owner UAT: default expansion rule, fallback labels, three inline placeholder icons (no owner artwork), the Sort control removed from Recording Details (the hierarchy fixes the order). Compatibility to decide before the next slice: the unmerged `integration/calculated-channels-ic01` navigator derives its date differently (UTC to display timezone; "Unknown Event Date" for an uninterpreted unknown basis). All earlier open UAT/performance conditions are unchanged.
+
 ## Recording Timestamp Verification — IMPLEMENTATION COMPLETE, OWNER UAT PASS WITH CONDITIONS (2026-12-03)
 
 [CLOSED] PR #19 (`dc70996`) and PR #20 (`c1ee20b`) are merged and deployed to DEV (DEV `/health` `c1ee20b`; accepted main and DEV baseline `c1ee20b`). Recording Details shows a time-reference badge after the Start time value for every recording with a timestamp (the recording's own reference: `Raw Time` or `UTC+HH:MM`) and a "Recording Timestamp" dialog: editable for an unknown time basis, read-only with provenance for a known basis. The existing timestamp authority, `PUT .../time-reference` API, backend eligibility policy (a known basis is refused with 409) and session lifecycle are **unchanged**; the dialog's preview is display-only. Owner visual UAT on DEV `c1ee20b`: **6 passed, 0 failed, 1 not tested**. Records: [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md), [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md).
 
-[OPEN] (conditions, not marked passed) the unknown-basis editable modal is unverified through owner UAT (automated verification passed); real declared-offset recording verification is outstanding. The RMS and Nominal Frequency follow-up UAT records below are unchanged. **Next planned workstream: Hierarchical Channel Grouping; no implementation until the owner approves its design and requirements.**
+[OPEN] (conditions, not marked passed) the unknown-basis editable modal is unverified through owner UAT (automated verification passed); real declared-offset recording verification is outstanding. The RMS and Nominal Frequency follow-up UAT records below are unchanged. **Next workstream: Hierarchical Channel Grouping, Slice 1 (see the section above; implemented locally after owner approval of its design).**
 
 ## RMS Waveform Toggle — implementation CLOSED with conditional owner UAT acceptance (2026-12-03)
 
