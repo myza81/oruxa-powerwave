@@ -33,3 +33,14 @@ The timestamp interpretation was never removed. The owner-approved contract is [
 - The preview exists only for the existing fixed offsets and the unknown-basis recordings the existing flow supports; a known-basis recording has no badge by design (no new semantics).
 - `.ww-rd-analyze-btn` text `#126bba` on its `#1097ab` background has low contrast (about 1.7:1) in both themes; applied as specified.
 - Interpretation remains session-only (a reload returns to Raw Time), per the approved contract.
+
+## UAT refinements (owner-approved, on `dc70996`)
+
+DEV UAT found no badge on the owner's recordings: the badge was gated on `time_basis == unknown` (the old card's rule), while the owner's recordings have a known basis. The backend refusal is unchanged and by design (`validate_interpretation` raises for any known basis, so `PUT .../time-reference` returns 409, even with `offset_minutes: null`; pinned by `test_time_reference_interpretation.py`). Frontend only:
+
+- **Visibility vs eligibility:** `wwTimeReferenceVisible` (any recording with a start or trigger timestamp) shows the badge; `wwTimeReferenceEditable` (the existing unknown-basis rule) decides whether the dialog can change anything.
+- **Badge = the recording's own reference, not the display timezone:** `Raw Time`; otherwise `UTC+HH:MM` (including `UTC+00:00`). Unknown basis: the offset you assigned. Declared (aware) timestamps: the offset in the stored timestamp. Naive digits read in the source time zone: the backend's own result (digits minus `start_time_utc`, display-only arithmetic), e.g. `UTC+08:00`.
+- **Dialog, known basis:** the same dialog read-only (originals, a static reference, effective UTC instants from the backend, a Close button; no dropdown, Apply, Cancel or Preserve Raw Time; no request can be sent). **Provenance** is shown in the dialog, never on the badge: unverified (time zone unknown / assigned by you, session only), declared (UTC / UTC offset), or read in the source time zone (default policy).
+- Cosmetic: `.ww-ts-select` font-size 0.7rem (and a matching size for the static reference). Consolidated with `7abaa32` (the Analyze Waveform text colour back to `var(--bg)`; Upload weight 650 and the 8px ENG/PU and Instantaneous/RMS radius retained).
+- Tests: the "no badge" test is replaced by the known-basis read-only dialog test, a per-basis label and provenance test (verified UTC, declared offsets with and without a colon, source time zone, trigger-only), and read-only themed screenshots (`evidence/recording-timestamp-ui/*-4-*`, `*-5-*`). The preview offset label for 0 is now `UTC+00:00` on the badge.
+- Limitation: a declared-offset (`verified_local`) recording has no backend fixture, so its read-only dialog is tested with page-patched state; the label parser is tested directly.
