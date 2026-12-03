@@ -12,6 +12,10 @@ Last updated: **2026-12-03** — RMS Waveform Toggle implementation closed with 
 
 ---
 
+## Recording Timestamp Verification — UI restored (2026-12-03)
+
+[BUILT] `feature/recording-timestamp-verification-ui` (worktree `D:\Programming\oruxa-powerwave\.local-data	s-verify-ui`, from `main` `7a958dd`), local only: badge + "Recording Timestamp" dialog over the existing flow; existing specs adapted (`time-reference-interpretation`, `timing-authority-invalidation`, `rd1-ux3`) through `browser-tests/support/timestamp_modal.js`. Gotchas: the BEN clock fixture's header digits are the TRIGGER time (bytes `0x64..`), start = trigger minus 0.5 s; a workspace can survive `page.goto` within one test, so pick the newly uploaded source by id difference. Also carried here: two Recording Details cosmetic CSS values and the 8px ENG/PU / Instantaneous-RMS button radius. Record: [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md).
+
 ## RMS Waveform Toggle — implementation closed, conditional owner UAT acceptance (2026-12-03)
 
 [CLOSED] Owner concluded the RMS slice; cosmetic refinements 01 + 02 consolidated and delivered by the closing PR (#18) together with these records: [RMS_WORKSTREAM_CLOSURE_2026-12-03.md](RMS_WORKSTREAM_CLOSURE_2026-12-03.md). **Open, not passed:** realistic DEV performance verification; remaining RMS owner UAT rows; consolidated Nominal Frequency follow-up UAT. A merge to `main` redeploys DEV and clears its workspace state. No WUI roadmap beyond WUI-001–004 is recorded in the repository (WUI-005 is only ever named as "not authorised"); the next slice needs the owner's confirmation.

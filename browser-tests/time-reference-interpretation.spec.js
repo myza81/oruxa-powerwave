@@ -1,6 +1,7 @@
 const { test, expect } = require("./support/test");
 const { clockFixture } = require("./support/ben5k_clock");
 const { uploadRecord, addRecords, selectChannel, waitForPlot } = require("./support/event_reconstruction_helpers");
+const { badge, openTimestampModal, setTimeReference } = require("./support/timestamp_modal");
 async function getApi(page, suffix) {
  return page.evaluate(async suffix => (await fetch(apiBaseUrl()+"/api/v1/workspaces/"+currentWorkspaceId()+suffix)).json(),suffix);
 }
@@ -55,21 +56,26 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    await page.locator("#mainNavRecordingDetailsBtn").click();
    // UX-3: time reference control is now in the Recording Details info panel;
    // navigating back via the nav button re-shows the selected recording's info panel.
-   const select=page.locator(`.recording-time-reference[data-source-id="${gpth}"]`);
-   await expect(select).toHaveValue("raw");
-   expect(await select.locator("option").count()).toBe(106);
-   await select.selectOption("0");
+   // The control is the badge after the Start time value; it opens the Recording Timestamp dialog.
+   await expect(badge(page,gpth)).toHaveText("Raw Time");
+   await openTimestampModal(page,gpth);
+   await expect(page.locator("#wwTsSelect")).toHaveValue("raw");
+   expect(await page.locator("#wwTsSelect option").count()).toBe(106);
+   await page.locator("#wwTsCancelBtn").click();
+   await setTimeReference(page,gpth,"0");
    await expect(row().locator(".ww-rd-recording-item-meta")).toContainText("2026-10-16 18:03:14.035400 (UTC; user assigned)");
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toContainText("2026-10-16 18:03:14.035400 (UTC; user assigned)");
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain("16 Oct 2026 · 18:03:14");
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain(" UTC · 1 source");
    expect((await getApi(page,`/sources/${gpth}`)).trigger_time_utc).toBe("2026-10-16T18:03:14.535400Z");
    expect((await getApi(page,"/synchronization/t0?source_id="+ktbr)).t0_workspace_time).toBeCloseTo(.4,10);
-   await select.selectOption("480");
-   await expect(select).toBeEnabled();
+   await setTimeReference(page,gpth,"480");
    await expect(row().locator(".ww-rd-recording-item-meta")).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
-   await expect(page.locator('#wwRdDetailsBody')).toContainText("2026-10-16T10:03:14.535400Z");
+   await expect(badge(page,gpth)).toHaveText("UTC+08:00");
+   await openTimestampModal(page,gpth);
+   await expect(page.locator("#wwTsEffTrigger")).toHaveText("2026-10-16 10:03:14.535400 UTC");
+   await page.locator("#wwTsCancelBtn").click();
    await expect.poll(async()=> (await timingState(page)).groups.length).toBe(1);
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain("16 Oct 2026 · 10:03:14");
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain(" UTC · 2 sources");
@@ -98,13 +104,13 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    const er=await getApi(page,"/event-reconstruction/definition");
    expect(er.members.find(m=>m.record_id===gpth).recorded_placement_s).toBeCloseTo(-.002067,10);
    await page.locator("#mainNavRecordingDetailsBtn").click();
-   await select.selectOption("raw");await expect(select).toBeEnabled();
+   await setTimeReference(page,gpth,"raw");
    await expect.poll(async()=> (await timingState(page)).groups.length).toBe(2);
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain("Elapsed / unaligned");
    expect((await getApi(page,`/sources/${gpth}`)).trigger_time_utc).toBeNull();
    expect((await getApi(page,"/synchronization/t0?source_id="+ktbr)).t0_workspace_time).toBeCloseTo(.4,10);
    expect((await getApi(page,"/event-reconstruction/definition")).members.find(m=>m.record_id===gpth).recorded_placement_s).toBeNull();
-   await select.selectOption("480");await expect(select).toBeEnabled();
+   await setTimeReference(page,gpth,"480");
    const nonce=await page.evaluate(()=>powerwavePageSessionId);
    const storage=await page.evaluate(()=>({...localStorage,...sessionStorage}));
    expect(JSON.stringify(storage)).not.toContain(nonce);

@@ -88,12 +88,12 @@ def test_the_loader_is_the_existing_in_pane_loader_with_real_stage_text():
     assert "progress" not in stage.lower() and "%" not in stage
 
 
-def test_both_pane_controls_share_one_square_cornered_pattern_with_one_pressed_style():
-    # UAT cosmetic refinements 01/02: ENG/PU and Instantaneous/RMS are one visual pattern (square corners, one height, one pressed style).
+def test_both_pane_controls_share_one_rounded_pattern_with_one_pressed_style():
+    # UAT cosmetic refinements 01/02/03: ENG/PU and Instantaneous/RMS are one visual pattern (one 8px radius, one height, one pressed style).
     source = _source()
     both = '#viewWaveform .ww-pane-unit-mode button, #viewWaveform .ww-pane-repr button'
     rest = re.search(re.escape(both) + r" \{([^}]*)\}", source)
-    assert rest and "border-radius: 0;" in rest.group(1) and "height: 24px" in rest.group(1)
+    assert rest and "border-radius: 8px;" in rest.group(1) and "height: 24px" in rest.group(1)
     assert "999px" not in rest.group(1)
     pressed = re.search(re.escape('#viewWaveform .ww-pane-unit-mode button[aria-pressed="true"], #viewWaveform .ww-pane-repr button[aria-pressed="true"]') + r" \{([^}]*)\}", source)
     # UAT cosmetic refinement 02: the selected segment is the tint plus a visible border; no shadow / underline bar on either control
