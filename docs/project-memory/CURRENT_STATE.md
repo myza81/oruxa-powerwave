@@ -9,9 +9,11 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Recording Timestamp Verification — UI restored; local, awaiting owner review (2026-12-03)
+## Recording Timestamp Verification — IMPLEMENTATION COMPLETE, OWNER UAT PASS WITH CONDITIONS (2026-12-03)
 
-[BUILT] Branch `feature/recording-timestamp-verification-ui` (worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`, baseline `main` `7a958dd`): a clickable time-reference badge after the Start time value in Recording Details and a compact "Recording Timestamp" dialog over the **existing** time-reference flow (`PUT .../time-reference`, session-only, `time_basis` unknown only). No backend, API, registry or conversion-engine change; the preview is display-only. The old "Time Reference" card (last card, below the fold, with a vacuous test) was removed. Record: [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md). Not pushed, merged or deployed.
+[CLOSED] PR #19 (`dc70996`) and PR #20 (`c1ee20b`) are merged and deployed to DEV (DEV `/health` `c1ee20b`; accepted main and DEV baseline `c1ee20b`). Recording Details shows a time-reference badge after the Start time value for every recording with a timestamp (the recording's own reference: `Raw Time` or `UTC+HH:MM`) and a "Recording Timestamp" dialog: editable for an unknown time basis, read-only with provenance for a known basis. The existing timestamp authority, `PUT .../time-reference` API, backend eligibility policy (a known basis is refused with 409) and session lifecycle are **unchanged**; the dialog's preview is display-only. Owner visual UAT on DEV `c1ee20b`: **6 passed, 0 failed, 1 not tested**. Records: [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md), [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md).
+
+[OPEN] (conditions, not marked passed) the unknown-basis editable modal is unverified through owner UAT (automated verification passed); real declared-offset recording verification is outstanding. The RMS and Nominal Frequency follow-up UAT records below are unchanged. **Next planned workstream: Hierarchical Channel Grouping; no implementation until the owner approves its design and requirements.**
 
 ## RMS Waveform Toggle — implementation CLOSED with conditional owner UAT acceptance (2026-12-03)
 

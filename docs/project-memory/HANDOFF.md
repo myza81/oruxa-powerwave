@@ -8,13 +8,18 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-03** — RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-03** — Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
 
-## Recording Timestamp Verification — UI restored (2026-12-03)
+## Recording Timestamp Verification — closed, owner UAT pass with conditions (2026-12-03)
 
-[BUILT] `feature/recording-timestamp-verification-ui` (worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`, from `main` `7a958dd`), local only: badge + "Recording Timestamp" dialog over the existing flow; existing specs adapted (`time-reference-interpretation`, `timing-authority-invalidation`, `rd1-ux3`) through `browser-tests/support/timestamp_modal.js`. Gotchas: the BEN clock fixture's header digits are the TRIGGER time (bytes `0x64..`), start = trigger minus 0.5 s; a workspace can survive `page.goto` within one test, so pick the newly uploaded source by id difference. Also carried here: two Recording Details cosmetic CSS values and the 8px ENG/PU / Instantaneous-RMS button radius. Record: [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md).
+[DONE] PR #19 `dc70996` and PR #20 `c1ee20b` merged and on DEV (baseline `c1ee20b`): badge + "Recording Timestamp" dialog over the existing flow; owner visual UAT 6 passed / 0 failed / 1 not tested. Record: [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md). Authority, API, eligibility policy (known basis refused, 409) and session lifecycle unchanged.
+
+- Open conditions: the unknown-basis editable modal is not yet owner-verified; no real declared-offset (`verified_local`) recording has been verified (no backend fixture; tested with patched page state). RMS and Nominal Frequency follow-up UAT records are unchanged.
+- Gotchas: the BEN clock fixture's header digits at `0x64` are the TRIGGER time (start = trigger minus 0.5 s); a workspace can survive `page.goto` within one test (pick the new source by id difference); timestamp specs use `browser-tests/support/timestamp_modal.js`; `wwTimeReferenceVisible` (badge) vs `wwTimeReferenceEditable` (unknown basis) are separate on purpose.
+
+[NEXT] Hierarchical Channel Grouping: design and requirements must be approved by the owner before any implementation.
 
 ## RMS Waveform Toggle — implementation closed, conditional owner UAT acceptance (2026-12-03)
 
