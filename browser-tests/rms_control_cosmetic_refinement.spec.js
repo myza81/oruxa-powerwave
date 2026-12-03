@@ -1,4 +1,4 @@
-// RMS Waveform Toggle, UAT cosmetic refinement 01: the ENG/PU and Instantaneous/RMS pane controls share one square-cornered visual pattern.
+// RMS Waveform Toggle, UAT cosmetic refinements 01 and 02: the ENG/PU and Instantaneous/RMS pane controls share one square-cornered visual pattern.
 // Synthetic COMTRADE only. Run one spec at a time (shared ports).
 // `capture` writes screenshots and computed-style measurements and asserts nothing (so it also runs against the pre-refinement baseline);
 // COSMETIC_LABEL ("before" / "after") names the output files, COSMETIC_OUT the directory.
@@ -15,7 +15,7 @@ const OUT = process.env.COSMETIC_OUT || path.join(__dirname, '..', 'test-results
 
 const UNIT = '.ww-pane-unit-mode';
 const REPR = '.ww-pane-repr';
-const PROPS = ['height', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderTopStyle', 'borderRightWidth',
+const PROPS = ['height', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderRightWidth',
   'borderBottomWidth', 'borderLeftWidth', 'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius',
   'backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'boxShadow', 'outlineStyle', 'outlineWidth', 'outlineOffset', 'opacity', 'cursor'];
 
@@ -111,7 +111,16 @@ for (const theme of ['light', 'dark']) {
     expect(out['repr-unselected'].color).toBe(out['unit-unselected'].color);
     expect(out['repr-selected'].backgroundColor).toBe(out['unit-selected'].backgroundColor);
     expect(out['repr-selected'].boxShadow).toBe(out['unit-selected'].boxShadow);
-    expect(out['repr-selected'].boxShadow, 'selected state is not colour only').not.toBe('none');
+    // Refinement 02: no inset shadow / underline bar when selected; the selected segment keeps its tint and a visible border.
+    expect(out['repr-selected'].boxShadow).toBe('none');
+    expect(out['unit-selected'].boxShadow).toBe('none');
+    for (const name of ['unit-selected', 'repr-selected']) {
+      expect(out[name].borderTopWidth).toBe('1px');
+      expect(out[name].borderTopColor, `${name} border is visible`).not.toBe('rgba(0, 0, 0, 0)');
+      expect(out[name].borderTopColor).toBe(out['unit-selected'].borderTopColor);
+    }
+    expect(out['unit-unselected'].borderTopColor).toBe('rgba(0, 0, 0, 0)');
+    expect(out['repr-unselected'].borderTopColor).toBe('rgba(0, 0, 0, 0)');
     expect(out['repr-unselected'].boxShadow).toBe('none');
     expect(out['unit-unselected'].boxShadow).toBe('none');
     // Vertical alignment: every button box shares one top edge and one height.

@@ -5962,8 +5962,8 @@
         #viewWaveform .ww-pane-unit-scope { color: var(--text-dim); font-size: 10px; }
         #viewWaveform .ww-pane-unit-mode .ww-unit-mode-warning { font-size: 11px; }
         /* One visual pattern for the two pane header controls (ENG/PU and Instantaneous/RMS): square corners, one height, padding, border,
-           typeface, and the same rest / hover / pressed / focus states. The pressed segment is marked by shape (an underline bar) as well as
-           by colour, so the state never depends on colour alone. The groups stay functionally independent. */
+           typeface, and the same rest / hover / pressed / focus states. The pressed segment is the tint plus a visible border (no shadow or
+           underline bar). The groups stay functionally independent. */
         #viewWaveform .ww-pane-unit-mode .theme-toggle, #viewWaveform .ww-pane-repr .theme-toggle {
             padding: 0; gap: 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
         #viewWaveform .ww-pane-unit-mode button, #viewWaveform .ww-pane-repr button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;
@@ -5971,7 +5971,7 @@
             color: var(--text-dim); background: transparent; font-size: 10px; font-weight: 600; line-height: 1; position: relative; box-shadow: none; }
         #viewWaveform .ww-pane-unit-mode button:hover, #viewWaveform .ww-pane-repr button:hover { color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); }
         #viewWaveform .ww-pane-unit-mode button[aria-pressed="true"], #viewWaveform .ww-pane-repr button[aria-pressed="true"] {
-            color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); box-shadow: inset 0 -2px 0 currentColor; }
+            color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); }
         #viewWaveform .ww-pane-unit-mode button:focus-visible, #viewWaveform .ww-pane-repr button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
         /* RMS Waveform Toggle (R4): the per-pane Waveform / RMS control; its sizing and states come from the shared pattern above. */
         #viewWaveform .ww-pane-repr { display: flex; align-items: center; gap: 5px; flex: none; padding-right: 8px; border-right: 1px solid var(--panel-border); }
