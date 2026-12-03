@@ -29957,3 +29957,15 @@ Decision:
 
 Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md).
 
+
+### Amendment 1 (2026-12-03) — approved follow-up: application-wide timestamp presentation convention (NOT implemented in Slice 1)
+
+Owner decision on the [OPEN] case above (a user-interpreted unknown basis whose offset crosses midnight in the display timezone). The future application-wide timestamp presentation convention is:
+
+- **Unknown time basis:** display the original raw timestamps.
+- **Established time basis, including a user-assigned interpretation:** display the effective timestamps in the application's configured display timezone.
+- **Hierarchical grouping uses the same displayed Trigger calendar date** (so, once this follow-up lands, the interpreted-basis case groups by the interpreted instant in the display timezone, and the open case above is resolved).
+- The original recording timestamps remain accessible in the Recording Timestamp modal.
+- The timestamp badge continues to represent the recording's **time reference**, not the display timezone.
+
+Constraints: the follow-up reuses the existing effective-timestamp authority; it does **not** modify the backend timestamp engine, interpretation eligibility, original metadata, Time Groups or waveform alignment. **It is not implemented in this slice**: Slice 1 keeps its current grouping behaviour (the displayed raw Trigger date for an interpreted unknown basis, pinned by the `event-date convention` test) for initial DEV UAT. When the follow-up is implemented it is a separate slice with its own verification, and the date convention above is applied to the Recording Details Trigger/Start rows and to every hierarchical navigation surface together.
