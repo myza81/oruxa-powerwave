@@ -9,6 +9,10 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Recording Timestamp Verification — UI restored; local, awaiting owner review (2026-12-03)
+
+[BUILT] Branch `feature/recording-timestamp-verification-ui` (worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`, baseline `main` `7a958dd`): a clickable time-reference badge after the Start time value in Recording Details and a compact "Recording Timestamp" dialog over the **existing** time-reference flow (`PUT .../time-reference`, session-only, `time_basis` unknown only). No backend, API, registry or conversion-engine change; the preview is display-only. The old "Time Reference" card (last card, below the fold, with a vacuous test) was removed. Record: [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md). Not pushed, merged or deployed.
+
 ## RMS Waveform Toggle — implementation CLOSED with conditional owner UAT acceptance (2026-12-03)
 
 [CLOSED] The owner concluded the RMS implementation slice (R0–R5; PR #17, `93f8e62`, on DEV) and UAT cosmetic refinements 01 and 02 are consolidated (flat, square-cornered, one shared pattern for the ENG/PU and Instantaneous/RMS pane controls; CSS only): [RMS_WORKSTREAM_CLOSURE_2026-12-03.md](RMS_WORKSTREAM_CLOSURE_2026-12-03.md), [RMS_UAT_COSMETIC_REFINEMENT_01_2026-12-03.md](RMS_UAT_COSMETIC_REFINEMENT_01_2026-12-03.md). Owner UAT is **conditionally accepted, not passed row by row**. **Still open, not marked passed:** realistic DEV performance verification; any remaining RMS owner UAT rows; the consolidated Nominal Frequency follow-up UAT (Nominal Frequency stays PASS WITH CONDITIONS). Next slice: owner review first.

@@ -1,5 +1,6 @@
 const { test, expect } = require("./support/test");
 const { clockFixture } = require("./support/ben5k_clock");
+const { setTimeReference } = require("./support/timestamp_modal");
 
 test("retained calculated result rejects raw reset and a new page session", async ({ page }) => {
   await page.goto("/index.html");
@@ -42,12 +43,11 @@ test("retained calculated result rejects raw reset and a new page session", asyn
   await expect.poll(plottedCount).toBeGreaterThan(0);
   await page.locator("#mainNavRecordingDetailsBtn").click();
   await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${result.ids[1]}"]`).click();
-  const select = page.locator(`.recording-time-reference[data-source-id="${result.ids[1]}"]`);
-  await select.selectOption("raw"); await expect(select).toBeEnabled();
+  await setTimeReference(page, result.ids[1], "raw");
   await expect.poll(plottedCount).toBe(0);
   await expect.poll(() => page.evaluate(id => ww.calculatedChannels.get(id).timing_status, result.id)).toBe("incompatible");
   await expect(page.locator("#wwCcListBody")).toContainText("do not have compatible sample times");
-  await select.selectOption("480"); await expect(select).toBeEnabled();
+  await setTimeReference(page, result.ids[1], "480");
   await expect.poll(plottedCount).toBeGreaterThan(0);
   await page.reload();
   expect(await page.evaluate(async r => (await fetch(r.base + "/calculated-channels/" + r.id + "/waveform")).status, result)).toBe(400);

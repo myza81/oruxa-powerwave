@@ -1,4 +1,4 @@
-// RMS Waveform Toggle, UAT cosmetic refinements 01 and 02: the ENG/PU and Instantaneous/RMS pane controls share one square-cornered visual pattern.
+// RMS Waveform Toggle, UAT cosmetic refinements 01, 02 and 03: the ENG/PU and Instantaneous/RMS pane controls share one visual pattern (8px corners, flat selected state).
 // Synthetic COMTRADE only. Run one spec at a time (shared ports).
 // `capture` writes screenshots and computed-style measurements and asserts nothing (so it also runs against the pre-refinement baseline);
 // COSMETIC_LABEL ("before" / "after") names the output files, COSMETIC_OUT the directory.
@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark']) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`both controls use one square-cornered pattern (${theme})`, async ({ page }) => {
+  test(`both controls use one 8px-cornered pattern (${theme})`, async ({ page }) => {
     const { pane } = await open(page, theme);
     const { out, buttons } = await states(pane);
     const same = ['height', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderTopStyle', 'borderLeftWidth',
@@ -98,9 +98,9 @@ for (const theme of ['light', 'dark']) {
     for (const prop of same) {
       for (const name of ['unit-unselected', 'repr-unselected', 'repr-selected']) expect(out[name][prop], `${name} ${prop}`).toBe(out['unit-selected'][prop]);
     }
-    // Square corners on every button, including the clipped group container.
+    // 8px corners on every button, selected and unselected; the group container draws nothing and stays unrounded (overflow visible).
     for (const [name, style] of Object.entries(out)) {
-      for (const corner of ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']) expect(style[corner], `${name} ${corner}`).toBe('0px');
+      for (const corner of ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']) expect(style[corner], `${name} ${corner}`).toBe('8px');
     }
     for (const group of [UNIT, REPR]) {
       const radius = await pane.locator(`${group} .theme-toggle`).evaluate(el => getComputedStyle(el).borderTopLeftRadius);

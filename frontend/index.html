@@ -724,7 +724,7 @@
             align-items: center;
             gap: 5px;
             font-size: 0.8rem;
-            font-weight: 500;
+            font-weight: 650;
             padding: 10px 12px;
             border-radius: 15px;
             border: 1px solid var(--panel-border);
@@ -1317,7 +1317,7 @@
             padding: 10px 14px;
             border-radius: 20px;
             background: #1097ab;
-            color: var(--bg);
+            color: #126bba;
             font-size: 0.8rem;
             font-weight: 600;
             white-space: nowrap;
@@ -1371,25 +1371,24 @@
             cursor: pointer;
         }
         .ww-rd-pu-review-btn:hover { background: var(--accent-wash); }
-        /* UX-3: Time Reference section inside Recording Info */
-        .ww-rd-time-reference-body {
-            font-size: 0.8rem;
-            color: var(--text);
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
+        /* Recording Timestamp: the time-reference badge after the Start time value (the existing .ww-rd-group-badge look, as a button)
+           and the compact dialog it opens. */
+        .ww-rd-time-badge {
+            appearance: none; position: relative; display: inline-block; margin-left: 6px; vertical-align: baseline;
+            border: 1px solid transparent; border-radius: 999px; font-family: inherit; font-weight: 600; line-height: normal;
+            background: var(--accent-wash); color: var(--text-dim); cursor: pointer; white-space: nowrap;
+            transition: background 0.12s, border-color 0.12s, color 0.12s;
         }
-        .ww-rd-time-reference-body label {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            font-size: 0.75rem;
-            color: var(--text-dim);
-        }
-        .ww-rd-time-reference-body .hint {
-            font-size: 0.72rem;
-            color: var(--text-dim);
-        }
+        .ww-rd-time-badge::after { content: ""; position: absolute; inset: -6px -4px; }   /* a larger hit area for the small badge */
+        .ww-rd-time-badge:hover { color: var(--text); border-color: var(--accent); background: var(--accent-wash); }
+        .ww-rd-time-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .group-editor-box.ww-ts-box { max-width: 460px; }
+        .ww-ts-box .group-editor-header { margin-bottom: 12px; }
+        .ww-ts-section { margin: 0 0 14px; }
+        .ww-ts-heading { display: block; margin: 0 0 6px; font-size: 0.72rem; font-weight: 600; color: var(--text); }
+        .ww-ts-box .ww-rd-config-table { grid-template-columns: 6.4em minmax(0, 1fr); }
+        .ww-ts-box .ww-rd-config-value { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+        .ww-ts-select { width: 100%; font-size: 0.78rem; }
         /* Slice C-1: empty state shown when Group Details tab is active with no group selected */
         .ww-rd-empty-state {
             display: flex;
@@ -5961,13 +5960,13 @@
         #viewWaveform .ww-pane-unit-mode[hidden], #viewWaveform .ww-pane-unit-mode [hidden] { display: none; }
         #viewWaveform .ww-pane-unit-scope { color: var(--text-dim); font-size: 10px; }
         #viewWaveform .ww-pane-unit-mode .ww-unit-mode-warning { font-size: 11px; }
-        /* One visual pattern for the two pane header controls (ENG/PU and Instantaneous/RMS): square corners, one height, padding, border,
+        /* One visual pattern for the two pane header controls (ENG/PU and Instantaneous/RMS): 8px corners, one height, padding, border,
            typeface, and the same rest / hover / pressed / focus states. The pressed segment is the tint plus a visible border (no shadow or
            underline bar). The groups stay functionally independent. */
         #viewWaveform .ww-pane-unit-mode .theme-toggle, #viewWaveform .ww-pane-repr .theme-toggle {
             padding: 0; gap: 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
         #viewWaveform .ww-pane-unit-mode button, #viewWaveform .ww-pane-repr button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;
-            width: auto; min-width: 34px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 0;
+            width: auto; min-width: 34px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px;
             color: var(--text-dim); background: transparent; font-size: 10px; font-weight: 600; line-height: 1; position: relative; box-shadow: none; }
         #viewWaveform .ww-pane-unit-mode button:hover, #viewWaveform .ww-pane-repr button:hover { color: var(--text); background: var(--hover-tint); border-color: var(--panel-border); }
         #viewWaveform .ww-pane-unit-mode button[aria-pressed="true"], #viewWaveform .ww-pane-repr button[aria-pressed="true"] {
@@ -16130,6 +16129,41 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         </div>
     </div>
 
+    <div class="confirm-overlay" id="wwTsOverlay" hidden>
+        <div class="group-editor-box ww-ts-box" role="dialog" aria-modal="true" aria-labelledby="wwTsTitle">
+            <div class="group-editor-header">
+                <h3 id="wwTsTitle">Recording Timestamp</h3>
+                <button type="button" class="group-editor-close" id="wwTsCloseBtn" aria-label="Close">&times;</button>
+            </div>
+            <div class="ww-ts-section">
+                <span class="ww-ts-heading">Original recording timestamps</span>
+                <div class="ww-rd-config-table">
+                    <span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value" id="wwTsOrigStart"></span>
+                    <span class="ww-rd-config-label">Trigger time</span><span class="ww-rd-config-value" id="wwTsOrigTrigger"></span>
+                </div>
+            </div>
+            <div class="ww-ts-section">
+                <label class="ww-ts-heading" for="wwTsSelect">Recording time reference</label>
+                <select id="wwTsSelect" class="ww-ts-select"></select>
+            </div>
+            <div class="ww-ts-section">
+                <span class="ww-ts-heading">Effective timestamps</span>
+                <div class="ww-rd-config-table" aria-live="polite">
+                    <span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value" id="wwTsEffStart"></span>
+                    <span class="ww-rd-config-label">Trigger time</span><span class="ww-rd-config-value" id="wwTsEffTrigger"></span>
+                    <span class="ww-rd-config-label">Time reference</span><span class="ww-rd-config-value" id="wwTsEffRef"></span>
+                </div>
+            </div>
+            <p class="hint error" id="wwTsError" hidden role="alert"></p>
+            <div class="group-editor-footer">
+                <button type="button" class="secondary" id="wwTsRawBtn">Preserve Raw Time</button>
+                <span class="toolbar-spacer"></span>
+                <button type="button" class="secondary" id="wwTsCancelBtn">Cancel</button>
+                <button type="button" id="wwTsApplyBtn">Apply</button>
+            </div>
+        </div>
+    </div>
+
     <div class="confirm-overlay" id="wwChannelRenameOverlay" hidden>
         <div class="group-editor-box" role="dialog" aria-modal="true" aria-labelledby="wwChannelRenameTitle">
             <div class="group-editor-header">
@@ -23232,17 +23266,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (calculatedKeys.length) wwSignalCataloguePublish({ type: "updated", origin: "calculated", keys: calculatedKeys });
         }
 
-        document.addEventListener("change", async (event) => {
-            const select = event.target.closest(".recording-time-reference");
-            if (!select) return;
-            const sourceId = select.dataset.sourceId;
+        // The one established time-reference flow (PUT .../time-reference, then the existing timing invalidation and refresh). The legacy
+        // inline select and the Recording Timestamp dialog both call it; `offsetMinutes` is null for Preserve Raw Time. Throws on refusal.
+        async function wwApplyTimeReference(sourceId, offsetMinutes) {
             const before = wwCaptureTimeReferenceState();
-            const previous = ((ww.sourceChannelsData.get(sourceId) || {}).source || {}).time_reference_interpretation;
-            select.disabled = true;
-            try {
+            {
                 const response = await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources/" + encodeURIComponent(sourceId) + "/time-reference", {
                     method: "PUT", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ offset_minutes: select.value === "raw" ? null : Number(select.value) }),
+                    body: JSON.stringify({ offset_minutes: offsetMinutes }),
                 });
                 if (!response.ok) {
                     const body = await response.json();
@@ -23277,6 +23308,17 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 wwSetTimeMode(ww.timeMode, true);
                 if (invalidated.has(wwTable.sourceId)) wwTableFetchPage();
                 wwErNotifyWorkspaceChanged();
+            }
+        }
+
+        document.addEventListener("change", async (event) => {
+            const select = event.target.closest(".recording-time-reference");
+            if (!select) return;
+            const sourceId = select.dataset.sourceId;
+            const previous = ((ww.sourceChannelsData.get(sourceId) || {}).source || {}).time_reference_interpretation;
+            select.disabled = true;
+            try {
+                await wwApplyTimeReference(sourceId, select.value === "raw" ? null : Number(select.value));
             } catch (error) {
                 select.value = previous ? String(previous.offset_minutes) : "raw";
                 // Keep errors local to the existing metadata workflow.
@@ -23287,6 +23329,152 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             } finally {
                 select.disabled = false;
             }
+        });
+
+        // ---- Recording Timestamp (Recording Details): the badge after the Start time value and its dialog ----
+        // The dialog only collects the choice. Apply and Preserve Raw Time go through wwApplyTimeReference, i.e. the existing flow; the
+        // backend stays the only authority. The preview is display-only arithmetic on the original clock digits (UTC = digits minus the
+        // offset, the backend convention); once applied, every figure shown comes from the backend response.
+        function wwTimeReferenceApplicable(source) {
+            return !!source && source.time_basis === "unknown" && !!(source.start_time || source.trigger_time);
+        }
+
+        function wwTimeReferenceBadgeLabel(source) {
+            const interpretation = source.time_reference_interpretation;
+            return interpretation ? wwTimeReferenceOffsetLabel(interpretation.offset_minutes) : "Raw Time";
+        }
+
+        function wwRdStartTimeRowWithBadge(source, valueText) {
+            return '<span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value' + (valueText === "—" ? " ww-rd-not-configured" : "") + '">' +
+                escapeHtml(valueText) +
+                '<button type="button" class="ww-rd-group-badge ww-rd-time-badge" data-ww-ts-open="' + escapeHtml(source.source_id) +
+                '" title="Configure recording timestamp" aria-label="Configure recording timestamp (' + escapeHtml(wwTimeReferenceBadgeLabel(source)) + ')">' +
+                escapeHtml(wwTimeReferenceBadgeLabel(source)) + '</button></span>';
+        }
+
+        // "2026-10-16T18:03:14.035400" and a whole-minute offset -> "2026-10-16 10:03:14.035400 UTC" (null outside years 1-9999).
+        // Only whole days go through Date; the time of day is integer minutes and the seconds/fraction text is carried over verbatim.
+        function wwTimeReferencePreviewUtc(rawIso, offsetMinutes) {
+            const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(rawIso || "");
+            if (!match) return null;
+            let minutes = Date.UTC(+match[1], +match[2] - 1, +match[3]) / 60000 + (+match[4]) * 60 + (+match[5]) - offsetMinutes;
+            const day = Math.floor(minutes / 1440);
+            minutes -= day * 1440;
+            const date = new Date(day * 86400000);
+            const year = date.getUTCFullYear();
+            if (!(year >= 1 && year <= 9999)) return null;
+            const two = (value) => String(value).padStart(2, "0");
+            return String(year).padStart(4, "0") + "-" + two(date.getUTCMonth() + 1) + "-" + two(date.getUTCDate()) + " " +
+                two(Math.floor(minutes / 60)) + ":" + two(minutes % 60) + ":" + match[6] + " UTC";
+        }
+
+        function wwTimeReferenceUtcText(iso) {
+            return iso ? iso.replace("T", " ").replace(/(Z|\+00:00)$/, " UTC") : null;
+        }
+
+        const wwTsState = { sourceId: null, opener: null, busy: false };
+
+        function wwTsSource() {
+            return ((wwRdState.sources || []).find((source) => source.source_id === wwTsState.sourceId)) || null;
+        }
+
+        function wwTsCurrentValue(source) {
+            return source.time_reference_interpretation ? String(source.time_reference_interpretation.offset_minutes) : "raw";
+        }
+
+        function wwTsRender() {
+            const source = wwTsSource();
+            if (!source) return;
+            const select = document.getElementById("wwTsSelect");
+            const value = select.value;
+            const current = wwTsCurrentValue(source);
+            const original = (field) => source[field] ? source[field].replace("T", " ") : "—";
+            document.getElementById("wwTsOrigStart").textContent = original("start_time");
+            document.getElementById("wwTsOrigTrigger").textContent = original("trigger_time");
+            let valid = true;
+            const effective = (field) => {
+                if (!source[field]) return "—";
+                if (value === "raw") return original(field) + " (timezone unverified)";
+                const text = value === current && source[field + "_utc"]
+                    ? wwTimeReferenceUtcText(source[field + "_utc"])
+                    : wwTimeReferencePreviewUtc(source[field], Number(value));
+                if (text === null) { valid = false; return "Outside the supported date range"; }
+                return text;
+            };
+            document.getElementById("wwTsEffStart").textContent = effective("start_time");
+            document.getElementById("wwTsEffTrigger").textContent = effective("trigger_time");
+            document.getElementById("wwTsEffRef").textContent = value === "raw"
+                ? "Preserve Raw Time" : wwTimeReferenceOffsetLabel(Number(value)) + " (user assigned)";
+            document.getElementById("wwTsApplyBtn").disabled = wwTsState.busy || !valid || value === current;
+            document.getElementById("wwTsRawBtn").disabled = wwTsState.busy || current === "raw";
+            document.getElementById("wwTsCancelBtn").disabled = wwTsState.busy;
+            select.disabled = wwTsState.busy;
+        }
+
+        function wwOpenTimestampModal(sourceId, opener) {
+            wwTsState.sourceId = sourceId;
+            wwTsState.opener = opener || null;
+            wwTsState.busy = false;
+            const source = wwTsSource();
+            if (!wwTimeReferenceApplicable(source)) return;
+            const select = document.getElementById("wwTsSelect");
+            const current = wwTsCurrentValue(source);
+            let html = '<option value="raw">Preserve Raw Time</option>';
+            for (let minutes = -720; minutes <= 840; minutes += 15) html += '<option value="' + minutes + '">' + wwTimeReferenceOffsetLabel(minutes) + '</option>';
+            select.innerHTML = html;
+            select.value = current;
+            const errorEl = document.getElementById("wwTsError");
+            errorEl.hidden = true;
+            errorEl.textContent = "";
+            wwTsRender();
+            document.getElementById("wwTsOverlay").hidden = false;
+            select.focus();
+        }
+
+        function wwCloseTimestampModal() {
+            document.getElementById("wwTsOverlay").hidden = true;
+            const sourceId = wwTsState.sourceId;
+            wwTsState.sourceId = null;
+            // The details view is re-rendered after an apply, so return focus to the badge now on screen.
+            const badge = sourceId && Array.from(document.querySelectorAll(".ww-rd-time-badge")).find((el) => el.dataset.wwTsOpen === sourceId);
+            if (badge) badge.focus();
+        }
+
+        async function wwTsApply(offsetMinutes) {
+            const sourceId = wwTsState.sourceId;
+            const errorEl = document.getElementById("wwTsError");
+            errorEl.hidden = true;
+            wwTsState.busy = true;
+            wwTsRender();
+            try {
+                await wwApplyTimeReference(sourceId, offsetMinutes);
+                wwTsState.busy = false;
+                wwCloseTimestampModal();
+            } catch (error) {
+                wwTsState.busy = false;
+                errorEl.textContent = error.message;
+                errorEl.hidden = false;
+                wwTsRender();
+            }
+        }
+
+        document.addEventListener("click", (event) => {
+            const badge = event.target.closest("[data-ww-ts-open]");
+            if (badge) wwOpenTimestampModal(badge.dataset.wwTsOpen, badge);
+        });
+        document.getElementById("wwTsSelect").addEventListener("change", wwTsRender);
+        document.getElementById("wwTsApplyBtn").addEventListener("click", () => {
+            const value = document.getElementById("wwTsSelect").value;
+            wwTsApply(value === "raw" ? null : Number(value));
+        });
+        document.getElementById("wwTsRawBtn").addEventListener("click", () => wwTsApply(null));
+        document.getElementById("wwTsCancelBtn").addEventListener("click", wwCloseTimestampModal);
+        document.getElementById("wwTsCloseBtn").addEventListener("click", () => { if (!wwTsState.busy) wwCloseTimestampModal(); });
+        document.getElementById("wwTsOverlay").addEventListener("click", (event) => {
+            if (event.target.id === "wwTsOverlay" && !wwTsState.busy) wwCloseTimestampModal();   // click on the backdrop
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !document.getElementById("wwTsOverlay").hidden && !wwTsState.busy) wwCloseTimestampModal();
         });
 
         function renderRecordingsTable(sources) {
@@ -37401,7 +37589,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (showOrig) left.push(row("Original file", origFileDisplay, true));
             left.push(row("Format", fmtLabel));
             left.push(row(fileSizeLabel, fileSizeDisplay));
-            right.push(row("Start time", startTimeDisplay || "—"));
+            right.push(wwTimeReferenceApplicable(s) ? wwRdStartTimeRowWithBadge(s, startTimeDisplay || "—") : row("Start time", startTimeDisplay || "—"));
             if (triggerTimeDisplay && triggerTimeDisplay !== startTimeDisplay) {
                 right.push(row("Trigger time", triggerTimeDisplay));
             }
@@ -37445,20 +37633,6 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     }).join("") +
                     '<button type="button" class="ww-rd-pu-review-btn" onclick="wwRdReviewAffectedGroups()">Review affected groups</button>' +
                     '</div></div>';
-            }
-
-            // UX-3 (migrated from Recording Events): Time Reference section —
-            // shown only when the recorder clock time is unverified and the
-            // recording has at least one timestamp to interpret. The existing
-            // document-level change listener handles .recording-time-reference
-            // selects from any page; no additional wiring needed here.
-            if (s.time_basis === "unknown" && (s.start_time || s.trigger_time)) {
-                html += '<div class="ww-rd-info-card">';
-                html += '<div class="ww-rd-section-heading">Time Reference</div>';
-                html += '<div class="ww-rd-time-reference-body">';
-                html += wwTimeReferenceControl(s);
-                html += '</div>';
-                html += '</div>';
             }
 
             return html;

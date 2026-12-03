@@ -157,12 +157,13 @@ test("RD-1 UX3-07: Time Reference section appears in Recording Info for recordin
     // If the section is present, verify its structure.
     // If absent (time_basis is not unknown), skip — the guard is correct.
     const details = page.locator("#wwRdDetailsBody");
-    const timeRefSection = details.locator(".ww-rd-section", { hasText: "Time Reference" });
-    const count = await timeRefSection.count();
+    // (The earlier `.ww-rd-section` lookup matched nothing after the UI-REC-001 card rename, so this check was vacuous.)
+    // The control is now the badge after the Start time value; it is present only for an unknown time basis.
+    const badge = details.locator(".ww-rd-time-badge");
+    const count = await badge.count();
     if (count > 0) {
-        // Section exists — must contain the select control
-        await expect(timeRefSection.locator(".recording-time-reference")).toHaveCount(1);
-        await expect(timeRefSection).toContainText("Session only");
+        await expect(badge).toHaveCount(1);
+        await expect(badge).toHaveAttribute("title", "Configure recording timestamp");
     }
     // If count === 0 the recording's time_basis is not "unknown" — correct absence.
 });
