@@ -35,6 +35,8 @@ async function uploadRecord(page, { station, date, startClock, triggerClock, rat
   await page.locator("#uploadModalFile_1").setInputFiles({ name: `${station}.dat`, mimeType: "application/octet-stream", buffer: dat });
   await page.locator("#uploadModalSubmitBtn").click();
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
+  // Recording Details groups rows by event date and substation; two records of one substation start collapsed.
+  await page.locator("#wwRdExpandAll").click();
   await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 8000 });
 }
 

@@ -44,7 +44,7 @@ def test_recordings_heading_shows_a_live_source_count():
 
 def test_each_source_gets_its_own_collapsible_hierarchy():
     source = _source()
-    fn_body = _function_body(source, "function wwRenderSourceRecordingHtml(sourceSummary, isFirst)", "async function wwRenderWorkspaceRecordings")
+    fn_body = _function_body(source, "function wwRenderSourceRecordingHtml(sourceSummary, entry)", "async function wwRenderWorkspaceRecordings")
     assert 'class="source-recording"' in fn_body
     assert "data-source-id=" in fn_body
     assert "renderAnalogGroup(data.analog_channels, data.source, data.timebase)" in fn_body
@@ -59,7 +59,10 @@ def test_sources_are_never_merged_into_one_flat_list():
     structurally scoped to one source's own <details> subtree."""
     source = _source()
     fn_body = _function_body(source, "async function wwRenderWorkspaceRecordings(sources)", "function wwResetWorkspaceRecordingsPanel")
-    assert "sources.map((s, index) => wwRenderSourceRecordingHtml(s, index === 0)).join" in fn_body
+    # Hierarchical Channel Grouping: still one call per source (inside the Event date > Substation grouping).
+    assert "wwHcgRenderSidebarHtml(sources)" in fn_body
+    helper = _function_body(source, "function wwHcgRenderSidebarHtml(sources)", "async function wwRenderWorkspaceRecordings")
+    assert "wwRenderSourceRecordingHtml(entry.source, entry)" in helper
 
 
 def test_channel_rows_carry_their_own_source_identity():
@@ -161,11 +164,17 @@ def test_analog_defaults_open_digital_defaults_collapsed():
     assert '<details class="channel-group" open data-group="digital"' not in digital_group
 
 
-def test_first_source_defaults_expanded_additional_sources_collapsed():
+def test_recording_default_state_follows_the_hierarchy_rule():
+    """Hierarchical Channel Grouping replaces "first source expanded": a recording is open by default only
+    when it is the only recording of its substation (entry.defaultOpen); a station with one recording is open, a date with one station is open; the engineer's own changes win."""
     source = _source()
-    fn_body = _function_body(source, "function wwRenderSourceRecordingHtml(sourceSummary, isFirst)", "async function wwRenderWorkspaceRecordings")
-    assert "(isFirst ? ' open' : '')" in fn_body
-    assert 'data-default-open="\' + isFirst + \'"' in fn_body
+    fn_body = _function_body(source, "function wwRenderSourceRecordingHtml(sourceSummary, entry)", "async function wwRenderWorkspaceRecordings")
+    assert "(entry.defaultOpen ? ' open' : '')" in fn_body
+    assert 'data-default-open="\' + entry.defaultOpen + \'"' in fn_body
+    model = _function_body(source, "function wwHcgBuildHierarchy(sources)", "function wwHcgIconHtml")
+    assert "entry.defaultOpen = recordings.length === 1;" in model
+    assert "dateGroup.defaultOpen = dateIndex === 0 || dateGroup.stations.size === 1;" in model
+    assert "stationGroup.defaultOpen = stationGroup.recordings.length === 1;" in model
 
 
 def test_search_spans_every_source_but_preserves_ownership():
@@ -176,11 +185,12 @@ def test_search_spans_every_source_but_preserves_ownership():
     # subgroup with zero matches.
     assert "source.hidden = !hasMatch;" in fn_body
     assert "if (hasMatch) source.open = true;" in fn_body
-    # Clearing search restores every level's own default state, source
-    # included -- and explicitly un-hides sub-groups/sources a PREVIOUS
-    # search may have hidden (never left stale-hidden after clearing).
-    assert "for (const sub of subgroups) { sub.hidden = false; sub.open = true; }" in fn_body
-    assert 'source.open = source.dataset.defaultOpen === "true";' in fn_body
+    # Clearing search un-hides every level (a PREVIOUS search may have hidden it) and restores the state
+    # captured when the search began, rather than a generic default.
+    assert "for (const sub of subgroups) sub.hidden = false;" in fn_body
+    assert "for (const group of hcgGroups) group.hidden = false;" in fn_body
+    assert "preSearchState = wwCaptureChannelTreeExpandState(true);" in fn_body
+    assert "wwRestoreChannelTreeExpandState(preSearchState);" in fn_body
 
 
 def test_expand_state_survives_a_structural_rebuild():
@@ -188,7 +198,7 @@ def test_expand_state_survives_a_structural_rebuild():
     reset every time the whole tree is rebuilt (source added/removed,
     another source's data arriving) -- see the capture/restore pair."""
     source = _source()
-    assert "function wwCaptureChannelTreeExpandState()" in source
+    assert "function wwCaptureChannelTreeExpandState(includeDefaults)" in source
     assert "function wwRestoreChannelTreeExpandState(state)" in source
     fn_body = _function_body(source, "async function wwRenderWorkspaceRecordings(sources)", "function wwResetWorkspaceRecordingsPanel")
     assert "const expandState = wwCaptureChannelTreeExpandState();" in fn_body

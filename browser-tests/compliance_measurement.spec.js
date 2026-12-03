@@ -37,6 +37,7 @@
 // Group REST API; Reference Profiles/Layers via their REST API.
 
 const { test, expect } = require("./support/test");
+const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
 const path = require("path");
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");
@@ -55,7 +56,7 @@ async function uploadFixture(page, stem) {
   await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${stem}.dat`));
   await page.locator("#uploadModalSubmitBtn").click();
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+  const row = await newestRecordingRow(page);
   await expect(row).toBeVisible();
   return row.getAttribute("data-source-id");
 }
@@ -357,6 +358,7 @@ test.describe("Compliance Measurement -- Bay / Measurement Group", () => {
       // PU-UI-001 Step C (4161a63): the Measurement Groups overlay was retired; reviewing the
       // groups now happens in Recording Details, which this action opens.
       await expect(page.locator("#pageRecordingDetails")).toBeVisible();
+      await expandAllRecordings(page);
       await page.locator("#wwRdRecordingList .ww-rd-recording-item").first().click();
       await expect(page.locator("#wwRdGroupsBody")).toContainText("MCRS");
     });

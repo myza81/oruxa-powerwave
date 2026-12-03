@@ -87,6 +87,7 @@ async function setup(page, { marker = "P", baseSide = "primary", sourceDefault =
   }
 
   await page.locator("#mainNavWaveformBtn").click();
+  await page.locator('[data-hcg-expand="all"]').click(); // recordings of one substation start collapsed
   const details = page.locator(`#channelGroups details.source-recording[data-source-id="${sid}"]`);
   if (!(await details.evaluate(el => el.open))) await details.locator(":scope > summary").click();
   await row(page, sid, "VA").click();

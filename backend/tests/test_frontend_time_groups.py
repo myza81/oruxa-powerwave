@@ -152,7 +152,7 @@ class TestSecondSourceUploadedAfterSelectingTheFirstGetsFreshAlignmentState:
         fn_idx = source.index("async function wwRenderWorkspaceRecordings(sources)")
         fn_body = source[fn_idx : source.index("function wwResetWorkspaceRecordingsPanel", fn_idx)]
         fetch_idx = fn_body.index("await wwFetchSynchronizationStateForWorkspace();")
-        render_idx = fn_body.index("wwRenderSourceRecordingHtml(s, index === 0)")
+        render_idx = fn_body.index("wwHcgRenderSidebarHtml(sources)")
         assert fetch_idx < render_idx
 
 

@@ -12,6 +12,7 @@ const { expect } = require("@playwright/test");
 // by position.
 async function openRdGroupDetails(page, sourceId, groupId) {
   await page.locator("#mainNavRecordingDetailsBtn").click();
+  await page.locator("#wwRdExpandAll").click(); // recordings sit in date/substation groups, which may start collapsed
   const recording = page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${sourceId}"]`);
   await expect(recording).toBeVisible();
   await recording.click();

@@ -41,7 +41,8 @@ test("Fast BEN uploads and opens like any recording", async ({ page }) => {
   const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
   await expect(row).toBeVisible();
   await expect(row).toContainText("BEN");
-  await expect(row).toContainText("SYNTH BEN FAST");
+  // the station is the parent group header (Event date > Substation > Recording), not row text
+  await expect(page.locator("#wwRdRecordingList .ww-hcg-group--station > summary").first()).toContainText("SYNTH BEN FAST");
 
   await row.click();
   await page.locator("#wwRdViewWaveformBtn").click();
@@ -62,7 +63,7 @@ test("Slow BEN imports frequency/power channels, unavailable samples included", 
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
 
   const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
-  await expect(row).toContainText("SYNTH BEN SLOW");
+  await expect(page.locator("#wwRdRecordingList .ww-hcg-group--station > summary").first()).toContainText("SYNTH BEN SLOW");
   await row.click();
   await page.locator("#wwRdViewWaveformBtn").click();
   await expect.poll(() => page.evaluate(() => document.getElementById("workspaceRow").hidden)).toBe(false);

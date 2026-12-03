@@ -12,6 +12,7 @@
 // 5001 samples, Nyquist = 500 Hz, 1/T = 0.2 Hz.
 
 const { test, expect } = require("./support/test");
+const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
 async function openOscillation(page) {
@@ -39,6 +40,7 @@ async function uploadSynthetic(page, options = {}) {
   await page.locator("#uploadModalFile_1").setInputFiles({ name: (options.name || "osc") + ".dat", mimeType: "text/plain", buffer: dat });
   await page.locator("#uploadModalSubmitBtn").click();
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
+  await expandAllRecordings(page);
   await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible();
   await page.locator("#mainNavAnalysisBtn").click();
   await page.locator("#wwAnalysisTypeOscillationBtn").click();

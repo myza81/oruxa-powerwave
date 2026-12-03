@@ -26,9 +26,13 @@ test("Recording Details toolbar: search input is full-width, not collapsed", asy
 
   // The toolbar elements must exist.
   const searchInput = page.locator("#wwRdSearch");
-  const sortSelect = page.locator("#wwRdSort");
+  // Hierarchical Channel Grouping: the hierarchy fixes the order (latest date, substation A-Z, latest
+  // Trigger), so the Sort control is gone; Expand all / Collapse all take its row under the search field.
+  const sortSelect = page.locator("#wwRdExpandAll");
+  await expect(page.locator("#wwRdSort")).toHaveCount(0);
   await expect(searchInput).toBeVisible();
   await expect(sortSelect).toBeVisible();
+  await expect(page.locator("#wwRdCollapseAll")).toBeVisible();
 
   // Measure rendered bounding boxes.
   const searchBox = await searchInput.boundingBox();
@@ -62,9 +66,13 @@ test("Recording Details toolbar: search input is full-width in dark theme", asyn
   await expect(page.locator("#pageRecordingDetails")).toBeVisible();
 
   const searchInput = page.locator("#wwRdSearch");
-  const sortSelect = page.locator("#wwRdSort");
+  // Hierarchical Channel Grouping: the hierarchy fixes the order (latest date, substation A-Z, latest
+  // Trigger), so the Sort control is gone; Expand all / Collapse all take its row under the search field.
+  const sortSelect = page.locator("#wwRdExpandAll");
+  await expect(page.locator("#wwRdSort")).toHaveCount(0);
   await expect(searchInput).toBeVisible();
   await expect(sortSelect).toBeVisible();
+  await expect(page.locator("#wwRdCollapseAll")).toBeVisible();
 
   const searchBox = await searchInput.boundingBox();
   const sortBox = await sortSelect.boundingBox();

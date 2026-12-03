@@ -59,5 +59,8 @@
   "WUI002_ANNOTATE": {"file": "waveform/wui-002/tag.svg", "source": "owner-supplied", "note": "WUI-002 global Waveform toolbar only; exact mockup tag SVG. See waveform/wui-002/provenance.json."},
   "WUI002_VIEW_SPLIT": {"file": "waveform/wui-002/columns.svg", "source": "owner-supplied", "note": "WUI-002 global Waveform toolbar only; exact mockup columns SVG. See waveform/wui-002/provenance.json."},
   "WUI002_EDIT_GROUPS": {"file": "waveform/wui-002/settings.svg", "source": "owner-supplied", "note": "WUI-002 global Waveform toolbar only; exact mockup settings SVG. See waveform/wui-002/provenance.json."},
-  "WUI002_CLEAR_WAVEFORMS": {"file": "waveform/wui-002/clear.svg", "source": "owner-supplied", "note": "WUI-002 global Waveform toolbar only; exact mockup clear SVG. See waveform/wui-002/provenance.json."}
+  "WUI002_CLEAR_WAVEFORMS": {"file": "waveform/wui-002/clear.svg", "source": "owner-supplied", "note": "WUI-002 global Waveform toolbar only; exact mockup clear SVG. See waveform/wui-002/provenance.json."},
+  "HCG_EVENT_DATE": { "file": null, "source": "inline-fallback", "note": "Hierarchical Channel Grouping calendar row icon; no owner asset supplied -- gap, reported, inline placeholder retained" },
+  "HCG_SUBSTATION": { "file": null, "source": "inline-fallback", "note": "Hierarchical Channel Grouping building row icon; no owner asset supplied -- gap, reported, inline placeholder retained" },
+  "HCG_RECORDING": { "file": null, "source": "inline-fallback", "note": "Hierarchical Channel Grouping file with clock row icon; no owner asset supplied -- gap, reported, inline placeholder retained" }
 }

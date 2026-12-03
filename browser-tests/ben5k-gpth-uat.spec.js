@@ -64,7 +64,8 @@ test("GPTH BEN5K uploads without error and appears in recordings table", async (
 
   const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row).toContainText("GPTH 275kV - BEN5K");
+  // the substation is the parent group header (Event date > Substation > Recording), not row text
+  await expect(page.locator("#wwRdRecordingList .ww-hcg-group--station > summary").first()).toContainText("GPTH 275kV - BEN5K");
 
   expect(errors, `Console errors on upload:\n${errors.join("\n")}`).toEqual([]);
 });

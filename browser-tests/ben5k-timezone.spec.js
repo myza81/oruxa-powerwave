@@ -61,7 +61,7 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
       await page.locator("#mainNavWaveformBtn").click();   // selecting a recording in Recording Details no longer opens Waveform
       await expect(page.locator("#workspaceRow")).toBeVisible();
       const source = page.locator("#channelGroups details.source-recording").first();
-      await expect(source.locator(":scope > summary")).toContainText("2026-10-16 18:03:14.035400 (timezone unverified)");
+      await expect(source.locator(".source-recording-time-identity")).toContainText("2026-10-16 18:03:14.035400 (timezone unverified)");
       const channel = source.locator('tr.channel-row--toggle[data-channel-kind="analog"]').first();
       await channel.click();
       await expect(channel).toHaveAttribute("aria-pressed", "true");

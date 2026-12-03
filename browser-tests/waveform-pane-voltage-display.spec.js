@@ -12,8 +12,9 @@ async function setup(page) {
       { name: 'VB', unit: 'V', phase: 'B', amplitude: 11000, frequencyHz: 50 },
       { name: 'IA', unit: 'A', phase: 'A', amplitude: 250, frequencyHz: 50 },
     ] });
-    const row = page.locator('#wwRdRecordingList .ww-rd-recording-item').filter({ hasText: station });
-    const source = await row.getAttribute('data-source-id'); sources.push(source);
+    // The station is the parent group header now, not row text: resolve the recording by its source summary.
+    const source = await page.evaluate((name) => wwRdState.sources.find((s) => s.station_name === name).source_id, station); sources.push(source);
+    const row = page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${source}"]`);
     await row.click(); await page.locator('#mainNavWaveformBtn').click();
     const details = page.locator(`#channelGroups details.source-recording[data-source-id="${source}"]`);
     if (!(await details.evaluate(el=>el.open))) await details.locator(':scope > summary').click();

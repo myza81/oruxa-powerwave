@@ -15,6 +15,7 @@
 // Manual Phasor architecture, never a separate sequence-entry model.
 
 const { test, expect } = require("./support/test");
+const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
 const { expectTrueSubscripts } = require("./support/electrical_notation_helpers");
 const path = require("path");
 const { reuseOrCreateFullBayContext, ensureContextSelected } = require("./support/engineering_context_helpers");
@@ -43,7 +44,7 @@ async function createFullBayContext(page, workspaceId, sourceId, displayName) {
 
 async function uploadAndCreateContext(page) {
   await uploadFixture(page);
-  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+  const row = await newestRecordingRow(page);
   await expect(row).toBeVisible();
   const sourceId = await row.getAttribute("data-source-id");
   const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
@@ -962,7 +963,7 @@ test.describe("Sequence Components v1 -- context-switch leaves no stale/broken s
     // already established in this test suite family for exactly this
     // multi-source scenario) alongside the primary ALPHA1_* fixture.
     await uploadFixture(page); // ALPHA1_*
-    const rowA = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+    const rowA = await newestRecordingRow(page);
     await expect(rowA).toBeVisible();
     const sourceIdA = await rowA.getAttribute("data-source-id");
     const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
@@ -974,7 +975,7 @@ test.describe("Sequence Components v1 -- context-switch leaves no stale/broken s
     await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${STEM}.dat`)); // reuses the same sample data
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-    const rowB = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+    const rowB = await newestRecordingRow(page);
     await expect(rowB).toBeVisible();
     const sourceIdB = await rowB.getAttribute("data-source-id");
     // DEC-104 upload-time preparation already auto-created BRAVO1's own

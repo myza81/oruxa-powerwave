@@ -27,6 +27,7 @@ async function upload(page, files, stem) {
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
   await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item")).toHaveCount(known.length + 1, { timeout: 10000 });
   const fresh = (await ids()).find((id) => !known.includes(id));
+  await page.locator("#wwRdExpandAll").click(); // two recordings of one substation start collapsed
   return page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${fresh}"]`);
 }
 
