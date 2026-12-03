@@ -493,3 +493,72 @@ test("narrow workspace sidebar (drawer width): headers stay inside the sidebar, 
   fs.mkdirSync(SCREENSHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SCREENSHOTS, "waveform-narrow-light.png") });
 });
+
+// ---- Event-date convention (owner decision, 2026-12-03) ----------------------------------------
+test("event-date convention: the grouping date is the Trigger date Recording Details displays", async ({ page }) => {
+  await page.goto("/index.html");
+  const r = await page.evaluate(() => {
+    const base = { station_name: "S", original_filenames: ["x.cfg"], start_time: null };
+    const cases = {
+      known: { ...base, source_id: "k", time_basis: "verified_utc", trigger_time: "2026-03-05T20:30:00", trigger_time_utc: "2026-03-05T20:30:00Z" },
+      unknownRaw: { ...base, source_id: "u", time_basis: "unknown", trigger_time: "2026-10-16T18:03:14.5354", trigger_time_utc: null },
+      // a session interpretation of an unknown basis: UTC 18:03 on 16 Oct is 02:03 on 17 Oct in the display timezone
+      interpreted: { ...base, source_id: "i", time_basis: "unknown", trigger_time: "2026-10-16T18:03:14.5354",
+        trigger_time_utc: "2026-10-16T18:03:14.5354Z", time_reference_interpretation: { offset_minutes: 0 } },
+      invalid: { ...base, source_id: "x", time_basis: "unknown", trigger_time: "not a time", trigger_time_utc: null },
+      missing: { ...base, source_id: "m", time_basis: "unknown", trigger_time: null, trigger_time_utc: null },
+    };
+    const out = {};
+    for (const [name, source] of Object.entries(cases)) {
+      const h = wwHcgBuildHierarchy([source]);
+      out[name] = { group: h[0].label, shown: wwFormatSourceTimestamp(source, "trigger_time") };
+    }
+    out.interpretedInDisplayZone = wwDisplayWallClockIso(cases.interpreted.trigger_time_utc);
+    return out;
+  });
+  expect(r.known).toEqual({ group: "2026-03-06", shown: "2026-03-06 04:30:00" });          // display timezone
+  expect(r.unknownRaw.group).toBe("2026-10-16");                                             // raw Trigger date
+  expect(r.invalid.group).toBe("Unknown event date");
+  expect(r.missing.group).toBe("Unknown event date");
+  // For an interpreted basis the grouping follows the displayed Trigger (raw digits + "user assigned"); see the report.
+  expect(r.interpreted.group).toBe(r.interpreted.shown.slice(0, 10));
+  console.log("INTERPRETED " + JSON.stringify({ group: r.interpreted.group, shown: r.interpreted.shown, displayZone: r.interpretedInDisplayZone }));
+});
+
+test("ordinary scrolling never rebuilds the Available Channels tree or touches Recording Details", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await loadInventory(page, [
+    { station: "STN_A", date: "06/03/2026", trigger: "10:05:00.500000", file: "a_x" },
+    { station: "STN_A", date: "06/03/2026", trigger: "09:00:00.100000", file: "a_y" },
+    { station: "STN_B", date: "06/03/2026", trigger: "10:00:00.250000", file: "b_x" },
+  ], 40);
+  await page.locator("#mainNavWaveformBtn").click();
+  await expect(page.locator("#workspaceRow")).toBeVisible();
+  await page.locator('[data-hcg-expand="all"]').click();
+  const result = await page.evaluate(async () => {
+    const panel = document.getElementById("channelsPanel");
+    const groups = document.getElementById("channelGroups");
+    groups.dataset.marker = "original";
+    let rebuilds = 0, mutations = 0;
+    const original = wwRenderWorkspaceRecordings;
+    window.wwRenderWorkspaceRecordings = async (...args) => { rebuilds++; return original(...args); };
+    const originalRd = wwRdRenderBrowser;
+    let rdRenders = 0;
+    window.wwRdRenderBrowser = (...args) => { rdRenders++; return originalRd(...args); };
+    const observer = new MutationObserver((records) => { mutations += records.length; });
+    observer.observe(panel, { childList: true, subtree: true });
+    const scroller = document.getElementById("workspaceSidebar");
+    for (let y = 0; y <= scroller.scrollHeight; y += 150) {
+      scroller.scrollTop = y;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    scroller.scrollTop = 0;
+    await new Promise((r) => requestAnimationFrame(r));
+    observer.disconnect();
+    return { rebuilds, rdRenders, mutations, sameNode: document.getElementById("channelGroups") === groups && groups.dataset.marker === "original",
+      scrollHeight: scroller.scrollHeight };
+  });
+  expect(result.scrollHeight).toBeGreaterThan(3000);
+  expect(result).toMatchObject({ rebuilds: 0, rdRenders: 0, mutations: 0, sameNode: true });
+});

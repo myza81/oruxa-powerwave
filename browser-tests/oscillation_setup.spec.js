@@ -12,7 +12,7 @@
 // 5001 samples, Nyquist = 500 Hz, 1/T = 0.2 Hz.
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings } = require("./support/rd_list");
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
 async function openOscillation(page) {

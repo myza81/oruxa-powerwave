@@ -19,7 +19,7 @@
 "use strict";
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 
 const BEN5K_PHASOR = path.join(
@@ -476,7 +476,7 @@ test.describe("Scenario VI — Cursor qualifier: exploratory ⚠ in wwCurValueTe
     // Reload so ww.calculatedChannels is populated from the backend.
     await page.reload();
     await expandAllRecordings(page);
-  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
 
     // --- UI assertion: exploratory badge in calc-channels manager ---
     // The badge is rendered from ww.calculatedChannels.calibration_provenance_status —

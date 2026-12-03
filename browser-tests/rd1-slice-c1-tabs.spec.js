@@ -2,7 +2,7 @@
 // Tests run against a live backend+frontend (port 8000/8101 by default).
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings } = require("./support/rd_list");
 const path = require("path");
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");

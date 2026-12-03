@@ -15,7 +15,7 @@
 // Manual Phasor architecture, never a separate sequence-entry model.
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { newestRecordingRow } = require("./support/rd_list");
 const { expectTrueSubscripts } = require("./support/electrical_notation_helpers");
 const path = require("path");
 const { reuseOrCreateFullBayContext, ensureContextSelected } = require("./support/engineering_context_helpers");

@@ -19,7 +19,7 @@
 "use strict";
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 
 const BEN5K_PHASOR = path.join(
@@ -338,7 +338,7 @@ test.describe("Scenario C — Mixed provenance: no cross-contamination", () => {
     // Reload so the frontend re-fetches ww.calculatedChannels from the backend.
     await page.reload();
     await expandAllRecordings(page);
-  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
     await navigateToCalcPage(page);
     const benRow = page.locator(`.ww-cc-list-row[data-calculated-channel-id="${benPower.id}"]`);
     const comRow = page.locator(`.ww-cc-list-row[data-calculated-channel-id="${comPower.id}"]`);
@@ -444,7 +444,7 @@ test.describe("Scenario E — Waveform sidebar: exploratory badge in trace list"
     // Reload so ww.calculatedChannels is re-fetched from the backend.
     await page.reload();
     await expandAllRecordings(page);
-  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
 
     // Navigate to waveform — sidebar renders all calc channels.
     await page.locator("#mainNavWaveformBtn").click();
@@ -509,7 +509,7 @@ test.describe("Scenario F — Peak annotation: exploratory channels append ⚠ g
     // Reload so ww.calculatedChannels is populated.
     await page.reload();
     await expandAllRecordings(page);
-  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
 
     // Navigate to waveform (wwPeakValueLineText reads ww.calculatedChannels).
     await page.locator("#mainNavWaveformBtn").click();
@@ -589,7 +589,7 @@ test.describe("Scenario G — ENG→PU→ENG: no stale labels or JS errors", () 
 
     await page.reload();
     await expandAllRecordings(page);
-  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 10000 });
 
     await page.locator("#mainNavWaveformBtn").click();
 

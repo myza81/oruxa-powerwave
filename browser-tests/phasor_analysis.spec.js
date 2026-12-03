@@ -45,7 +45,7 @@
 // already use for state this slice's own UI cannot create yet.
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings, newestSourceId, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 const {
   BACKEND_URL,

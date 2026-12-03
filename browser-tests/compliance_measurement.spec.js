@@ -37,7 +37,7 @@
 // Group REST API; Reference Profiles/Layers via their REST API.
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { expandAllRecordings, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");

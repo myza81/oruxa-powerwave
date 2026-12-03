@@ -16,7 +16,7 @@
 // pattern (no context-creation UI exists yet).
 
 const { test, expect } = require("./support/test");
-const { expandAllRecordings, newestSourceId, newestRecordingRow, recordingRow } = require("./support/rd_list");
+const { newestSourceId, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 const { clearContexts, postContext, reuseOrCreateFullBayContext, ensureContextSelected } = require("./support/engineering_context_helpers");
 const { setRecordedSide } = require("./support/current_side_helpers");
