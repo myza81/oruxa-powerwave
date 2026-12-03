@@ -26,6 +26,8 @@ function trackErrors(page) {
 // only the first-opened one starts expanded.
 async function showChannel(page, sourceId, channelName) {
   const details = page.locator(`#channelGroups details.source-recording[data-source-id="${sourceId}"]`);
+  // two recordings of one substation start collapsed in the hierarchy
+  if (!(await details.locator("summary").first().isVisible())) await page.locator('[data-hcg-expand="all"]').click();
   if (!(await details.evaluate((el) => el.open))) await details.locator("summary").first().click();
   const row = page.locator(
     `#channelGroups tr.channel-row--toggle[data-source-id="${sourceId}"][data-channel-name="${channelName}"]`
@@ -78,9 +80,15 @@ test("a BEN record and its BEN32 COMTRADE export show the same local time", asyn
   // ---- Recording Events: identical Start Time, no UTC "Z" ----
   const rows = page.locator("#wwRdRecordingList .ww-rd-recording-item");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator(".ww-rd-recording-item-meta")).toContainText(LOCAL_START);
-  await expect(rows.nth(1).locator(".ww-rd-recording-item-meta")).toContainText(LOCAL_START);
-  await expect(rows.nth(1).locator(".ww-rd-recording-item-meta")).not.toContainText("Z");
+  // The list line carries no date/time any more; the start time is read from Recording Information.
+  await page.locator("#wwRdExpandAll").click();   // two recordings of one substation start collapsed
+  for (const i of [0, 1]) {
+    await expect(rows.nth(i).locator(".ww-rd-recording-item-meta")).not.toContainText(LOCAL_START);
+    await rows.nth(i).click();
+    await page.locator("#wwRdTabRecordingInfo").click();
+    await expect(page.locator("#wwRdDetailsBody")).toContainText(LOCAL_START);
+    await expect(page.locator("#wwRdDetailsBody")).not.toContainText(LOCAL_START + "Z");
+  }
   await expect(rows.nth(0)).toContainText("COMTRADE");
   await expect(rows.nth(1)).toContainText("BEN");
   const comtradeId = await rows.nth(0).getAttribute("data-source-id");
