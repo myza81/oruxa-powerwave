@@ -9,7 +9,11 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## RMS Waveform Toggle — merged (PR #17, `93f8e62`) and deployed to DEV; awaiting owner UAT and controlled DEV performance verification (2026-12-03)
+## RMS Waveform Toggle — implementation CLOSED with conditional owner UAT acceptance (2026-12-03)
+
+[CLOSED] The owner concluded the RMS implementation slice (R0–R5; PR #17, `93f8e62`, on DEV) and UAT cosmetic refinements 01 and 02 are consolidated (flat, square-cornered, one shared pattern for the ENG/PU and Instantaneous/RMS pane controls; CSS only): [RMS_WORKSTREAM_CLOSURE_2026-12-03.md](RMS_WORKSTREAM_CLOSURE_2026-12-03.md), [RMS_UAT_COSMETIC_REFINEMENT_01_2026-12-03.md](RMS_UAT_COSMETIC_REFINEMENT_01_2026-12-03.md). Owner UAT is **conditionally accepted, not passed row by row**. **Still open, not marked passed:** realistic DEV performance verification; any remaining RMS owner UAT rows; the consolidated Nominal Frequency follow-up UAT (Nominal Frequency stays PASS WITH CONDITIONS). Next slice: owner review first.
+
+## RMS Waveform Toggle — merged (PR #17, `93f8e62`) and deployed to DEV (2026-12-03; the open items below are carried forward, see the closure section above)
 
 [DONE] R5 accepted by the owner. PR #17 merged with a merge commit **`93f8e62`** (lineage R1/R3/R2/R4/R5 on `f120f9b`; Linux CI 17,464 passed / 410 skipped / 0 failed; post-merge CI green). The automatic DEV deployment failed once on an SSH timeout (VPS unreachable, connectivity), was re-run after the owner confirmed connectivity and **succeeded**: DEV `/health` reports `93f8e62`; `/config.js` carries `featureFlags: { nominalFrequencyOverride: true, rmsDisplay: true }`; the served `index.html` is byte-identical to `main`; `/openapi.json` documents the RMS variants and refusals. Live DEV API smoke: **16/16 passed** (eligibility, RMS waveform at 50 Hz, cursor, peak, annotation anchor, original-sample preservation, ENG/PU and Nominal Frequency APIs, typed refusals). Record: [RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md](RMS_DISPLAY_DEV_DEPLOYMENT_2026-12-03.md).
 

@@ -8,9 +8,13 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-03** — RMS Waveform Toggle merged (PR #17, `93f8e62`) and deployed to DEV; awaiting owner UAT and controlled DEV performance verification (first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-03** — RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
+
+## RMS Waveform Toggle — implementation closed, conditional owner UAT acceptance (2026-12-03)
+
+[CLOSED] Owner concluded the RMS slice; cosmetic refinements 01 + 02 consolidated and delivered by the closing PR (#18) together with these records: [RMS_WORKSTREAM_CLOSURE_2026-12-03.md](RMS_WORKSTREAM_CLOSURE_2026-12-03.md). **Open, not passed:** realistic DEV performance verification; remaining RMS owner UAT rows; consolidated Nominal Frequency follow-up UAT. A merge to `main` redeploys DEV and clears its workspace state. No WUI roadmap beyond WUI-001–004 is recorded in the repository (WUI-005 is only ever named as "not authorised"); the next slice needs the owner's confirmation.
 
 ## RMS Waveform Toggle — merged and deployed to DEV (2026-12-03)
 
