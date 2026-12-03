@@ -1317,7 +1317,7 @@
             padding: 10px 14px;
             border-radius: 20px;
             background: #1097ab;
-            color: #126bba;
+            color: var(--bg);
             font-size: 0.8rem;
             font-weight: 600;
             white-space: nowrap;
@@ -1388,7 +1388,8 @@
         .ww-ts-heading { display: block; margin: 0 0 6px; font-size: 0.72rem; font-weight: 600; color: var(--text); }
         .ww-ts-box .ww-rd-config-table { grid-template-columns: 6.4em minmax(0, 1fr); }
         .ww-ts-box .ww-rd-config-value { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-        .ww-ts-select { width: 100%; font-size: 0.78rem; }
+        .ww-ts-select { width: 100%; font-size: 0.7rem; }
+        .ww-ts-ref-static { font-size: 0.75rem; }
         /* Slice C-1: empty state shown when Group Details tab is active with no group selected */
         .ww-rd-empty-state {
             display: flex;
@@ -16145,6 +16146,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             <div class="ww-ts-section">
                 <label class="ww-ts-heading" for="wwTsSelect">Recording time reference</label>
                 <select id="wwTsSelect" class="ww-ts-select"></select>
+                <span class="ww-rd-config-value ww-ts-ref-static" id="wwTsRefStatic" hidden></span>
             </div>
             <div class="ww-ts-section">
                 <span class="ww-ts-heading">Effective timestamps</span>
@@ -16152,6 +16154,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     <span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value" id="wwTsEffStart"></span>
                     <span class="ww-rd-config-label">Trigger time</span><span class="ww-rd-config-value" id="wwTsEffTrigger"></span>
                     <span class="ww-rd-config-label">Time reference</span><span class="ww-rd-config-value" id="wwTsEffRef"></span>
+                    <span class="ww-rd-config-label">Provenance</span><span class="ww-rd-config-value" id="wwTsProvenance"></span>
                 </div>
             </div>
             <p class="hint error" id="wwTsError" hidden role="alert"></p>
@@ -16160,6 +16163,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 <span class="toolbar-spacer"></span>
                 <button type="button" class="secondary" id="wwTsCancelBtn">Cancel</button>
                 <button type="button" id="wwTsApplyBtn">Apply</button>
+                <button type="button" id="wwTsDoneBtn" hidden>Close</button>
             </div>
         </div>
     </div>
@@ -23335,13 +23339,57 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // The dialog only collects the choice. Apply and Preserve Raw Time go through wwApplyTimeReference, i.e. the existing flow; the
         // backend stays the only authority. The preview is display-only arithmetic on the original clock digits (UTC = digits minus the
         // offset, the backend convention); once applied, every figure shown comes from the backend response.
-        function wwTimeReferenceApplicable(source) {
-            return !!source && source.time_basis === "unknown" && !!(source.start_time || source.trigger_time);
+        // Visible for every recording that has a timestamp; editable only where the backend allows it (an unknown time basis).
+        function wwTimeReferenceVisible(source) {
+            return !!source && !!(source.start_time || source.trigger_time);
+        }
+
+        function wwTimeReferenceEditable(source) {
+            return wwTimeReferenceVisible(source) && source.time_basis === "unknown";
+        }
+
+        // "UTC+08:00", "UTC+00:00", "UTC-05:30".
+        function wwTimeReferenceBadgeOffset(minutes) {
+            const value = Math.abs(minutes);
+            return "UTC" + (minutes < 0 ? "-" : "+") + String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
+        }
+
+        // The recording's own time reference in whole minutes east of UTC (never the display timezone), or null when it cannot be told.
+        // Unknown basis: the offset you assigned. A declared offset: read from the stored timestamp. Naive digits read in the source
+        // timezone: the backend's own result, digits minus start_time_utc (display-only arithmetic on backend values).
+        function wwTimeReferenceMinutes(source) {
+            if (source.time_basis === "unknown") return source.time_reference_interpretation ? source.time_reference_interpretation.offset_minutes : null;
+            const field = source.start_time ? "start_time" : "trigger_time";
+            const raw = source[field] || "";
+            const declared = /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.exec(raw);
+            if (declared) {
+                if (declared[1] === "Z") return 0;
+                const digits = declared[1].slice(1).replace(":", "");
+                return (declared[1][0] === "-" ? -1 : 1) * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4)));
+            }
+            const clock = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(raw);
+            const utc = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(source[field + "_utc"] || "");
+            if (!clock || !utc) return null;
+            const minutesOf = (m) => Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000;
+            const difference = minutesOf(clock) - minutesOf(utc);
+            return Number.isInteger(difference) ? difference : null;
         }
 
         function wwTimeReferenceBadgeLabel(source) {
-            const interpretation = source.time_reference_interpretation;
-            return interpretation ? wwTimeReferenceOffsetLabel(interpretation.offset_minutes) : "Raw Time";
+            if (source.time_basis === "unknown" && !source.time_reference_interpretation) return "Raw Time";
+            const minutes = wwTimeReferenceMinutes(source);
+            return minutes === null ? "Unknown" : wwTimeReferenceBadgeOffset(minutes);
+        }
+
+        function wwTimeReferenceProvenance(source) {
+            switch (source.time_basis) {
+                case "unknown": return source.time_reference_interpretation
+                    ? "Recorder clock unverified; the offset was assigned by you (this session only)" : "Recorder clock unverified; time zone unknown";
+                case "verified_utc": return "Declared by the recording (UTC)";
+                case "verified_local": return "Declared by the recording (UTC offset)";
+                case "source_timezone": return "Recorder clock read in the source time zone (default policy)";
+                default: return "—";
+            }
         }
 
         function wwRdStartTimeRowWithBadge(source, valueText) {
@@ -23372,7 +23420,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return iso ? iso.replace("T", " ").replace(/(Z|\+00:00)$/, " UTC") : null;
         }
 
-        const wwTsState = { sourceId: null, opener: null, busy: false };
+        const wwTsState = { sourceId: null, opener: null, busy: false, editable: false };
 
         function wwTsSource() {
             return ((wwRdState.sources || []).find((source) => source.source_id === wwTsState.sourceId)) || null;
@@ -23386,11 +23434,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const source = wwTsSource();
             if (!source) return;
             const select = document.getElementById("wwTsSelect");
-            const value = select.value;
-            const current = wwTsCurrentValue(source);
             const original = (field) => source[field] ? source[field].replace("T", " ") : "—";
             document.getElementById("wwTsOrigStart").textContent = original("start_time");
             document.getElementById("wwTsOrigTrigger").textContent = original("trigger_time");
+            document.getElementById("wwTsProvenance").textContent = wwTimeReferenceProvenance(source);
+            if (!wwTsState.editable) {
+                // Known time basis: the backend does not allow reinterpretation, so show the reference and the effective instants only.
+                const utcOf = (field) => source[field] && source[field + "_utc"] ? wwTimeReferenceUtcText(source[field + "_utc"]) : "—";
+                document.getElementById("wwTsEffStart").textContent = utcOf("start_time");
+                document.getElementById("wwTsEffTrigger").textContent = utcOf("trigger_time");
+                document.getElementById("wwTsEffRef").textContent = wwTimeReferenceBadgeLabel(source);
+                document.getElementById("wwTsRefStatic").textContent = wwTimeReferenceBadgeLabel(source);
+                return;
+            }
+            const value = select.value;
+            const current = wwTsCurrentValue(source);
             let valid = true;
             const effective = (field) => {
                 if (!source[field]) return "—";
@@ -23416,8 +23474,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwTsState.opener = opener || null;
             wwTsState.busy = false;
             const source = wwTsSource();
-            if (!wwTimeReferenceApplicable(source)) return;
+            if (!wwTimeReferenceVisible(source)) return;
+            wwTsState.editable = wwTimeReferenceEditable(source);
             const select = document.getElementById("wwTsSelect");
+            const editable = wwTsState.editable;
+            for (const id of ["wwTsSelect"]) document.getElementById(id).hidden = !editable;
+            document.getElementById("wwTsRefStatic").hidden = editable;
+            for (const id of ["wwTsRawBtn", "wwTsCancelBtn", "wwTsApplyBtn"]) document.getElementById(id).hidden = !editable;
+            document.getElementById("wwTsDoneBtn").hidden = editable;
             const current = wwTsCurrentValue(source);
             let html = '<option value="raw">Preserve Raw Time</option>';
             for (let minutes = -720; minutes <= 840; minutes += 15) html += '<option value="' + minutes + '">' + wwTimeReferenceOffsetLabel(minutes) + '</option>';
@@ -23428,7 +23492,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             errorEl.textContent = "";
             wwTsRender();
             document.getElementById("wwTsOverlay").hidden = false;
-            select.focus();
+            (editable ? select : document.getElementById("wwTsDoneBtn")).focus();
         }
 
         function wwCloseTimestampModal() {
@@ -23469,6 +23533,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         });
         document.getElementById("wwTsRawBtn").addEventListener("click", () => wwTsApply(null));
         document.getElementById("wwTsCancelBtn").addEventListener("click", wwCloseTimestampModal);
+        document.getElementById("wwTsDoneBtn").addEventListener("click", wwCloseTimestampModal);
         document.getElementById("wwTsCloseBtn").addEventListener("click", () => { if (!wwTsState.busy) wwCloseTimestampModal(); });
         document.getElementById("wwTsOverlay").addEventListener("click", (event) => {
             if (event.target.id === "wwTsOverlay" && !wwTsState.busy) wwCloseTimestampModal();   // click on the backdrop
@@ -37589,7 +37654,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (showOrig) left.push(row("Original file", origFileDisplay, true));
             left.push(row("Format", fmtLabel));
             left.push(row(fileSizeLabel, fileSizeDisplay));
-            right.push(wwTimeReferenceApplicable(s) ? wwRdStartTimeRowWithBadge(s, startTimeDisplay || "—") : row("Start time", startTimeDisplay || "—"));
+            right.push(wwTimeReferenceVisible(s) ? wwRdStartTimeRowWithBadge(s, startTimeDisplay || "—") : row("Start time", startTimeDisplay || "—"));
             if (triggerTimeDisplay && triggerTimeDisplay !== startTimeDisplay) {
                 right.push(row("Trigger time", triggerTimeDisplay));
             }

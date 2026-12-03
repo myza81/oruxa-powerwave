@@ -88,13 +88,82 @@ test("the badge follows the Start time value, is a labelled keyboard-reachable b
   await expect(button).toBeFocused();
 });
 
-test("a recording with a known time basis has no badge", async ({ page }) => {
+async function openKnownBasis(page) {
   await page.goto("/index.html");
   await uploadRecord(page, { station: "KTBR", date: "16/10/2026", startClock: "18:03:14.037467", triggerClock: "18:03:14.537467", rateHz: 5000, durationS: 0.6 });
   await page.locator("#mainNavRecordingDetailsBtn").click();
-  await page.locator("#wwRdRecordingList .ww-rd-recording-item").first().click();
-  await expect(page.locator("#wwRdDetailsBody")).toContainText("Start time");
-  await expect(page.locator(".ww-rd-time-badge")).toHaveCount(0);
+  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
+  await row.click();
+  const id = await row.getAttribute("data-source-id");
+  await expect(badge(page, id)).toBeVisible();
+  return id;
+}
+
+test("a known time basis shows the badge (the recording's own reference) and a read-only dialog; nothing can be sent", async ({ page }) => {
+  const id = await openKnownBasis(page);
+  const log = countPuts(page);
+  const source = await api(page, "/sources/" + id);
+  expect(source.time_basis).toBe("source_timezone");
+  await expect(badge(page, id)).toHaveText("UTC+08:00");        // naive clock read in the source time zone (+08:00 by policy)
+  await expect(badge(page, id)).toHaveAttribute("title", "Configure recording timestamp");
+  await badge(page, id).click();
+  await expect(page.locator("#wwTsOverlay")).toBeVisible();
+  await expect(page.locator("#wwTsOrigStart")).toHaveText("2026-10-16 18:03:14.037467");
+  await expect(page.locator("#wwTsEffStart")).toHaveText(utcText(source.start_time_utc));
+  await expect(page.locator("#wwTsEffTrigger")).toHaveText(utcText(source.trigger_time_utc));
+  await expect(page.locator("#wwTsEffRef")).toHaveText("UTC+08:00");
+  await expect(page.locator("#wwTsProvenance")).toHaveText("Recorder clock read in the source time zone (default policy)");
+  await expect(page.locator("#wwTsRefStatic")).toHaveText("UTC+08:00");
+  for (const selector of ["#wwTsSelect", "#wwTsApplyBtn", "#wwTsCancelBtn", "#wwTsRawBtn"]) await expect(page.locator(selector)).toBeHidden();
+  await expect(page.locator("#wwTsDoneBtn")).toBeVisible();
+  await expect(page.locator("#wwTsDoneBtn")).toBeFocused();
+  await page.locator("#wwTsDoneBtn").click();
+  await expect(page.locator("#wwTsOverlay")).toBeHidden();
+  await expect(badge(page, id)).toBeFocused();
+  await badge(page, id).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#wwTsOverlay")).toBeHidden();
+  expect(log.puts).toBe(0);
+  // The backend still refuses reinterpretation of a known time basis (unchanged).
+  const refused = await page.evaluate(async sourceId => (await fetch(apiBaseUrl() + "/api/v1/workspaces/" + currentWorkspaceId() + "/sources/" + sourceId + "/time-reference",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ offset_minutes: 480 }) })).status, id);
+  expect(refused).toBe(409);
+});
+
+test("the badge names the recording's own reference for each time basis; the dialog shows its provenance read-only", async ({ page }) => {
+  const id = await openKnownBasis(page);
+  const labels = await page.evaluate(() => {
+    const clock = "2026-03-06T10:00:00", utc = "2026-03-06T02:00:00Z";
+    return {
+      unknownRaw: wwTimeReferenceBadgeLabel({ time_basis: "unknown", start_time: clock, time_reference_interpretation: null }),
+      unknownAssigned: wwTimeReferenceBadgeLabel({ time_basis: "unknown", start_time: clock, time_reference_interpretation: { offset_minutes: -330 } }),
+      unknownUtc: wwTimeReferenceBadgeLabel({ time_basis: "unknown", start_time: clock, time_reference_interpretation: { offset_minutes: 0 } }),
+      verifiedUtcZ: wwTimeReferenceBadgeLabel({ time_basis: "verified_utc", start_time: "2026-03-06T02:00:00Z", start_time_utc: utc }),
+      verifiedUtcOffset: wwTimeReferenceBadgeLabel({ time_basis: "verified_utc", start_time: "2026-03-06T02:00:00+00:00", start_time_utc: utc }),
+      verifiedLocal: wwTimeReferenceBadgeLabel({ time_basis: "verified_local", start_time: "2026-03-06T10:00:00.050000+05:30", start_time_utc: "2026-03-06T04:30:00.05Z" }),
+      verifiedLocalNegative: wwTimeReferenceBadgeLabel({ time_basis: "verified_local", start_time: "2026-03-06T10:00:00-0500", start_time_utc: "2026-03-06T15:00:00Z" }),
+      sourceZone: wwTimeReferenceBadgeLabel({ time_basis: "source_timezone", start_time: clock, start_time_utc: utc }),
+      sourceZoneTriggerOnly: wwTimeReferenceBadgeLabel({ time_basis: "source_timezone", start_time: null, trigger_time: "2026-03-06T10:00:00.5", trigger_time_utc: "2026-03-06T02:00:00.5Z" }),
+    };
+  });
+  expect(labels).toEqual({
+    unknownRaw: "Raw Time", unknownAssigned: "UTC-05:30", unknownUtc: "UTC+00:00", verifiedUtcZ: "UTC+00:00", verifiedUtcOffset: "UTC+00:00",
+    verifiedLocal: "UTC+05:30", verifiedLocalNegative: "UTC-05:00", sourceZone: "UTC+08:00", sourceZoneTriggerOnly: "UTC+08:00",
+  });
+  // A declared-offset recording (state patched in the page; the backend has no fixture for it): read-only, with its own provenance.
+  await page.evaluate(sourceId => {
+    const source = wwRdState.sources.find(s => s.source_id === sourceId);
+    Object.assign(source, { time_basis: "verified_local", start_time: "2026-10-16T18:03:14.037467+05:30", trigger_time: "2026-10-16T18:03:14.537467+05:30",
+      start_time_utc: "2026-10-16T12:33:14.037467Z", trigger_time_utc: "2026-10-16T13:03:14.537467Z" });
+    wwRdRenderDetails();
+  }, id);
+  await expect(badge(page, id)).toHaveText("UTC+05:30");
+  await badge(page, id).click();
+  await expect(page.locator("#wwTsOrigStart")).toHaveText("2026-10-16 18:03:14.037467+05:30");
+  await expect(page.locator("#wwTsProvenance")).toHaveText("Declared by the recording (UTC offset)");
+  await expect(page.locator("#wwTsEffStart")).toHaveText("2026-10-16 12:33:14.037467 UTC");
+  await expect(page.locator("#wwTsApplyBtn")).toBeHidden();
+  await page.locator("#wwTsDoneBtn").click();
 });
 
 test("the dialog: content, original precision, Cancel and Escape change nothing, no request until Apply", async ({ page }) => {
@@ -113,6 +182,9 @@ test("the dialog: content, original precision, Cancel and Escape change nothing,
   await expect(page.locator("#wwTsEffRef")).toHaveText("Preserve Raw Time");
   await expect(page.locator("#wwTsApplyBtn")).toBeDisabled();
   await expect(page.locator("#wwTsRawBtn")).toBeDisabled();
+  await expect(page.locator("#wwTsProvenance")).toHaveText("Recorder clock unverified; time zone unknown");
+  expect(await page.locator("#wwTsSelect").evaluate(el => getComputedStyle(el).fontSize)).toBe("11.2px");   // .ww-ts-select 0.7rem
+  await expect(page.locator("#wwTsDoneBtn")).toBeHidden();
   // Live preview follows the selection and sends nothing.
   await page.locator("#wwTsSelect").selectOption("480");
   await expect(page.locator("#wwTsEffStart")).toHaveText("2026-10-16 10:03:14.035400 UTC");
@@ -137,7 +209,7 @@ test("the dialog: content, original precision, Cancel and Escape change nothing,
   expect((await api(page, "/sources/" + id)).time_reference_interpretation).toBeNull();
 });
 
-const OFFSETS = [["0", "UTC"], ["480", "UTC+08:00"], ["840", "UTC+14:00"], ["345", "UTC+05:45"], ["-300", "UTC-05:00"], ["-720", "UTC-12:00"]];
+const OFFSETS = [["0", "UTC+00:00"], ["480", "UTC+08:00"], ["840", "UTC+14:00"], ["345", "UTC+05:45"], ["-300", "UTC-05:00"], ["-720", "UTC-12:00"]];
 test("the preview matches the backend's effective Start and Trigger for UTC and positive and negative offsets, and the originals stay", async ({ page }) => {
   const id = await uploadClock(page, clock());
   const original = await api(page, "/sources/" + id);
@@ -239,5 +311,19 @@ for (const theme of ["light", "dark"]) {
     });
     expect(colours.background).not.toBe(colours.text);
     await page.locator("#wwTsCancelBtn").click();
+  });
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`the read-only dialog for a known time basis is legible in the ${theme} theme`, async ({ page }) => {
+    const id = await openKnownBasis(page);
+    await page.evaluate(name => PowerwaveTheme.setTheme(name), theme);
+    await shot(page, theme, "4-known-basis-badge");
+    await badge(page, id).click();
+    await expect(page.locator("#wwTsDoneBtn")).toBeVisible();
+    await shot(page, theme, "5-known-basis-dialog-read-only");
+    const box = await page.locator("#wwTsOverlay [role=dialog]").boundingBox();
+    expect(box.width).toBeLessThanOrEqual(480);
+    await page.locator("#wwTsDoneBtn").click();
   });
 }
