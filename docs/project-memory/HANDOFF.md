@@ -12,15 +12,15 @@ Last updated: **2026-12-03** — Recording Timestamp Verification closed with ow
 
 ---
 
-## Hierarchical Channel Grouping, Slice 1 — implemented locally (2026-12-03)
+## Hierarchical Channel Grouping, Slice 1 — accepted for DEV UAT, verified (2026-12-03)
 
 [BUILT] Branch `feature/hierarchical-channel-grouping-s1`, worktree `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`, functional commit `21e5a67`, from `f0cb92d`. Frontend only (`frontend/index.html`, icon manifest, tests, evidence). Report: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md). **Not pushed, merged or deployed; stop for owner review.**
 
 - One pure model (`wwHcgBuildHierarchy`), two renderers (`wwRdRenderBrowser`, `wwHcgRenderSidebarHtml`). Sticky = native `position: sticky` on each `<summary>`; no scroll listeners; no ancestor between a header and its scroller may set `overflow` (recording card uses `overflow: clip`).
 - Gotchas: the expansion state keeps only the engineer's own toggles (state that differs from `data-default-open`), otherwise defaults drift with upload order; two recordings of one substation start collapsed, so specs must use `#wwRdExpandAll` or the id of the new source (`wwRdState.sources`) rather than `.last()`/station text; the station is a group header, not row text; `sampling-rate-format.spec.js` fails on the baseline too (CSV backlog). Editing `index.html` through a quoted Bash heredoc collapses `\n` escapes: write JS strings with `chr(92)` or use the Edit tool.
-- Decisions needed: items 1-4 of the report's "Deviations" section (Sort removal, default-open rule, Expand/Collapse scope, date derivation vs the unmerged Calculated Channels navigator).
+- Decided by the owner ([DEC-220](DECISIONS.md#dec-220--hierarchical-channel-grouping-fixed-event-date--substation--recording-navigation-and-its-common-event-date-convention)): structure, sticky headers, Sort removal, default expansion, icons, fallback labels, ordering, and the common event-date convention. Still open: the interpreted-basis midnight case (see the report); the `integration/calculated-channels-ic01` navigator's different date derivation is a cross-workstream item for its own workstream.
 
-[NEXT] Owner review/UAT; then integration (with the closure docs) and a DEV deployment only on instruction; later slices for the other channel selectors.
+[NEXT] Owner review of the final verification record, then integration (with the closure docs) and a DEV deployment only on instruction; later slices for the other channel selectors. Verification: consolidated run 889 passed / 5 skipped / 3 failed (sampling-rate-format:24 and rms_waveform_toggle:98 are baseline failures; pulu-auto-reference:605 PULU-09 is a load-dependent flake that passed alone); the entire browser suite and full backend suite were not run.
 
 ## Recording Timestamp Verification — closed, owner UAT pass with conditions (2026-12-03)
 

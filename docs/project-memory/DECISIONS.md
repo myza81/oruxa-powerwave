@@ -29934,3 +29934,26 @@ Record: [PU_VOLTAGE_BASE_SIDE_RETIREMENT_2026-11-27.md](PU_VOLTAGE_BASE_SIDE_RET
 DEC-219, Amendment 1 (W-1) and Amendment 2 (UI simplification) were accepted by the owner after DEV UAT of `4885ca2`. This note records the acceptance only; it changes no rule.
 Numbering: DEC-217 remains reserved for NF-001 on the unpublished NF branches. Deferred, not authorised: the legacy Secondary base management mechanism (W-2) and the deprecation of the
 `*_base_reference_side` API fields. Record: [PU_WORKSTREAM_FINAL_ACCEPTANCE_AND_RELEASE_READINESS_2026-11-27.md](PU_WORKSTREAM_FINAL_ACCEPTANCE_AND_RELEASE_READINESS_2026-11-27.md).
+
+---
+
+## DEC-220 — Hierarchical Channel Grouping: fixed Event date > Substation > Recording navigation and its common event-date convention
+
+Date: 2026-12-03. Owner decision after review of HCG Slice 1 (`21e5a67`, docs `af656f3`); accepted for DEV UAT. Presentation and navigation only: no timestamp-authority, Time Groups, absolute-time alignment, backend or engineering change.
+
+Decision:
+
+- **Accepted for DEV UAT:** the fixed hierarchical structure (Recording Details: Event date > Substation > Recording; Waveform Available Channels: Event date > Substation > Recording > Channel); multi-level native sticky headers on one shared scroll container per list; removal of the Recording Details Sort control; the implemented default expansion behaviour; the existing inline hierarchy icons (placeholders, no owner artwork yet); the proposed fallback labels; latest-first dates and recordings; alphabetical substations. No further UI redesign at this stage.
+- **Common event-date convention** (for every hierarchical navigation surface):
+  1. known time basis: the effective Trigger calendar date in the Recording Details display timezone;
+  2. user-interpreted time basis: the effective Trigger calendar date in the Recording Details display timezone;
+  3. unknown time basis with a valid raw Trigger: the raw Trigger calendar date;
+  4. missing or invalid Trigger: "Unknown event date".
+  The grouping date must correspond to the Trigger date displayed in Recording Details. It never changes timestamp verification status, Time Groups, absolute-time alignment eligibility or engineering authority.
+- HCG Slice 1 implements this by reading the Trigger through the one existing display function (`wwFormatSourceTimestamp(source, "trigger_time")`); that implementation is retained.
+- Cross-workstream coordination item: the unmerged `integration/calculated-channels-ic01` Available Channels navigator derives its date differently (UTC trigger to display timezone; "Unknown Event Date" for an uninterpreted unknown basis). It is not modified here; its own workstream aligns it to this convention. Other channel selectors are not yet converted.
+
+[OPEN] (found during final verification, not decided): rules 2 and "the grouping date corresponds to the Trigger displayed in Recording Details" coincide for every case except a **user-interpreted unknown basis whose offset moves the instant across midnight in the display timezone**. Recording Details displays such a Trigger as the raw recorder digits plus "(UTC±hh:mm; user assigned)", so its date is the raw date, whereas the interpreted instant in the display timezone can be another day (verified: raw `2026-10-16 18:03:14.5354` assigned UTC+00:00 is `2026-10-17 02:03:14` in Asia/Kuala_Lumpur). Slice 1 follows the displayed Trigger (16 Oct). Grouping by the interpreted instant would instead need the Trigger row itself to change, which is a timestamp-display change outside this decision. Awaiting the owner's choice; the pinned test `event-date convention` documents the current behaviour.
+
+Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md).
+
