@@ -88,11 +88,23 @@ def test_the_loader_is_the_existing_in_pane_loader_with_real_stage_text():
     assert "progress" not in stage.lower() and "%" not in stage
 
 
-def test_the_new_control_has_a_non_colour_pressed_cue_and_existing_unit_mode_styles_are_unchanged():
+def test_both_pane_controls_share_one_square_cornered_pattern_with_one_pressed_style():
+    # UAT cosmetic refinements 01/02: ENG/PU and Instantaneous/RMS are one visual pattern (square corners, one height, one pressed style).
     source = _source()
-    pressed = re.search(r"\.ww-pane-repr button\[aria-pressed=\"true\"\] \{([^}]*)\}", source)
-    assert pressed and "inset" in pressed.group(1)                          # D7: an inset underline, not a colour change alone
-    assert '#viewWaveform .ww-pane-unit-mode button[aria-pressed="true"] { color: var(--text); background: var(--hover-tint); }' in source
+    both = '#viewWaveform .ww-pane-unit-mode button, #viewWaveform .ww-pane-repr button'
+    rest = re.search(re.escape(both) + r" \{([^}]*)\}", source)
+    assert rest and "border-radius: 0;" in rest.group(1) and "height: 24px" in rest.group(1)
+    assert "999px" not in rest.group(1)
+    pressed = re.search(re.escape('#viewWaveform .ww-pane-unit-mode button[aria-pressed="true"], #viewWaveform .ww-pane-repr button[aria-pressed="true"]') + r" \{([^}]*)\}", source)
+    # UAT cosmetic refinement 02: the selected segment is the tint plus a visible border; no shadow / underline bar on either control
+    assert pressed and "box-shadow" not in pressed.group(1) and "inset" not in pressed.group(1)
+    assert "var(--hover-tint)" in pressed.group(1) and "border-color: var(--panel-border)" in pressed.group(1)
+    # the group containers (clipping `.theme-toggle`) are square too, and no per-control rule re-rounds a button
+    container = re.search(r"\.ww-pane-unit-mode \.theme-toggle, #viewWaveform \.ww-pane-repr \.theme-toggle \{([^}]*)\}", source)
+    assert container and "border-radius: 0;" in container.group(1)
+    for selector in ("#viewWaveform .ww-pane-unit-mode button", "#viewWaveform .ww-pane-repr button"):
+        for rule in re.finditer(re.escape(selector) + r"[^{,]*\{([^}]*)\}", source):
+            assert "border-radius: 999px" not in rule.group(1), selector
 
 
 def test_measurements_ask_for_the_representation_that_is_displayed():
