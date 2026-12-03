@@ -1,6 +1,6 @@
 # Recording Timestamp Verification — UI restoration
 
-**Date:** 2026-12-03. **Baseline:** `main` `7a958dd` (PR #17 and PR #18 merged). **Branch:** `feature/recording-timestamp-verification-ui`, worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`. **Local only: not pushed, merged or deployed. PROD untouched.**
+**Date:** 2026-12-03. **Baseline:** `main` `7a958dd` (PR #17 and PR #18 merged). **Branch:** `feature/recording-timestamp-verification-ui`, worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`. **Status (updated): merged (PR #19 `dc70996`, PR #20 `c1ee20b`) and deployed to DEV; owner visual UAT passed with conditions: see [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md). PROD untouched.**
 
 ## Existing authority (confirmed intact, reused unchanged)
 

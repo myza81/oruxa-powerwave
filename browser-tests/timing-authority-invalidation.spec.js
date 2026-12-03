@@ -1,4 +1,5 @@
 const { test, expect } = require("./support/test");
+const { expandAllRecordings } = require("./support/rd_list");
 const { clockFixture } = require("./support/ben5k_clock");
 const { setTimeReference } = require("./support/timestamp_modal");
 
@@ -37,6 +38,7 @@ test("retained calculated result rejects raw reset and a new page session", asyn
   expect(result.same).toBe(true);
   // Exercise the real interpretation control with an already plotted calculated result.
   await page.evaluate(async () => { await refreshAllSourceViews(); await wwFetchCalculatedChannels(); });
+  await expandAllRecordings(page); // two recordings of one substation start collapsed
   await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${result.ids[0]}"]`).click();
   await page.evaluate(async id => { await wwAddSelectedChannels([wwCalculatedChannelMeta(ww.calculatedChannels.get(id))]); }, result.id);
   const plottedCount = () => page.evaluate(id => Array.from(ww.displayed.values()).find(e => e.channel.sourceId === id)?.channel.values.length || 0, result.id);

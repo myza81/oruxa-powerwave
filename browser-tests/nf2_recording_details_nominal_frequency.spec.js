@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("./support/test");
+const { expandAllRecordings } = require("./support/rd_list");
 
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
@@ -46,6 +47,7 @@ async function upload(page, files, stem) {
 }
 
 async function select(page, sourceId) {
+  await expandAllRecordings(page); // two recordings of one substation start collapsed
   await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${sourceId}"]`).click();
   if (page.viewportSize().width <= 692) {
     await page.evaluate(() => { wwRdState.narrowPanel = "details"; wwRdApplyNarrowLayout(); });

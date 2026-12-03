@@ -8,13 +8,28 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-03** — RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-03** — Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
 
-## Recording Timestamp Verification — UI restored (2026-12-03)
+## Hierarchical Channel Grouping, Slice 1 — accepted for DEV UAT, verified (2026-12-03)
 
-[BUILT] `feature/recording-timestamp-verification-ui` (worktree `D:\Programming\oruxa-powerwave\.local-data\ts-verify-ui`, from `main` `7a958dd`), local only: badge + "Recording Timestamp" dialog over the existing flow; existing specs adapted (`time-reference-interpretation`, `timing-authority-invalidation`, `rd1-ux3`) through `browser-tests/support/timestamp_modal.js`. Gotchas: the BEN clock fixture's header digits are the TRIGGER time (bytes `0x64..`), start = trigger minus 0.5 s; a workspace can survive `page.goto` within one test, so pick the newly uploaded source by id difference. Also carried here: two Recording Details cosmetic CSS values and the 8px ENG/PU / Instantaneous-RMS button radius. Record: [RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_UI_RESTORATION_2026-12-03.md).
+[BUILT] Branch `feature/hierarchical-channel-grouping-s1`, worktree `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`, functional commit `21e5a67`, from `f0cb92d`. Frontend only (`frontend/index.html`, icon manifest, tests, evidence). Report: [HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md). **Not pushed, merged or deployed; stop for owner review.**
+
+- One pure model (`wwHcgBuildHierarchy`), two renderers (`wwRdRenderBrowser`, `wwHcgRenderSidebarHtml`). Sticky = native `position: sticky` on each `<summary>`; no scroll listeners; no ancestor between a header and its scroller may set `overflow` (recording card uses `overflow: clip`).
+- Gotchas: the expansion state keeps only the engineer's own toggles (state that differs from `data-default-open`), otherwise defaults drift with upload order; two recordings of one substation start collapsed, so specs must use `#wwRdExpandAll` or the id of the new source (`wwRdState.sources`) rather than `.last()`/station text; the station is a group header, not row text; `sampling-rate-format.spec.js` fails on the baseline too (CSV backlog). Editing `index.html` through a quoted Bash heredoc collapses `\n` escapes: write JS strings with `chr(92)` or use the Edit tool.
+- Decided by the owner ([DEC-220](DECISIONS.md#dec-220--hierarchical-channel-grouping-fixed-event-date--substation--recording-navigation-and-its-common-event-date-convention)): structure, sticky headers, Sort removal, default expansion, icons, fallback labels, ordering, and the common event-date convention. The interpreted-basis midnight case is resolved as an approved FUTURE timestamp-presentation follow-up (DEC-220 Amendment 1; not implemented in Slice 1, own slice later); the `integration/calculated-channels-ic01` navigator's different date derivation is a cross-workstream item for its own workstream.
+
+[NEXT] Owner review of the final verification record, then integration (with the closure docs) and a DEV deployment only on instruction; later slices for the other channel selectors. Verification: consolidated run 889 passed / 5 skipped / 3 failed (sampling-rate-format:24 and rms_waveform_toggle:98 are baseline failures; pulu-auto-reference:605 PULU-09 is a load-dependent flake that passed alone); the entire browser suite and full backend suite were not run.
+
+## Recording Timestamp Verification — closed, owner UAT pass with conditions (2026-12-03)
+
+[DONE] PR #19 `dc70996` and PR #20 `c1ee20b` merged and on DEV (baseline `c1ee20b`): badge + "Recording Timestamp" dialog over the existing flow; owner visual UAT 6 passed / 0 failed / 1 not tested. Record: [RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md](RECORDING_TIMESTAMP_VERIFICATION_CLOSURE_2026-12-03.md). Authority, API, eligibility policy (known basis refused, 409) and session lifecycle unchanged.
+
+- Open conditions: the unknown-basis editable modal is not yet owner-verified; no real declared-offset (`verified_local`) recording has been verified (no backend fixture; tested with patched page state). RMS and Nominal Frequency follow-up UAT records are unchanged.
+- Gotchas: the BEN clock fixture's header digits at `0x64` are the TRIGGER time (start = trigger minus 0.5 s); a workspace can survive `page.goto` within one test (pick the new source by id difference); timestamp specs use `browser-tests/support/timestamp_modal.js`; `wwTimeReferenceVisible` (badge) vs `wwTimeReferenceEditable` (unknown basis) are separate on purpose.
+
+[NEXT] (superseded by the section above) Hierarchical Channel Grouping Slice 1 is implemented locally.
 
 ## RMS Waveform Toggle — implementation closed, conditional owner UAT acceptance (2026-12-03)
 

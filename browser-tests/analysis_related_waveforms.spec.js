@@ -16,6 +16,7 @@
 // pattern (no context-creation UI exists yet).
 
 const { test, expect } = require("./support/test");
+const { newestSourceId, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 const { clearContexts, postContext, reuseOrCreateFullBayContext, ensureContextSelected } = require("./support/engineering_context_helpers");
 const { setRecordedSide } = require("./support/current_side_helpers");
@@ -45,7 +46,7 @@ async function createFullBayContext(page, workspaceId, sourceId, displayName, ch
 
 async function uploadAndCreateContext(page) {
   await uploadFixture(page);
-  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+  const row = await newestRecordingRow(page);
   await expect(row).toBeVisible();
   const sourceId = await row.getAttribute("data-source-id");
   const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
@@ -288,7 +289,7 @@ test.describe("Related Waveforms -- Phasor integration", () => {
     // deleted it after upload" fallback scenario DEC-104's own design
     // already anticipates.
     await uploadFixture(page);
-    const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+    const row = await newestRecordingRow(page);
     const sourceId = await row.getAttribute("data-source-id");
     const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
     await clearContexts(page, workspaceId, sourceId);
@@ -538,7 +539,7 @@ test.describe("Related Waveforms -- Engineering Context change", () => {
     await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${STEM}.dat`));
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-    const bravoSourceId = await page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+    const bravoSourceId = await newestSourceId(page);
     const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
     const bravoContext = await createFullBayContext(page, workspaceId, bravoSourceId, "Bravo 1", "BRAVO1");
 

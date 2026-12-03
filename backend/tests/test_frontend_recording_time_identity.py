@@ -114,7 +114,7 @@ class TestSidebarTimeIdentityIsItsOwnLine:
     def test_time_identity_span_is_rendered_alongside_the_stats_span(self):
         source = _source()
         body = _function_body(
-            source, "function wwRenderSourceRecordingHtml(sourceSummary, isFirst)", "async function wwRenderWorkspaceRecordings",
+            source, "function wwRenderSourceRecordingHtml(sourceSummary, entry)", "async function wwRenderWorkspaceRecordings",
         )
         assert '<span class="source-recording-meta">' in body
         assert '<span class="source-recording-time-identity">' in body

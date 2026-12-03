@@ -53,6 +53,7 @@ async function uploadFixture(page, stem) {
     return !!el && !el.hidden;
   });
   if (!onRecordingsPage) await page.locator("#mainNavRecordingDetailsBtn").click();
+  const sourcesBefore = await page.evaluate(() => (wwRdState.sources || []).length);
   await page.locator("#wwRdUploadBtn").first().click();
   await expect(page.locator("#uploadModalOverlay")).toBeVisible();
   await page.locator("#uploadModalFile_0").setInputFiles(path.join(FIXTURES, `${stem}.cfg`));
@@ -64,9 +65,10 @@ async function uploadFixture(page, stem) {
   // .last() (not .first(), which would keep re-resolving to the very
   // first source ever uploaded once a second source exists) is the
   // just-uploaded row.
-  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
-  await expect(row).toBeVisible();
-  const sourceId = await row.getAttribute("data-source-id");
+  // (Recording Details groups rows by event date and substation, so the DOM order is not the upload order and
+  // the row may sit in a collapsed group: take the id from the appended source list instead.)
+  await expect.poll(() => page.evaluate(() => (wwRdState.sources || []).length)).toBe(sourcesBefore + 1);
+  const sourceId = await page.evaluate(() => wwRdState.sources[wwRdState.sources.length - 1].source_id);
   expect(sourceId).toBeTruthy();
   return sourceId;
 }
@@ -90,6 +92,8 @@ async function openSourceInWorkspace(page, sourceId) {
   if (!onWaveformPage) {
     // Not on the Waveform page yet -- only the Recordings-page row
     // ("Open ... for analysis") navigates there.
+    // Two recordings of one substation start collapsed (Hierarchical Channel Grouping): expand first.
+    await page.locator("#wwRdExpandAll").click();
     await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${sourceId}"]`).click();
     // Selecting a recording in Recording Details no longer opens Waveform; the "Open ... for
     // analysis" action is now Recording Details' View Waveform button (openRecordingForAnalysis),
@@ -97,6 +101,8 @@ async function openSourceInWorkspace(page, sourceId) {
     await page.locator("#wwRdViewWaveformBtn").click();
     await expect(page.locator("#workspaceRow")).toBeVisible();
   }
+  // Two recordings of one substation start collapsed in the Available Channels tree: open every group first.
+  await page.locator('[data-hcg-expand="all"]').click();
   const details = page.locator(`details.source-recording[data-source-id="${sourceId}"]`);
   await expect(details).toBeVisible();
   const isOpen = await details.evaluate((el) => el.open);

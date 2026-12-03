@@ -2,6 +2,7 @@
 // Tests run against a live backend+frontend (port 8000/8101 by default).
 
 const { test, expect } = require("./support/test");
+const { expandAllRecordings } = require("./support/rd_list");
 const path = require("path");
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");
@@ -20,12 +21,14 @@ async function uploadFixture(page) {
     await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, "synth_ascii.dat"));
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
+    await expandAllRecordings(page); // two recordings of one substation start collapsed
     const item = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
     await expect(item).toBeVisible({ timeout: 8000 });
     return item;
 }
 
 async function selectFirstRecording(page) {
+    await expandAllRecordings(page);
     const item = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
     await expect(item).toBeVisible({ timeout: 8000 });
     await item.click();
@@ -140,6 +143,7 @@ test("TABS-07: switching recordings clears Group Details content", async ({ page
     await uploadFixture(page);
     await navigateToRd(page);
 
+    await expandAllRecordings(page); // two recordings of one substation start collapsed
     const items = page.locator("#wwRdRecordingList .ww-rd-recording-item");
     if (await items.count() < 2) return;
 

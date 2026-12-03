@@ -45,6 +45,7 @@
 // already use for state this slice's own UI cannot create yet.
 
 const { test, expect } = require("./support/test");
+const { expandAllRecordings, newestSourceId, newestRecordingRow } = require("./support/rd_list");
 const path = require("path");
 const {
   BACKEND_URL,
@@ -103,12 +104,12 @@ async function uploadSecondSource(page) {
   await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${STEM}.dat`));
   await page.locator("#uploadModalSubmitBtn").click();
   await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-  return page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+  return newestSourceId(page);
 }
 
 async function uploadAndCreateContext(page) {
   await uploadFixture(page);
-  const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+  const row = await newestRecordingRow(page);
   await expect(row).toBeVisible();
   const sourceId = await row.getAttribute("data-source-id");
   const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
@@ -456,7 +457,7 @@ test.describe("Phasor Analysis -- bay-centric redesign", () => {
     // the "a test deleted it after upload" fallback scenario DEC-104's
     // own design already anticipates.
     await uploadFixture(page);
-    const row = page.locator("#wwRdRecordingList .ww-rd-recording-item").last();
+    const row = await newestRecordingRow(page);
     await expect(row).toBeVisible();
     const sourceId = await row.getAttribute("data-source-id");
     const workspaceId = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
@@ -804,7 +805,7 @@ test.describe("Phasor Analysis -- Engineering Context bootstrap (UAT fix)", () =
     // case), so it clears that auto-created context first to genuinely
     // reach that state, rather than the no-longer-reachable "upload alone
     // never creates a context" precondition this test originally relied on.
-    const sourceIdForClear = await page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+    const sourceIdForClear = await newestSourceId(page);
     const workspaceIdForClear = await page.evaluate(() => localStorage.getItem("powerwave.workspaceId"));
     await clearContexts(page, workspaceIdForClear, sourceIdForClear);
     await openAnalysisPhasor(page);
@@ -863,7 +864,7 @@ test.describe("Phasor Analysis -- Engineering Context bootstrap (UAT fix)", () =
     await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${STEM}.dat`));
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-    const bravoSourceId = await page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+    const bravoSourceId = await newestSourceId(page);
     // DEC-104 upload-time preparation already auto-covered BRAVO1 too, so
     // it is no longer genuinely "uncovered" at this point -- clear it to
     // reach the state this test's own name describes and exercise the
@@ -933,7 +934,7 @@ test.describe("Phasor Analysis -- Engineering Context bootstrap (UAT fix)", () =
     //    (a solo absolute group, so group_id === ALPHA1's own source_id
     //    trivially).
     await uploadFixture(page);
-    const alphaSourceId = await page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+    const alphaSourceId = await newestSourceId(page);
     await openAnalysisPhasor(page);
     await expect(page.locator("#wwPhasorContextSelect option")).toHaveCount(2, { timeout: 10000 });
     // A generous timeout, not 5000ms -- see the identical comment in "a
@@ -976,7 +977,7 @@ test.describe("Phasor Analysis -- Engineering Context bootstrap (UAT fix)", () =
     await page.locator("#uploadModalFile_1").setInputFiles(path.join(FIXTURES, `${STEM}.dat`));
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
-    const charlieSourceId = await page.locator("#wwRdRecordingList .ww-rd-recording-item").last().getAttribute("data-source-id");
+    const charlieSourceId = await newestSourceId(page);
     expect(charlieSourceId).not.toBe(alphaSourceId);
 
     // 4. The relabel genuinely happened (this test actually exercises
@@ -1232,6 +1233,7 @@ test.describe("Phasor Analysis -- Engineering Context bootstrap (UAT fix)", () =
     //    `bootstrapAttempted` boolean would have permanently blocked ANY
     //    further discovery for the rest of the session; the new
     //    per-source `attemptedSourceIds` must not.
+    await expandAllRecordings(page);
     const alphaRow = page.locator("#wwRdRecordingList .ww-rd-recording-item").first();
     const alphaSourceId = await alphaRow.getAttribute("data-source-id");
     await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${alphaSourceId}"] .ww-rd-recording-item-remove`).click();
