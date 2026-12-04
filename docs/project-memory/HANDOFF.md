@@ -8,9 +8,19 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-04** — HCG Slice 1 closed (Recording Details UAT 11/11) and the DEC-220 Amendment 1 timestamp-display slice implemented locally (first sections below); HCG Slice 1 UAT Refinement 01 accepted by the owner (PR #22, `8efeec6`, first section below); earlier on 2026-12-03: Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-04** — Table Page Redesign Slice S0 complete with conditions (first section below); earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S0 (2026-12-04)
+
+[DONE] S0 complete with conditions: governance (DEC-079 Amendment 1, DEC-221), specification, D3/D4 verification, 27 backend + 7 browser characterisation tests, performance baseline on the owner's real recordings (a private local reference folder (not published), seven recorders of one event). Branch `docs/table-s0-governance-baseline-20261204`, worktree `.local-data/table-s0`, from `origin/main` `930c782`; local, unpushed. The primary checkout (238 behind `origin/main`, 12 untracked items) was left untouched.
+
+[DECISION] Owner decisions D1–D10 are recorded; D4 and the D3 scope policy are **not** (proposals only). Do not implement a merge algorithm or any slice without explicit approval.
+
+- Gotchas: worktree needs a `browser-tests/node_modules` junction to the main checkout's and uses the main checkout's `backend/.venv` python; `hierarchical-channel-grouping*.spec.js` regenerate accepted PNGs under `evidence/hierarchical-channel-grouping-s1*/` (revert with `git checkout --`); the performance spec needs `TABLE_S0_REFERENCE_DIR`; `Settings(git_sha="local")` is required in scripts or the app treats the process as deployed; `cut -c` truncates long output lines (a "20" was really "2000").
+
+[NEXT] Owner review of the S0 record; decisions O-1…O-12 (specification §13). The next slice, S1, only on explicit approval; resolve O-6, O-9 first, O-11/O-12 before S2a.
 
 ## Timestamp Display Standardisation (DEC-220 Amendment 1) and HCG Slice 1 closure (2026-12-04)
 

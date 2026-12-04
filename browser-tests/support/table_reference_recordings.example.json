@@ -1,0 +1,12 @@
+{
+  "_comment": "TEMPLATE ONLY. Copy to <reference directory>/table_reference_recordings.json (or point TABLE_REFERENCE_RECORDINGS_FILE at your copy) and fill in your own recordings. The real file is private and must never be committed. See browser-tests/support/table_reference_recordings.js for the contract.",
+  "recordings": {
+    "A": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "B": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "C": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "D": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "E": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "F": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 },
+    "G": { "stem": "<file name without extension>", "label": "<text contained in the recording's list name>", "rows": 0, "analog": 0, "digital": 0 }
+  }
+}
