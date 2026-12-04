@@ -390,7 +390,8 @@ test("timestamp interpretation: the recording keeps its identity, selection and 
   await expect(itemAfter).toHaveCount(1);
   await expect(itemAfter).toHaveAttribute("aria-selected", "true");
   expect(await page.evaluate(() => wwRdState.selectedSourceId)).toBe(sid);
-  // raw digits are the displayed Trigger of an unknown basis, so the date is the raw calendar date, before and after
+  // UTC+08:00 is the display timezone, so the effective Trigger date equals the raw one, before and after (the rollover
+  // case is in timestamp-display-standardisation.spec.js)
   expect(await dateOf()).toBe(keyBefore);
   expect(await itemAfter.locator(".ww-rd-recording-item-name").textContent()).toBe(labelBefore);
   expect(await page.locator("#wwRdRecordingList .ww-rd-recording-item").count()).toBe(3);
@@ -520,9 +521,10 @@ test("event-date convention: the grouping date is the Trigger date Recording Det
   expect(r.unknownRaw.group).toBe("2026-10-16");                                             // raw Trigger date
   expect(r.invalid.group).toBe("Unknown event date");
   expect(r.missing.group).toBe("Unknown event date");
-  // For an interpreted basis the grouping follows the displayed Trigger (raw digits + "user assigned"); see the report.
-  expect(r.interpreted.group).toBe(r.interpreted.shown.slice(0, 10));
-  console.log("INTERPRETED " + JSON.stringify({ group: r.interpreted.group, shown: r.interpreted.shown, displayZone: r.interpretedInDisplayZone }));
+  // DEC-220 Amendment 1: an interpreted basis shows, and is grouped by, the effective instant in the display timezone
+  // (raw 16 Oct 18:03 assigned UTC+00:00 is 17 Oct 02:03 in Asia/Kuala_Lumpur).
+  expect(r.interpreted).toEqual({ group: "2026-10-17", shown: "2026-10-17 02:03:14.5354" });
+  expect(r.interpretedInDisplayZone).toBe("2026-10-17T02:03:14.5354");
 });
 
 test("ordinary scrolling never rebuilds the Available Channels tree or touches Recording Details", async ({ page }) => {

@@ -65,7 +65,9 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    await setTimeReference(page,gpth,"0");
    // HCG: the list line no longer carries the date/time or time basis; Recording Info still does.
    await expect(row().locator(".ww-rd-recording-item-meta")).not.toContainText("2026-10-16");
-   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400 (UTC; user assigned)");
+   // DEC-220 Amendment 1: an assigned reference shows the effective instant in the display timezone (UTC+08:00), not the raw digits.
+   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-17 02:03:14.035400");
+   await expect(page.locator("#wwRdDetailsBody")).not.toContainText("user assigned");
    // HCG UAT refinement 01: the sidebar no longer repeats the time identity (asserted in Recording Details above).
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toHaveCount(0);
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain("16 Oct 2026 · 18:03:14");
@@ -75,7 +77,9 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    await setTimeReference(page,gpth,"480");
    // HCG: the list line no longer carries the date/time or time basis; Recording Info still does.
    await expect(row().locator(".ww-rd-recording-item-meta")).not.toContainText("2026-10-16");
-   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
+   // UTC+08:00 equals the display timezone here, so the effective instant reads as the original digits.
+   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400");
+   await expect(page.locator("#wwRdDetailsBody")).not.toContainText("user assigned");
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toHaveCount(0);
    await expect(badge(page,gpth)).toHaveText("UTC+08:00");
    await openTimestampModal(page,gpth);

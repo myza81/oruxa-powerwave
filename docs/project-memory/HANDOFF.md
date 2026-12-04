@@ -8,9 +8,19 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-04** — HCG Slice 1 UAT Refinement 01 accepted by the owner (PR #22, `8efeec6`, first section below); earlier on 2026-12-03: Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-04** — HCG Slice 1 closed (Recording Details UAT 11/11) and the DEC-220 Amendment 1 timestamp-display slice implemented locally (first sections below); HCG Slice 1 UAT Refinement 01 accepted by the owner (PR #22, `8efeec6`, first section below); earlier on 2026-12-03: Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
+
+## Timestamp Display Standardisation (DEC-220 Amendment 1) and HCG Slice 1 closure (2026-12-04)
+
+[DONE] HCG Slice 1 is closed: Recording Details owner UAT on DEV `91122fa` 11/11 passed (plus the 10/10 Waveform UAT) = **IMPLEMENTATION COMPLETE — OWNER UAT PASS**; Recording Details and Waveform Available Channels are the reference implementations for later hierarchical channel lists. Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_CLOSURE_2026-12-04.md](HIERARCHICAL_CHANNEL_GROUPING_S1_CLOSURE_2026-12-04.md). Formal performance-budget verification was not done (practical acceptance only).
+
+[BUILT] DEC-220 Amendment 1 implemented on `feature/ts-display-std-20261204` (worktree `.local-data/ts-display-std`, implementation commit **`279a803`**; includes the pending deployment record `149453b` as `7baa3d9`). Frontend only: the one shared formatter `wwFormatSourceTimestamp` shows the backend's effective instant in the display timezone for an assigned interpretation (raw digits only for an uninterpreted unknown basis); Recording Details Start/Trigger and both hierarchies follow. Not pushed, merged or deployed. Record: [TIMESTAMP_DISPLAY_STANDARDISATION_2026-12-04.md](TIMESTAMP_DISPLAY_STANDARDISATION_2026-12-04.md).
+
+- Gotchas: running `hierarchical-channel-grouping.spec.js` regenerates the accepted PNGs under `evidence/hierarchical-channel-grouping-s1/` (revert with `git checkout -- <dir>`); a `page.route`-fulfilled `index.html` loses Chrome's local-network allowance, so the API fails with CORS (override a function in the page instead); the BEN clock fixture bytes at `0x64+1/2/3` are month/day/hour for rollover tests; running Playwright from a worktree needs a `browser-tests/node_modules` junction.
+
+[NEXT] Owner review of the record and screenshots (items for review are listed in the record: provenance suffix dropped from the value, dialog not redesigned, declared-offset basis simulation-only); then integration and DEV deployment only on instruction. `integration/calculated-channels-ic01` alignment stays a separate coordinated task. Other channel selectors only on instruction.
 
 ## Hierarchical Channel Grouping, Slice 1 — UAT Refinement 01: owner UAT pass (2026-12-04)
 
@@ -20,7 +30,7 @@ Last updated: **2026-12-04** — HCG Slice 1 UAT Refinement 01 accepted by the o
 
 [VERIFIED] As reported: focused browser run 112 passed / 1 failed (known baseline `sampling-rate-format.spec.js:24`); four affected static test files 43 passed; no full backend / full browser run. Responsiveness (UAT item 10) is practical owner acceptance on DEV; formal performance measurements are **not** claimed verified.
 
-[NEXT] (1) `acc01a5` (`feature/hcg-s1-rd-label-simplify`, Recording Details label) was owner-accepted on 2026-12-04 and is integrated on `integration/hcg-s1-rd-label-20261204` for DEV; the owner's Recording Details UAT on DEV is the next step. (2) No further HCG implementation is approved yet; the next approved enhancement uses the accepted design as its reference. (3) The acceptance documentation commit is local and unpushed; consolidate it with the next approved implementation. PROD not touched. Gotcha (unchanged): a static test finds CSS rules by selector text, so a new `#channelGroups .group-body {…}` rule shadowed the base `.group-body` rule; scoped rules use `:is(...)`.
+[NEXT] (1) `acc01a5` (`feature/hcg-s1-rd-label-simplify`, Recording Details label) was owner-accepted on 2026-12-04 and is integrated on `integration/hcg-s1-rd-label-20261204` for DEV; the owner's Recording Details UAT on DEV is the next step. (2) No further HCG implementation is approved yet; the next approved enhancement uses the accepted design as its reference. (3) The acceptance documentation commit is local and unpushed; consolidate it with the next approved implementation. PROD not touched. Gotcha (unchanged): a static test finds CSS rules by selector text, so a new `#channelGroups .group-body {…}` rule shadowed the base `.group-body` rule; scoped rules use `:is(...)`. Deployed to DEV as `91122fa` (see CURRENT_STATE for the deployment record; the CI-runner incident is described there). The deployment record is a local, unpushed docs commit so DEV is not redeployed before UAT; consolidate it with the next approved integration.
 
 ## Hierarchical Channel Grouping, Slice 1 — merged and deployed to DEV (2026-12-03)
 
