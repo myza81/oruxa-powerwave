@@ -111,14 +111,18 @@ class TestSharedPolicyBranches:
 
 
 class TestSidebarTimeIdentityIsItsOwnLine:
-    def test_time_identity_span_is_rendered_alongside_the_stats_span(self):
+    def test_time_identity_is_no_longer_rendered_in_the_waveform_sidebar(self):
+        # Hierarchical Channel Grouping, UAT refinement 01: the recording header shows the Trigger time; the
+        # counts / rate / duration and time-identity lines are in Recording Details (and Event Reconstruction)
+        # only. The shared formatter and its CSS stay for those surfaces.
         source = _source()
         body = _function_body(
             source, "function wwRenderSourceRecordingHtml(sourceSummary, entry)", "async function wwRenderWorkspaceRecordings",
         )
-        assert '<span class="source-recording-meta">' in body
-        assert '<span class="source-recording-time-identity">' in body
-        assert "wwFormatSourceTimeIdentity(sourceSummary)" in body
+        assert '<span class="source-recording-meta">' not in body
+        assert '<span class="source-recording-time-identity">' not in body
+        assert "wwFormatSourceTimeIdentity(sourceSummary)" not in body
+        assert "function wwFormatSourceTimeIdentity(source)" in source
 
     def test_time_identity_css_class_exists_as_its_own_block_line(self):
         source = _source()

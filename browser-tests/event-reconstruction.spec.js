@@ -368,7 +368,7 @@ test.describe("Event Reconstruction -- Slice 2A channel browser", () => {
     }, sourceA);
     // Analog only (DEC-127): Waveform's analog subgroups for this recording.
     const waveformSubgroups = await page.evaluate((sid) =>
-      Array.from(document.querySelectorAll(`#channelGroups details.source-recording[data-source-id="${sid}"] details.channel-group[data-group="analog"] details.channel-subgroup`))
+      Array.from(document.querySelectorAll(`#channelGroups details.source-recording[data-source-id="${sid}"] details.channel-subgroup[data-hcg-level="quantity"]`))
         .map((d) => d.dataset.subgroup + ":" + d.querySelectorAll("tr").length), sourceA);
 
     await openEventReconstruction(page);
