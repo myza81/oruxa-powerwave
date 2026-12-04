@@ -8,6 +8,12 @@ COPY config.js /usr/share/nginx/html/config.js
 COPY theme.css /usr/share/nginx/html/theme.css
 COPY theme.js /usr/share/nginx/html/theme.js
 
+# Standalone Table page (Table Page Redesign S1): the page's own logic and styles,
+# referenced by relative path from index.html. Both must ship with it -- without
+# them DEV/PROD would 404 and the page would have no layout.
+COPY table-page.js /usr/share/nginx/html/table-page.js
+COPY table-page.css /usr/share/nginx/html/table-page.css
+
 # Single-channel waveform preview (isolated from the main app) and its
 # vendored, no-build-step Plotly.js bundle -- see frontend/vendor/README.md.
 COPY waveform-prototype.html /usr/share/nginx/html/waveform-prototype.html

@@ -1,0 +1,126 @@
+/* Standalone Table page (Table Page Redesign, Slice S1) -- styles for #pageTable only.
+ *
+ * Loaded by index.html after its inline <style>, so every shared token (--panel-border, --accent, ...) and the shared
+ * shell classes (.ww-toolbar, .shell-split-handle, .empty-state, .toolbar-spacer) are already defined. Nothing here
+ * restyles a shared class or another page; every selector is scoped by a #wwTp* / .ww-tp-* name.
+ *
+ * Adaptive table height is plain flexbox (no container queries, no JavaScript measurement):
+ *   - #wwTpWorkspace is the one outer scroll container. It is a flex item of #wwTpMain with `flex: 1 1 0; min-height: 0`,
+ *     so its content-box height is definite, and a percentage flex-basis on its children resolves against it.
+ *   - one table:      flex-basis 100 %                     (fills the workspace)
+ *   - two tables:     flex-basis (100 % - gap) / 2          (equal share, exactly fills the workspace)
+ *   - three or more:  the same half-workspace basis; the stack is taller than the workspace, so the OUTER container scrolls
+ *   - every table keeps `min-height: --ww-tp-min-table-height` (240 px, provisional), so a short window scrolls the
+ *     outer container instead of crushing the tables.
+ * The number of tables is exposed as data-table-count on #wwTpWorkspace (maintained by table-page.js). Browser baseline:
+ * flexbox `gap` (Chrome 84, Firefox 63, Safari 14.1) -- see docs/project-memory/TABLE_PAGE_REDESIGN_S1_2026-12-04.md.
+ */
+
+/* Same layout contract as #workspaceRow / #pageEventReconstruction (a row: sidebar | handle | main). */
+#pageTable {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: row;
+    min-height: 0;
+    min-width: 0;
+}
+/* Author `display: flex` beats the UA `[hidden]` rule by origin alone -- same explicit override the other pages carry. */
+#pageTable[hidden] { display: none; }
+
+/* ---- Sidebar region: a prepared integration boundary, NOT a channel list (S2a/S2b own that). ---- */
+#wwTpSidebar {
+    flex: 0 0 auto;
+    width: 320px;
+    overflow-y: auto;
+    font-size: 0.7rem;
+    border-right: 0;
+    background: var(--bg);
+}
+#wwTpSidebarHost { padding: 10px; }
+#wwTpSidebarHost .empty-state { margin: 0; }
+
+/* ---- Main column: toolbar (fixed) above the tables workspace (scrolls). ---- */
+#wwTpMain {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* ---- Toolbar: compact, existing .ww-toolbar surface; Table-specific control sizing only. ---- */
+#wwTpToolbar { flex: 0 0 auto; align-items: center; gap: 6px; }
+#wwTpToolbar .ww-tp-range { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#wwTpToolbar .ww-tp-time-input {
+    width: 190px;
+    min-width: 0;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    background: var(--hover-tint);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 11px;
+}
+#wwTpToolbar .ww-tp-time-input:disabled { opacity: .42; cursor: not-allowed; }
+#wwTpToolbar button {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 32px; padding: 0 10px; flex: 0 0 auto;
+    border: 1px solid var(--panel-border); border-radius: 6px; box-shadow: none;
+    color: var(--text-dim); background: transparent; font-size: 11px; font-weight: 550; white-space: nowrap;
+}
+#wwTpToolbar button:hover:not(:disabled) { color: var(--text); background: var(--hover-tint); }
+#wwTpToolbar button:focus-visible,
+#wwTpToolbar .ww-tp-time-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The global `button:disabled` paints the accent colour; a not-yet-available control must read as inactive instead. */
+#wwTpToolbar button:disabled {
+    opacity: .42; color: var(--text-dim); background: transparent; border-color: var(--panel-border); cursor: not-allowed;
+}
+
+/* ---- Tables workspace: the single OUTER scroll container (see the header comment for the sizing rule). ---- */
+#wwTpWorkspace {
+    --ww-tp-gap: 8px;
+    --ww-tp-min-table-height: 240px;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ww-tp-gap);
+    padding: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+/* Independent tables are only ever stacked vertically. */
+.ww-tp-table {
+    flex: 0 0 calc((100% - var(--ww-tp-gap)) / 2);
+    min-height: var(--ww-tp-min-table-height);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    background: var(--panel);
+}
+#wwTpWorkspace[data-table-count="1"] > .ww-tp-table { flex-basis: 100%; }
+/* Each table scrolls on its own, vertically and horizontally. */
+.ww-tp-table-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+}
+
+/* ---- Empty state: shown only while no table is displayed. ---- */
+.ww-tp-empty { display: none; margin: auto; text-align: center; }
+#wwTpWorkspace[data-table-count="0"] > .ww-tp-empty { display: block; }
+.ww-tp-empty .hint { display: block; margin-top: 4px; }
+
+/* Below the shared drawer breakpoint the shell turns sidebars into overlays and hides split handles. The Table page has
+   no sidebar content yet, so the region simply collapses until S2a wires the drawer. */
+@media (max-width: 900px) {
+    #wwTpSidebar,
+    #wwTpSplitHandle { display: none; }
+}

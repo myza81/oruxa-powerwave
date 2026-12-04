@@ -1,0 +1,618 @@
+// Table Page Redesign, Slice S1 -- the standalone Table page shell and its adaptive layout.
+//
+// What is under test: the page registration / navigation / lifecycle, the transitional legacy-Table strategy (owner
+// decision O-6), the disabled toolbar structure, the empty sidebar integration boundary, the adaptive table-height rules
+// (measured with real bounding boxes and scroll containers, not CSS class names), and asset loading. It asserts NOTHING
+// about channel activation, data, time range, synchronisation or export: those are later slices and do not exist yet.
+//
+// FIXTURES: S1 has no production table renderer by design, so the layout scenarios append placeholder tables to the empty
+// workspace from this file only (`addTables`). The markup is the shape the later slices will emit
+// (`section.ww-tp-table > .ww-tp-table-scroll > table`); it is test-local, carries only synthetic filler text, and is never
+// shipped. The workspace's own data-table-count observer is what makes the layout react, exactly as it will for real tables.
+//
+// Evidence screenshots are written only when TABLE_S1_EVIDENCE_DIR is set (so a normal run leaves the tree clean).
+const fs = require("fs");
+const path = require("path");
+const { test, expect } = require("./support/test");
+const { BACKEND_PORT, routeConfig } = require("./support/relay_import_helpers");
+const { syntheticComtrade } = require("./support/synthetic_comtrade");
+
+const EVIDENCE_DIR = process.env.TABLE_S1_EVIDENCE_DIR || "";
+const GAP = 8;               // --ww-tp-gap
+const PAD = 8;               // #wwTpWorkspace padding
+const MIN_TABLE_HEIGHT = 240; // --ww-tp-min-table-height (provisional, subject to owner UAT)
+
+const VIEWPORTS = [
+  { name: "1366x768", width: 1366, height: 768 },
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1280x560-constrained", width: 1280, height: 560 },
+];
+
+// config.js with the Table-page release gate open (the container never emits it).
+async function routeConfigWithTablePage(page) {
+  await page.route("**/config.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };`,
+    }),
+  );
+}
+
+async function openApp(page, { gate, viewport } = {}) {
+  if (viewport) await page.setViewportSize({ width: viewport.width, height: viewport.height });
+  if (gate) await routeConfigWithTablePage(page); else await routeConfig(page);
+  await page.goto("/index.html");
+}
+
+async function openTablePage(page, viewport) {
+  await openApp(page, { gate: true, viewport });
+  await page.locator("#mainNavTablePageBtn").click();
+  await expect(page.locator("#pageTable")).toBeVisible();
+}
+
+// Append n placeholder tables. rows/cols give each table content larger than its box, so internal scrolling is real.
+async function addTables(page, count, { rows = 120, cols = 40 } = {}) {
+  await page.evaluate(({ count, rows, cols }) => {
+    const workspace = document.getElementById("wwTpWorkspace");
+    const start = workspace.querySelectorAll(":scope > .ww-tp-table").length;
+    for (let t = 0; t < count; t++) {
+      const section = document.createElement("section");
+      section.className = "ww-tp-table";
+      section.dataset.fixture = String(start + t);
+      const scroll = document.createElement("div");
+      scroll.className = "ww-tp-table-scroll";
+      const table = document.createElement("table");
+      const body = [];
+      for (let r = 0; r < rows; r++) {
+        const cells = [];
+        for (let c = 0; c < cols; c++) cells.push(`<td style="white-space:nowrap;padding:2px 8px">r${r}c${c}</td>`);
+        body.push(`<tr>${cells.join("")}</tr>`);
+      }
+      const head = `<thead><tr><th colspan="${cols}" style="position:sticky;left:0;text-align:left;padding:4px 8px">Layout fixture ${start + t + 1} - synthetic filler, not recording data</th></tr></thead>`;
+      table.innerHTML = `${head}<tbody>${body.join("")}</tbody>`;
+      scroll.appendChild(table);
+      section.appendChild(scroll);
+      workspace.appendChild(section);
+    }
+  }, { count, rows, cols });
+  await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", String(await page.locator(".ww-tp-table").count()));
+}
+
+async function removeTables(page) {
+  await page.evaluate(() => document.querySelectorAll("#wwTpWorkspace > .ww-tp-table").forEach((el) => el.remove()));
+  await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", "0");
+}
+
+// Everything the layout rule depends on, in CSS pixels.
+async function measure(page) {
+  return page.evaluate(() => {
+    const ws = document.getElementById("wwTpWorkspace");
+    const cs = getComputedStyle(ws);
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, width: r.width, height: r.height, bottom: r.bottom }; };
+    const tables = Array.from(ws.querySelectorAll(":scope > .ww-tp-table")).map(rect);
+    const inner = {
+      top: parseFloat(cs.paddingTop), bottom: parseFloat(cs.paddingBottom),
+      left: parseFloat(cs.paddingLeft), right: parseFloat(cs.paddingRight),
+    };
+    return {
+      workspace: rect(ws),
+      contentHeight: ws.clientHeight - inner.top - inner.bottom,
+      contentWidth: ws.clientWidth - inner.left - inner.right,
+      clientHeight: ws.clientHeight, scrollHeight: ws.scrollHeight,
+      clientWidth: ws.clientWidth, scrollWidth: ws.scrollWidth,
+      overflowY: cs.overflowY, overflowX: cs.overflowX,
+      tables,
+      toolbar: rect(document.getElementById("wwTpToolbar")),
+      sidebar: rect(document.getElementById("wwTpSidebar")),
+      docScrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
+      emptyDisplay: getComputedStyle(ws.querySelector(".ww-tp-empty")).display,
+    };
+  });
+}
+
+// With TABLE_S1_EVIDENCE_DIR set, every measurement the layout test takes is also written out as evidence.
+const measurements = [];
+function record(viewport, count, m) {
+  if (!EVIDENCE_DIR) return;
+  measurements.push({
+    viewport: viewport.name, tables: count, contentHeight: m.contentHeight, contentWidth: m.contentWidth,
+    tableHeights: m.tables.map((t) => Math.round(t.height * 100) / 100), gap: m.tables.length > 1 ? Math.round((m.tables[1].top - m.tables[0].bottom) * 100) / 100 : null,
+    outerClientHeight: m.clientHeight, outerScrollHeight: m.scrollHeight, outerScrolls: m.scrollHeight > m.clientHeight, outerOverflowY: m.overflowY,
+    horizontalOverflow: m.scrollWidth > m.clientWidth,
+  });
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+  fs.writeFileSync(path.join(EVIDENCE_DIR, "layout-measurements.json"), JSON.stringify(measurements, null, 2));
+}
+
+async function evidence(page, name) {
+  if (!EVIDENCE_DIR) return;
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(EVIDENCE_DIR, `${name}.png`) });
+}
+
+// ---- Waveform state snapshot, for the "no cross-page state coupling" assertions ----
+async function waveformSnapshot(page) {
+  return page.evaluate(() => {
+    const seen = new WeakSet();
+    const plain = (v) => {
+      if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
+      if (seen.has(v)) return "[cycle]";
+      seen.add(v);
+      if (v instanceof Map) return Array.from(v.entries()).map(([k, x]) => [k, plain(x)]);
+      if (v instanceof Set) return Array.from(v.values()).map(plain);
+      if (Array.isArray(v)) return v.map(plain);
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return `[${Object.prototype.toString.call(v)}]`;   // DOM nodes, Plotly handles, timers
+      const o = {};
+      for (const k of Object.keys(v)) o[k] = plain(v[k]);
+      return o;
+    };
+    const keys = ["displayed", "viewport", "timeGroupViewports", "timeGroupCursorState", "annotations", "alignmentOffsets",
+      "manualAlignmentOffsets", "timestampPlacementOffsets", "referenceSourceIds", "timeGroupT0State", "layoutMode", "timeMode",
+      "unitMode", "panelHeights", "channelPresentationOverrides", "customGroups", "timeGroupBySourceId", "workspaceBounds"];
+    const out = {};
+    for (const k of keys) out[k] = plain(ww[k]);
+    out.activeView = shell.activeView;
+    return JSON.stringify(out);
+  });
+}
+
+const CHANNELS = [
+  { name: "V1", unit: "kV", phase: "A", amplitude: 100, frequencyHz: 50 },
+  { name: "I1", unit: "A", phase: "A", amplitude: 50, frequencyHz: 50 },
+];
+
+async function uploadRecording(page) {
+  const { cfg, dat } = syntheticComtrade({
+    station: "STN_A", date: "06/03/2026", startClock: "10:05:00.500000", triggerClock: "10:05:00.500000", rateHz: 1000, durationS: 0.2,
+    channels: CHANNELS, digital: [{ name: "DIG00", toggleAtS: 0.05 }],
+  });
+  await page.locator("#wwRdUploadBtn").first().click();
+  await page.locator("#uploadModalFile_0").setInputFiles({ name: "a.cfg", mimeType: "application/octet-stream", buffer: cfg });
+  await page.locator("#uploadModalFile_1").setInputFiles({ name: "a.dat", mimeType: "application/octet-stream", buffer: dat });
+  await page.locator("#uploadModalSubmitBtn").click();
+  await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
+  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item")).toHaveCount(1);
+}
+
+const PAGES = [
+  ["#mainNavRecordingDetailsBtn", "#pageRecordingDetails"],
+  ["#mainNavWaveformBtn", "#workspaceRow"],
+  ["#mainNavEventReconstructionBtn", "#pageEventReconstruction"],
+  ["#mainNavCalculatedChannelsBtn", "#pageCalculatedChannels"],
+  ["#mainNavAnalysisBtn", "#pageAnalysis"],
+  ["#mainNavComplianceBtn", "#pageCompliance"],
+  ["#mainNavCalculatorBtn", "#pageCalculator"],
+];
+
+test.describe("transitional navigation (owner decision O-6)", () => {
+  test("by default the preview entry and the standalone page are not exposed, and the legacy Table is untouched", async ({ page }) => {
+    await openApp(page, { gate: false });
+    // not merely hidden: the entry does not exist, so the DOM (and every other page's nav-order contract) is as before S1
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
+    await expect(page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label")).toHaveText([
+      "Recording Details", "Waveform", "Event Reconstruction", "Table", "Calculated Channels", "Analysis", "Compliance", "Calculator",
+    ]);
+    await expect(page.locator("#pageTable")).toBeHidden();
+    expect(await page.evaluate(() => wwTpPreviewEnabled())).toBe(false);
+
+    // the legacy Table entry still opens the Table sub-view of the Waveform page, exactly as before
+    await page.locator("#mainNavTableBtn").click();
+    await expect(page.locator("#workspaceRow")).toBeVisible();
+    await expect(page.locator("#viewTable")).toBeVisible();
+    await expect(page.locator("#mainNavTableBtn")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#pageTable")).toBeHidden();
+  });
+
+  test("?tablePage=1 opens the gate for a session, and nothing is persisted", async ({ page }) => {
+    await routeConfig(page);
+    await page.goto("/index.html?tablePage=1");
+    await expect(page.locator("#mainNavTablePageBtn")).toBeVisible();
+    await expect(page.locator("#mainNavTablePageBtn .shell-nav-label")).toHaveText("Table (preview)");
+    await page.goto("/index.html");
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
+  });
+
+  test("with the gate open the legacy Table entry still goes to the legacy sub-view, and the preview entry to the new page", async ({ page }) => {
+    await openApp(page, { gate: true });
+    await expect(page.locator("#mainNavTablePageBtn")).toBeVisible();
+    await expect(page.locator("#mainNavTableBtn")).toBeVisible();
+
+    await page.locator("#mainNavTableBtn").click();
+    await expect(page.locator("#viewTable")).toBeVisible();
+    await expect(page.locator("#pageTable")).toBeHidden();
+    await expect(page.locator("#mainNavTablePageBtn")).not.toHaveAttribute("aria-current", "page");
+
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    await expect(page.locator("#workspaceRow")).toBeHidden();
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#mainNavTableBtn")).not.toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.describe("standalone page registration, navigation and lifecycle", () => {
+  test("Table is its own page: own container, no Waveform toolbar or channel list, and every other page still navigates", async ({ page }) => {
+    await openTablePage(page);
+    expect(await page.evaluate(() => shell.currentPage)).toBe("table-page");
+    // the shared icon hydration treated the new nav entry like every other one (same painted-icon state as the legacy Table entry)
+    const icons = await page.evaluate(() => ["mainNavTablePageBtn", "mainNavTableBtn"].map((id) => {
+      const el = document.querySelector(`#${id} .shell-nav-icon`);
+      return { cls: el.className, style: el.getAttribute("style") || "", html: el.innerHTML };
+    }));
+    expect(icons[0]).toEqual(icons[1]);
+    expect(icons[0].style + icons[0].html).not.toBe("");
+
+    // no Waveform-specific UI is rendered in (or visible alongside) the Table page
+    await expect(page.locator("#wwToolbar")).toBeHidden();
+    await expect(page.locator("#pageTable #wwToolbar, #pageTable #channelGroups, #pageTable .channel-row--toggle, #pageTable .ww-chart")).toHaveCount(0);
+    for (const id of ["#wwCursorModeBtn", "#wwSplitViewBtn", "#timeModeToggle", "#layoutModeToggle"]) {
+      await expect(page.locator(`#pageTable ${id}`)).toHaveCount(0);
+    }
+    await expect(page.locator("#shellSidebarToggleBtn")).toBeHidden();   // the Waveform "Sources" drawer toggle is not offered
+
+    // every other page can still be entered from here, and each hides the Table page
+    for (const [nav, section] of PAGES) {
+      await page.locator(nav).click();
+      await expect(page.locator(section)).toBeVisible();
+      await expect(page.locator("#pageTable")).toBeHidden();
+      await expect(page.locator(nav)).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#mainNavTablePageBtn")).not.toHaveAttribute("aria-current", "page");
+      await page.locator("#mainNavTablePageBtn").click();
+      await expect(page.locator("#pageTable")).toBeVisible();
+      await expect(page.locator(section)).toBeHidden();
+    }
+  });
+
+  test("the page is hidden, never destroyed: its DOM survives navigation away and back", async ({ page }) => {
+    await openTablePage(page);
+    await addTables(page, 2);
+    const marker = await page.evaluate(() => { const el = document.querySelector('.ww-tp-table[data-fixture="1"]'); el.dataset.survived = "yes"; return document.getElementById("pageTable").children.length; });
+    await page.locator("#mainNavRecordingDetailsBtn").click();
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator('.ww-tp-table[data-fixture="1"]')).toHaveAttribute("data-survived", "yes");
+    expect(await page.evaluate(() => document.getElementById("pageTable").children.length)).toBe(marker);
+    expect(await page.evaluate(() => wwTp.entered)).toBe(true);
+  });
+
+  test("entering, using and leaving the Table page never changes Waveform, alignment, reference or other analysis state", async ({ page }) => {
+    await openApp(page, { gate: true });
+    await uploadRecording(page);
+    await page.locator("#mainNavWaveformBtn").click();
+    await expect(page.locator("#workspaceRow")).toBeVisible();
+    await page.locator('tr.channel-row--toggle[data-channel-kind="analog"][data-channel-name="V1"]').click();
+    await expect(page.locator(".ww-chart .plotly").first()).toBeVisible();
+    await page.locator("#wwCursorModeBtn").click();   // cursors on: a piece of Waveform state the Table must not touch
+    const before = await waveformSnapshot(page);
+    const beforeSize = await page.evaluate(() => ww.displayed.size);
+    expect(beforeSize).toBe(1);
+
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    await addTables(page, 3);
+    // drag the sidebar handle: page-local only
+    const handle = await page.locator("#wwTpSplitHandle").boundingBox();
+    await page.mouse.move(handle.x + 3, handle.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 103, handle.y + 200, { steps: 4 });
+    await page.mouse.up();
+    expect(await waveformSnapshot(page)).toBe(before);   // identical while the Table page is open
+
+    await page.locator("#mainNavWaveformBtn").click();
+    await expect(page.locator("#workspaceRow")).toBeVisible();
+    await expect(page.locator(".ww-chart .plotly").first()).toBeVisible();
+    expect(await waveformSnapshot(page)).toBe(before);   // and identical after switching back
+    await expect(page.locator('tr.channel-row--toggle[data-channel-name="V1"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#wwToolbar")).toBeVisible();   // Waveform's toolbar is restored
+  });
+});
+
+test.describe("toolbar structure and sidebar boundary", () => {
+  test("the compact toolbar has exactly the approved controls, in order, all unavailable for now", async ({ page }) => {
+    await openTablePage(page);
+    const items = await page.locator("#wwTpToolbar").locator("input, button").evaluateAll((els) => els.map((el) => ({
+      id: el.id, tag: el.tagName.toLowerCase(), label: el.getAttribute("aria-label") || el.textContent.trim(), disabled: el.disabled,
+    })));
+    expect(items).toEqual([
+      { id: "wwTpFromInput", tag: "input", label: "From timestamp", disabled: true },
+      { id: "wwTpToInput", tag: "input", label: "To timestamp", disabled: true },
+      { id: "wwTpApplyRangeBtn", tag: "button", label: "Apply", disabled: true },
+      { id: "wwTpResetRangeBtn", tag: "button", label: "Reset", disabled: true },
+      { id: "wwTpSynchroniseBtn", tag: "button", label: "Synchronise", disabled: true },
+      { id: "wwTpGoToTimeBtn", tag: "button", label: "Go to Time", disabled: true },
+      { id: "wwTpExportBtn", tag: "button", label: "Export", disabled: true },
+    ]);
+    // disabled controls read as inactive (not the global accent-coloured disabled button)
+    const bg = await page.locator("#wwTpExportBtn").evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg).toBe("rgba(0, 0, 0, 0)");
+    // compact: a single row, and none of the excluded controls
+    const box = await page.locator("#wwTpToolbar").boundingBox();
+    expect(box.height).toBeLessThan(60);
+    await expect(page.locator("#pageTable select, #pageTable [role=combobox], #pageTable input[type=number]")).toHaveCount(0);
+    // no clicks do anything
+    await page.locator("#wwTpExportBtn").click({ force: true });
+    await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", "0");
+  });
+
+  test("the sidebar is an empty integration boundary: no second channel list is built", async ({ page }) => {
+    await openTablePage(page);
+    const host = page.locator("#wwTpSidebarHost");
+    await expect(host).toHaveAttribute("data-integration-boundary", "table-channel-sidebar");
+    await expect(host.locator("table, details, summary, input[type=checkbox], .channel-row--toggle, .channel-color-dot")).toHaveCount(0);
+    await expect(host).toContainText("not connected");
+    // the existing Waveform sidebar and its registry are untouched
+    expect(await page.evaluate(() => document.querySelectorAll("#workspaceSidebar").length)).toBe(1);
+    await expect(page.locator("#pageTable #workspaceSidebar, #pageTable #channelGroups")).toHaveCount(0);
+  });
+
+  test("the empty state shows with no table, and no demonstration data is shipped in the production page", async ({ page }) => {
+    await openTablePage(page, { width: 1440, height: 900 });
+    await expect(page.locator("#wwTpWorkspace .ww-tp-empty")).toBeVisible();
+    await expect(page.locator("#wwTpWorkspace .ww-tp-empty")).toHaveText("No channels selected.");
+    await expect(page.locator(".ww-tp-table")).toHaveCount(0);
+    await expect(page.locator("#wwTpWorkspace table")).toHaveCount(0);
+    await evidence(page, "empty-1440x900");
+  });
+
+  test("the sidebar width is resizable with the shared handle and remembered separately from the other pages", async ({ page }) => {
+    await openTablePage(page, { width: 1440, height: 900 });
+    const before = await page.locator("#wwTpSidebar").boundingBox();
+    const handle = await page.locator("#wwTpSplitHandle").boundingBox();
+    await page.mouse.move(handle.x + 3, handle.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 83, handle.y + 300, { steps: 4 });
+    await page.mouse.up();
+    const after = await page.locator("#wwTpSidebar").boundingBox();
+    expect(Math.round(after.width - before.width)).toBe(80);
+    const stored = await page.evaluate(() => ({
+      table: localStorage.getItem("powerwave.shell.tableSidebarWidth"),
+      waveform: localStorage.getItem("powerwave.shell.workspaceSidebarWidth"),
+      er: localStorage.getItem("powerwave.shell.eventReconstructionSidebarWidth"),
+    }));
+    expect(stored.table).toBe(String(Math.round(after.width)));
+    expect(stored.waveform).toBeNull();
+    expect(stored.er).toBeNull();
+  });
+});
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`adaptive layout at ${viewport.name}`, () => {
+    test("zero, one, two, three and four-or-more tables follow the approved height rule", async ({ page }) => {
+      await openTablePage(page, viewport);
+
+      // 0 tables: empty state, nothing to size
+      let m = await measure(page);
+      expect(m.emptyDisplay).not.toBe("none");
+      expect(m.tables).toHaveLength(0);
+      record(viewport, 0, m);
+
+      // 1 table: fills the available content height; no outer scrolling needed (unless the minimum applies)
+      await addTables(page, 1);
+      m = await measure(page);
+      expect(m.emptyDisplay).toBe("none");
+      record(viewport, 1, m);
+      const oneExpected = Math.max(MIN_TABLE_HEIGHT, m.contentHeight);
+      expect(m.tables[0].height).toBeCloseTo(oneExpected, 0);
+      expect(m.tables[0].width).toBeCloseTo(m.contentWidth, 0);
+      if (m.contentHeight >= MIN_TABLE_HEIGHT) expect(m.scrollHeight).toBeLessThanOrEqual(m.clientHeight + 1);
+      await evidence(page, `one-${viewport.name}`);
+
+      // 2 tables: equal division of the available height, gap accounted for
+      await addTables(page, 1);
+      m = await measure(page);
+      record(viewport, 2, m);
+      const half = (m.contentHeight - GAP) / 2;
+      const twoExpected = Math.max(MIN_TABLE_HEIGHT, half);
+      expect(m.tables).toHaveLength(2);
+      expect(m.tables[0].height).toBeCloseTo(twoExpected, 0);
+      expect(m.tables[1].height).toBeCloseTo(twoExpected, 0);
+      expect(m.tables[1].top - m.tables[0].bottom).toBeCloseTo(GAP, 0);
+      if (half >= MIN_TABLE_HEIGHT) {
+        // under normal viewport conditions the two tables exactly fill the workspace: no outer scrolling
+        expect(m.tables[0].height + GAP + m.tables[1].height).toBeCloseTo(m.contentHeight, 0);
+        expect(m.scrollHeight).toBeLessThanOrEqual(m.clientHeight + 1);
+      } else {
+        // constrained viewport: minimum usable height wins and the OUTER container scrolls instead of crushing the tables
+        expect(m.tables[0].height).toBeCloseTo(MIN_TABLE_HEIGHT, 0);
+        expect(m.scrollHeight).toBeGreaterThan(m.clientHeight);
+      }
+      await evidence(page, `two-${viewport.name}`);
+
+      // 3 and 4+ tables: about half the workspace each, stacked vertically, outer workspace scrolls
+      for (const count of [3, 4, 6]) {
+        await removeTables(page);
+        await addTables(page, count);
+        m = await measure(page);
+        expect(m.tables).toHaveLength(count);
+        record(viewport, count, m);
+        const expected = Math.max(MIN_TABLE_HEIGHT, (m.contentHeight - GAP) / 2);
+        for (const t of m.tables) {
+          expect(t.height).toBeCloseTo(expected, 0);
+          expect(t.height).toBeGreaterThanOrEqual(MIN_TABLE_HEIGHT - 0.5);
+          expect(t.left).toBeCloseTo(m.tables[0].left, 0);        // one column: never horizontal
+          expect(t.width).toBeCloseTo(m.contentWidth, 0);
+        }
+        for (let i = 1; i < count; i++) expect(m.tables[i].top).toBeGreaterThan(m.tables[i - 1].top);
+        expect(m.overflowY).toBe("auto");
+        expect(m.scrollHeight).toBeGreaterThan(m.clientHeight);   // outer vertical scrolling enabled
+        expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth); // and no outer horizontal scrolling
+        expect(m.docScrollWidth).toBeLessThanOrEqual(m.innerWidth);
+        if (count === 3) {
+          // owner-UAT evidence: three tables at the top, then the outer workspace scrolled to its end (toolbar and sidebar stay put)
+          await evidence(page, `three-or-more-${viewport.name}`);
+          await page.evaluate(() => { const ws = document.getElementById("wwTpWorkspace"); ws.scrollTop = ws.scrollHeight; });
+          await evidence(page, `three-or-more-${viewport.name}-scrolled`);
+          await page.evaluate(() => { document.getElementById("wwTpWorkspace").scrollTop = 0; });
+        }
+      }
+    });
+  });
+}
+
+test.describe("scrolling and resizing", () => {
+  test("each table scrolls on its own; the toolbar and sidebar stay put while the workspace scrolls", async ({ page }) => {
+    await openTablePage(page, { width: 1440, height: 900 });
+    await addTables(page, 3);
+    const info = await page.evaluate(() => {
+      const tables = Array.from(document.querySelectorAll(".ww-tp-table-scroll"));
+      return tables.map((el) => ({ canY: el.scrollHeight > el.clientHeight, canX: el.scrollWidth > el.clientWidth, oy: getComputedStyle(el).overflowY, ox: getComputedStyle(el).overflowX }));
+    });
+    for (const t of info) { expect(t.canY).toBe(true); expect(t.canX).toBe(true); expect(t.oy).toBe("auto"); expect(t.ox).toBe("auto"); }
+
+    // scroll table 0 internally: the others and the workspace do not move
+    const moved = await page.evaluate(() => {
+      const scrolls = Array.from(document.querySelectorAll(".ww-tp-table-scroll"));
+      scrolls[0].scrollTop = 300; scrolls[0].scrollLeft = 500;
+      return { first: [scrolls[0].scrollTop, scrolls[0].scrollLeft], others: scrolls.slice(1).map((s) => [s.scrollTop, s.scrollLeft]), workspace: document.getElementById("wwTpWorkspace").scrollTop };
+    });
+    expect(moved.first[0]).toBeGreaterThan(0);
+    expect(moved.first[1]).toBeGreaterThan(0);
+    expect(moved.others).toEqual([[0, 0], [0, 0]]);
+    expect(moved.workspace).toBe(0);
+
+    // scroll the OUTER workspace: the toolbar and sidebar rectangles are unchanged, and table 0's own scroll is kept
+    const before = await measure(page);
+    const after = await page.evaluate(() => {
+      const ws = document.getElementById("wwTpWorkspace");
+      ws.scrollTop = ws.scrollHeight;
+      return { scrollTop: ws.scrollTop, inner: document.querySelector(".ww-tp-table-scroll").scrollTop };
+    });
+    expect(after.scrollTop).toBeGreaterThan(0);
+    expect(after.inner).toBe(300);
+    const scrolled = await measure(page);
+    expect(scrolled.toolbar).toEqual(before.toolbar);
+    expect(scrolled.sidebar).toEqual(before.sidebar);
+    expect(scrolled.tables[0].top).toBeLessThan(before.tables[0].top);   // the tables did move
+    // a real wheel gesture over a table scrolls that table (real input, not scrollTop writes)
+    await page.evaluate(() => { document.getElementById("wwTpWorkspace").scrollTop = 0; });
+    const box = await page.locator(".ww-tp-table-scroll").nth(1).boundingBox();
+    await page.mouse.move(box.x + 40, box.y + 40);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll(".ww-tp-table-scroll")[1].scrollTop)).toBeGreaterThan(0);
+  });
+
+  test("resizing the window recalculates table heights, and the page never overflows horizontally", async ({ page }) => {
+    await openTablePage(page, { width: 1440, height: 900 });
+    await addTables(page, 2);
+    const tall = await measure(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const short = await measure(page);
+    expect(short.tables[0].height).toBeLessThan(tall.tables[0].height);
+    expect(short.tables[0].height).toBeCloseTo((short.contentHeight - GAP) / 2, 0);
+    expect(short.tables[1].height).toBeCloseTo(short.tables[0].height, 0);
+    expect(short.docScrollWidth).toBeLessThanOrEqual(short.innerWidth);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const taller = await measure(page);
+    expect(taller.tables[0].height).toBeGreaterThan(tall.tables[0].height);
+    expect(taller.tables[0].height).toBeCloseTo((taller.contentHeight - GAP) / 2, 0);
+  });
+
+  test("changing the number of tables recalculates automatically, including back to the empty state", async ({ page }) => {
+    await openTablePage(page, { width: 1440, height: 900 });
+    await addTables(page, 1);
+    const one = await measure(page);
+    await addTables(page, 1);
+    const two = await measure(page);
+    expect(two.tables[0].height).toBeLessThan(one.tables[0].height);
+    await page.evaluate(() => document.querySelector('.ww-tp-table[data-fixture="1"]').remove());
+    await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", "1");
+    const backToOne = await measure(page);
+    expect(backToOne.tables[0].height).toBeCloseTo(one.tables[0].height, 0);
+    await removeTables(page);
+    expect((await measure(page)).emptyDisplay).not.toBe("none");
+  });
+
+  test("resizing the sidebar keeps the tables inside the remaining width: no outer horizontal overflow, internal scroll intact", async ({ page }) => {
+    await openTablePage(page, { width: 1366, height: 768 });
+    await addTables(page, 2, { rows: 40, cols: 80 });   // content far wider than the table box
+    for (const dx of [160, -240]) {
+      const handle = await page.locator("#wwTpSplitHandle").boundingBox();
+      await page.mouse.move(handle.x + 3, handle.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + 3 + dx, handle.y + 200, { steps: 5 });
+      await page.mouse.up();
+      const m = await measure(page);
+      const main = await page.locator("#wwTpMain").boundingBox();
+      expect(m.workspace.width).toBeCloseTo(main.width, 0);                       // the workspace keeps the whole remaining width
+      for (const t of m.tables) expect(t.width).toBeCloseTo(m.contentWidth, 0);   // tables track it
+      expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
+      expect(m.docScrollWidth).toBeLessThanOrEqual(m.innerWidth);
+      const innerScrolls = await page.evaluate(() => Array.from(document.querySelectorAll(".ww-tp-table-scroll")).map((el) => el.scrollWidth > el.clientWidth));
+      expect(innerScrolls).toEqual([true, true]);
+    }
+  });
+
+  test("a very wide table scrolls inside its own box and never widens the page", async ({ page }) => {
+    await openTablePage(page, { width: 1366, height: 768 });
+    await addTables(page, 1, { rows: 5, cols: 400 });
+    const m = await measure(page);
+    expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
+    expect(m.docScrollWidth).toBeLessThanOrEqual(m.innerWidth);
+    expect(m.tables[0].width).toBeCloseTo(m.contentWidth, 0);
+  });
+});
+
+test.describe("asset loading", () => {
+  test("both Table assets load with 200, in the right order, with no console errors or failed requests", async ({ page }) => {
+    const problems = [];
+    const responses = {};
+    page.on("console", (msg) => { if (msg.type() === "error") problems.push(`console: ${msg.text()}`); });
+    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+    page.on("requestfailed", (request) => problems.push(`requestfailed: ${request.url()}`));
+    page.on("response", (response) => { const url = response.url(); if (/table-page\.(js|css)$/.test(url)) responses[path.basename(url)] = response.status(); });
+    await openTablePage(page);
+    await addTables(page, 3);
+    await page.locator("#mainNavWaveformBtn").click();
+    await page.locator("#mainNavTablePageBtn").click();
+    expect(responses).toEqual({ "table-page.css": 200, "table-page.js": 200 });
+    expect(problems).toEqual([]);
+
+    // script order: table-page.js is a classic script AFTER the large inline script that declares the shared shell helpers
+    const order = await page.evaluate(() => {
+      const scripts = Array.from(document.scripts);
+      const tableIdx = scripts.findIndex((s) => /table-page\.js$/.test(s.src));
+      const inlineIdx = scripts.findIndex((s) => !s.src && s.textContent.includes("function shellSetCurrentPage"));
+      const sheets = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map((l) => l.getAttribute("href"));
+      return { tableIdx, inlineIdx, type: scripts[tableIdx] && scripts[tableIdx].type, sheets, tpDefined: typeof wwTpOnPageEntered };
+    });
+    expect(order.inlineIdx).toBeGreaterThanOrEqual(0);
+    expect(order.tableIdx).toBeGreaterThan(order.inlineIdx);
+    expect(order.type).toBe("");   // classic script, not a module
+    expect(order.sheets).toEqual(["theme.css", "table-page.css"]);
+    expect(order.tpDefined).toBe("function");
+    // the stylesheet really applied (not just fetched)
+    expect(await page.locator("#wwTpWorkspace").evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+  });
+
+  test("the shipped asset set serves the page with no 404s (Dockerfile COPY set, served standalone)", async ({ page, baseURL }) => {
+    // Serve ONLY what frontend/Dockerfile copies into the image (not the whole frontend/ directory) and load the page.
+    const root = path.resolve(__dirname, "..", "frontend");
+    const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
+    const copied = Array.from(dockerfile.matchAll(/^COPY\s+(\S+)\s+\/usr\/share\/nginx\/html\/(\S+)\s*$/gm)).map((m) => ({ src: m[1], dest: m[2] }));
+    const dests = new Set(copied.map((c) => c.dest.replace(/\/$/, "")));
+    expect(dests.has("table-page.js")).toBe(true);
+    expect(dests.has("table-page.css")).toBe(true);
+    const mime = { ".js": "application/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
+    const missing = [];
+    // Same origin as the normal run (secure context, allowed by the backend CORS list), but every request is answered from the
+    // Dockerfile COPY set only, so anything the image would not contain 404s here.
+    await page.route(`${baseURL}/**`, async (route) => {
+      const rel = decodeURIComponent(new URL(route.request().url()).pathname.replace(/^\//, "")) || "index.html";
+      const topLevel = rel.split("/")[0];
+      const shipped = dests.has(rel) || dests.has(topLevel);
+      const file = path.join(root, rel);
+      if (!shipped || !fs.existsSync(file) || !fs.statSync(file).isFile()) { missing.push(rel); return route.fulfill({ status: 404, body: "" }); }
+      if (rel === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };` });
+      return route.fulfill({ status: 200, contentType: mime[path.extname(rel)] || "application/octet-stream", body: fs.readFileSync(file) });
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/index.html");
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    await addTables(page, 2);
+    expect((await measure(page)).tables).toHaveLength(2);
+    expect(missing.filter((rel) => !/favicon|\.map$/.test(rel))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

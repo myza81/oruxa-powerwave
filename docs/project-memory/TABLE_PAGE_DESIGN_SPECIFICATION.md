@@ -1,7 +1,9 @@
 # Table Page — Design Specification
 
 Authoritative reference for every Table-redesign implementation slice (S1 onward). Established by Slice S0
-(2026-12-04, [TABLE_PAGE_REDESIGN_S0_2026-12-04.md](TABLE_PAGE_REDESIGN_S0_2026-12-04.md)). Governing decisions:
+(2026-12-04, [TABLE_PAGE_REDESIGN_S0_2026-12-04.md](TABLE_PAGE_REDESIGN_S0_2026-12-04.md)); updated by Slice S1
+(2026-12-04, [TABLE_PAGE_REDESIGN_S1_2026-12-04.md](TABLE_PAGE_REDESIGN_S1_2026-12-04.md)), which records the approval of O-1, O-2, O-6
+and O-9 ([DEC-221 Amendment 1](DECISIONS.md#amendment-1-2026-12-04-slice-s1--o-1d4-o-2d3-o-6-and-o-9-approved)) and the implemented shell. Governing decisions:
 [DEC-221](DECISIONS.md#dec-221--table-page-redesign-governing-decisions-d1d10-standalone-table-page-numerical-display-grouping-timestamp-calculated-channel-missing-value-and-sidebar-reuse-rules)
 and [DEC-079 Amendment 1](DECISIONS.md#amendment-1-2026-12-04--standalone-table-page-multiple-and-synchronised-tables-sidebar-driven-columns-table-page-redesign-d1).
 
@@ -84,13 +86,15 @@ Use the number of **resulting displayed tables** (not uploaded recordings, not a
 Each table keeps its own internal scroll. Toolbar and sidebar stay outside the scrolling workspace. Recalculate on
 workspace resize or table-count change. No user-facing height controls.
 
-- **[PROPOSAL]** CSS-first: the table workspace is a size container (`container-type: size`); each table's height is a
-  `clamp()` of `cqh` terms driven by a `--ww-table-count` custom property.
-- **[PROPOSAL]** Minimum table height **240 px**, provisional, subject to UAT.
-- **[FACT]** `cqh` verified in this repository's test browser (Chromium 151): `CSS.supports("height","50cqh")` is true and
-  50 cqh of a 400 px container resolves to 200 px. Firefox and WebKit are **not installed** in this environment, so their
-  support is **not locally verified**; the application already uses `container-type: inline-size` in two places.
-  **[PROPOSAL]** a `@supports not (height: 1cqh)` fallback using `vh`-based sizing.
+- **[FACT, S1 — supersedes the S0 `cqh` proposal]** Implemented as **plain CSS flexbox**, with no container query, no `vh` and no JavaScript
+  height arithmetic: the workspace (`#wwTpWorkspace`) is the single outer scroll container (`flex: 1 1 0; min-height: 0`, so its content
+  height is definite); each table has `flex: 0 0 calc((100% - gap) / 2)`; with exactly one table `flex-basis: 100%`; the number of
+  tables is mirrored as `data-table-count` by a child-list observer. Two tables therefore exactly fill the workspace; three or more are
+  the same half-height, so the *outer* container scrolls. A fallback is not needed: nothing newer than flexbox `gap` is used.
+  Browser baseline and the measured heights: [TABLE_PAGE_REDESIGN_S1_2026-12-04.md](TABLE_PAGE_REDESIGN_S1_2026-12-04.md), section 5.
+- **[PROPOSAL]** Minimum table height **240 px** — implemented as `--ww-tp-min-table-height`, still **provisional, subject to owner UAT**.
+- **[FACT]** (S0, retained as a finding) `cqh` works in this repository's test browser (Chromium 151) but Firefox and WebKit are not
+  installed here, so it was never locally verified there; that is why S1 does not depend on it.
 
 ### 3.3 Terminology and notation [DECISION — existing standing rules]
 
@@ -166,7 +170,8 @@ synchronisation *presentation* state but never redefines authoritative timestamp
   sources have their own bucket with a date-neutral, unwrapped axis and never group with absolute sources.
 - Time-of-Day-only recordings and elapsed-only recordings never form absolute groups.
 
-**[PROPOSAL, owner approval requested — O-2]** *Table grouping policy.* The Table's synchronisation groups **are** the
+**[DECISION, approved 2026-12-04 (O-2)]** *Table grouping policy* (DEC-221 Amendment 1; the text below is the S0 formulation, now approved
+for the group-membership and filtering rules; Time-of-Day handling stays open as O-7). The Table's synchronisation groups **are** the
 authoritative time groups (same endpoint, same data). Membership is never recomputed for the Table. Presentation and row
 generation are separate: a member with **no active column** contributes **no rows and no data retrieval**; a group with
 exactly one member that has active columns shows an ordinary single table. Consequently, in the worked example A and C
@@ -175,11 +180,16 @@ finds coincident timestamps. The user-controlled **Synchronise** action decides 
 Consistency with the Waveform model is the preferred direction and no genuine ambiguity remains except Time-of-Day
 handling (O-7).
 
-### 6.2 Timestamp coincidence criterion (D4) — **[OPEN O-1]**
+### 6.2 Timestamp coincidence criterion (D4) — **[DECISION, approved 2026-12-04 (O-1); algorithm is S5]**
 
-**Not decided.** [PROPOSAL, owner approval required before any merge algorithm is implemented.]
+**[DECISION]** (DEC-221 Amendment 1): exact integer-nanosecond timestamp keys, **no tolerance**; never float64 epoch equality, never the
+300 ns calculated-channel tolerance, never microsecond rounding; no interpolation, resampling, averaging, snapping or substitution; native
+sample identity preserved; duplicate keys within a recording are detected and **never** silently overwritten, discarded or collapsed.
+**[OPEN, required before S5 implementation]** the explicit handling of unsupported timestamp precision and of timestamp collisions (the
+`[PROPOSAL]` below — duplicates stay on their own rows in native order — is the starting point, not yet approved). **Nothing is
+implemented before S5.** Integer-nanosecond keys do not imply nanosecond measurement accuracy.
 
-*Recommendation:* **exact integer-nanosecond instant.** Key = `start_utc_µs × 1000 + round(elapsed_s × 1e9)`, computed in
+*Basis of the decision (S0 analysis, retained):* **exact integer-nanosecond instant.** Key = `start_utc_µs × 1000 + round(elapsed_s × 1e9)`, computed in
 the integer domain from `source_timestamp_utc()` (shared authority) and the native elapsed time. Two native samples share
 a row if and only if their keys are equal. No tolerance. A row's timestamp is the native timestamp of every sample on it
 (identical by construction); no sample moves. Samples with different keys never share a row — near-misses occupy adjacent
@@ -371,7 +381,12 @@ modules. 82 backend test files read it as text. The production image copies name
 declaration in one classic script is visible by name to a classic script loaded after it (the existing browser specs
 already read `wwTable`, `ww` this way).
 
-**Recommended bounded extraction:**
+**[DECISION, approved 2026-12-04 (O-9); [FACT] as implemented in S1]** the organisation below, with the Dockerfile `COPY` lines. Final
+S1 organisation and asset-loading approach: [TABLE_PAGE_REDESIGN_S1_2026-12-04.md](TABLE_PAGE_REDESIGN_S1_2026-12-04.md), section 6.
+Cache behaviour: no cache-busting token was added (no build step; `theme.css`/`theme.js` are served the same way) and the page degrades
+safely if a stale `table-page.js` meets a newer `index.html`; see the record.
+
+**Bounded extraction (approved):**
 - New files **`frontend/table-page.js`** (classic script) and **`frontend/table-page.css`** — Table-page-specific logic and
   styles only. No framework, no module system, no build step.
 - Loaded by one `<script src="table-page.js">` placed **immediately after** the main inline script, so shared helpers
@@ -382,22 +397,22 @@ already read `wwTable`, `ww` this way).
   and PROD would 404); new static tests that read the new files (existing tests are unaffected); cache behaviour decided
   (an `index.html` newer than a cached `table-page.js` is the failure to avoid).
 - Playwright serves the whole `frontend/` directory, so no test-harness change is needed.
-- Unchanged: the existing `wwTable` Canonical Table View module stays in `index.html` until the owner decides its fate
-  (**[OPEN O-6]**).
+- Unchanged: the existing `wwTable` Canonical Table View module stays in `index.html`. **[DECISION, O-6 approved]** it is retired only
+  after the standalone page reaches parity and receives owner UAT approval; `/sources/{id}/table` and Split View are preserved.
 
 ## 13. Outstanding decisions
 
 | # | Decision | Mode | Needed before |
 |---|---|---|---|
-| O-1 | D4 coincidence criterion (recommend exact integer-ns key) | ANALYSIS | S5 |
-| O-2 | D3 Table grouping policy (recommend: authoritative groups, presentation-only filtering) | ANALYSIS | S5 (also shapes S1 state) |
+| O-1 | D4 coincidence criterion — **APPROVED 2026-12-04**: exact integer-ns key, no tolerance. Still open before S5: explicit handling of unsupported precision and timestamp collisions | closed (decision) / OPEN (collision handling) | collision handling before S5 |
+| O-2 | D3 Table grouping policy — **APPROVED 2026-12-04**: consume authoritative workspace-level groups; inactive members contribute nothing | closed | — |
 | O-3 | D9 non-finite display/export tokens (recommend `NaN`/`Inf`; alternative `null`) | COMPARISON | S3 (display), S6 (export) |
 | O-4 | D2 visible digit noise (e.g. `12.700000000000001`) acceptable on screen? | UAT | S3 |
 | O-5 | Time-column text: canonical UTC instant formatted with the display formatter; precision shown (µs; ns when present) | ANALYSIS | S3 |
-| O-6 | Fate of the existing Canonical Table View UI (`#viewTable`, `wwTable`) | ANALYSIS | S1 |
+| O-6 | Fate of the existing Canonical Table View UI — **APPROVED 2026-12-04**: progressive replacement; retire only after parity + owner UAT; API/Split View preserved | closed | — (retirement gate: parity + UAT) |
 | O-7 | Time-of-Day groups: may Table synchronise them (engine groups them; date-neutral Go-to-Time)? | ANALYSIS | S4 |
 | O-8 | External-benchmark governance clarification (non-blocking; see S0 record §10) | — | — |
-| O-9 | Frontend asset loading / cache strategy (Dockerfile COPY, cache-busting) | ANALYSIS | S1 |
+| O-9 | Frontend asset organisation and Dockerfile — **APPROVED 2026-12-04** (bounded; implemented in S1). Cache-busting: none added, see the S1 record | closed | — |
 | O-10 | Performance acceptance targets (§8.2) | ANALYSIS | S3 |
 | O-11 | Confirm "reference button/badge" = the recording "Reference" badge + PU reference status (§3.1) | ANALYSIS | S2a |
 | O-12 | Coordination with the unmerged `integration/calculated-channels-ic01` Available Channels navigator | — | S2a |
@@ -405,7 +420,7 @@ already read `wwTable`, `ww` this way).
 ## 14. Implementation roadmap (refined by S0)
 
 Phase 0 roadmap retained; adjustments are driven only by verified dependencies — see the S0 record §9 for the reasoning.
-S1 shell (+ Dockerfile, loader, O-6, O-9) → **S2a** shared sidebar adaptation, zero Waveform change (gate: S0 sidebar
+S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally, awaiting owner UAT — S2a is not authorised by S1]** → **S2a** shared sidebar adaptation, zero Waveform change (gate: S0 sidebar
 baseline + HCG specs; **dependency O-12**) → S2b Table-specific selection → **S3** independent virtualised tables and
 additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → S4 Time Range /
 Go to Time (D6; O-7) → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard

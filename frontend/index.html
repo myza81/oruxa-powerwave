@@ -11024,6 +11024,9 @@
         }
             .recording-time-reference { width: auto; max-width: 100%; min-width: 180px; }
 </style>
+<!-- Standalone Table page (Table Page Redesign S1): its own stylesheet, loaded after the inline block so it can rely on
+     every shared token and class defined above. Every selector in it is scoped to #pageTable / #wwTp* / .ww-tp-*. -->
+<link rel="stylesheet" href="table-page.css">
 </head>
 <body>
     <!-- ==================================================================
@@ -12052,6 +12055,48 @@
                  reset backend capability (resetToNewWorkspace()) is
                  preserved; only the frontend Start New Workspace button
                  is removed per owner direction. -->
+
+            <!-- Table Page Redesign S1 (DEC-221, DEC-079 Amendment 1): the standalone Table page. Its own page, not a
+                 sub-view of the Waveform workspace: it has its own container, toolbar and lifecycle (hidden, never
+                 destroyed), mirrors the Workspace Row structure (sidebar / resize handle / main) and shares nothing
+                 with Waveform state. S1 delivers the shell only -- layout, toolbar structure and the sidebar region;
+                 data, channel activation, time range, synchronisation and export are later slices, and their controls
+                 are rendered disabled. Styles: table-page.css. Logic: table-page.js. Reached through the
+                 development-stage #mainNavTablePageBtn only, which table-page.js creates when the release gate is on. -->
+            <section id="pageTable" aria-label="Table" hidden>
+                <!-- Prepared integration boundary for the channel sidebar. It is deliberately EMPTY: the existing
+                     Waveform sidebar renderer is adapted for this context in S2a and Table-specific activation is S2b.
+                     No second channel list is built here. -->
+                <aside id="wwTpSidebar" aria-label="Table channels">
+                    <div id="wwTpSidebarHost" data-integration-boundary="table-channel-sidebar">
+                        <p class="empty-state">Channel selection is not connected in this preview.</p>
+                    </div>
+                </aside>
+                <div class="shell-split-handle" id="wwTpSplitHandle" role="separator" aria-orientation="vertical" aria-label="Resize Table channels panel" tabindex="-1"></div>
+                <div id="wwTpMain" role="region" aria-label="Table workspace">
+                    <!-- Final control set (owner-approved): time range (From / To, Apply, Reset), Synchronise, Go to Time,
+                         Export. Time range and Go to Time arrive in S4, Synchronise in S5, Export in S6; until then each is
+                         disabled so nothing here looks operational. -->
+                    <div class="ww-toolbar" id="wwTpToolbar" role="toolbar" aria-label="Table controls">
+                        <div class="ww-tp-range" role="group" aria-label="Time range">
+                            <input type="text" class="ww-tp-time-input" id="wwTpFromInput" placeholder="From" aria-label="From timestamp" autocomplete="off" disabled>
+                            <input type="text" class="ww-tp-time-input" id="wwTpToInput" placeholder="To" aria-label="To timestamp" autocomplete="off" disabled>
+                            <button type="button" id="wwTpApplyRangeBtn" title="Not available yet" disabled>Apply</button>
+                            <button type="button" id="wwTpResetRangeBtn" title="Not available yet" disabled>Reset</button>
+                        </div>
+                        <span class="toolbar-spacer"></span>
+                        <button type="button" id="wwTpSynchroniseBtn" title="Not available yet" disabled>Synchronise</button>
+                        <button type="button" id="wwTpGoToTimeBtn" title="Not available yet" disabled>Go to Time</button>
+                        <button type="button" id="wwTpExportBtn" title="Not available yet" disabled>Export</button>
+                    </div>
+                    <!-- The single OUTER scroll container; every table inside scrolls on its own. Tables are appended as
+                         `section.ww-tp-table > .ww-tp-table-scroll` by later slices; data-table-count (kept by
+                         table-page.js) drives the one-table and empty-state layout rules in table-page.css. -->
+                    <div id="wwTpWorkspace" data-table-count="0" role="region" aria-label="Tables">
+                        <p class="empty-state ww-tp-empty">No channels selected.</p>
+                    </div>
+                </div>
+            </section>
 
             <!-- Phase 5A (DEC-047): Calculated Channels -- a sibling of
                  Workspace Row/Recordings, toggled via shellSetCurrentPage()
@@ -17177,6 +17222,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (
                 page !== "waveform" &&
                 page !== "event-reconstruction" &&
+                page !== "table-page" &&
                 page !== "calculated-channels" && page !== "data-preparation" &&
                 page !== "analysis" && page !== "compliance" &&
                 page !== "calculator" && page !== "recording-details"
@@ -17192,6 +17238,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             document.getElementById("pageAnalysis").hidden = page !== "analysis";
             document.getElementById("pageCompliance").hidden = page !== "compliance";
             document.getElementById("pageCalculator").hidden = page !== "calculator";
+            // Table Page Redesign S1: the standalone Table page -- same hide/show lifecycle, own page container.
+            document.getElementById("pageTable").hidden = page !== "table-page";
             // Phase 3B-UAT8 fix: the active-state CSS rule
             // (`.shell-nav-item[aria-current="page"]`) always expected
             // the token "page" (the ARIA APG convention for a current
@@ -17213,6 +17261,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             setShellNavCurrent("mainNavComplianceBtn", page === "compliance");
             setShellNavCurrent("mainNavCalculatorBtn", page === "calculator");
             setShellNavCurrent("mainNavTableBtn", page === "waveform" && shell.activeView === "table");
+            if (document.getElementById("mainNavTablePageBtn")) setShellNavCurrent("mainNavTablePageBtn", page === "table-page");   // the entry exists only while the Table (preview) gate is on
 
             if (page === "analysis") {
                 wwRenderAnalysisPage();
@@ -17269,6 +17318,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }
             if (page === "event-reconstruction") {
                 wwErOnPageEntered();
+            }
+            // table-page.js is a separate classic script loaded after this one; a stale cached index.html/table-page.js
+            // pair must degrade to "page shown, nothing initialised", never throw.
+            if (page === "table-page" && typeof wwTpOnPageEntered === "function") {
+                wwTpOnPageEntered();
             }
             if (page === "calculated-channels") {
                 // Cheap re-render from already-held state (ww.calculatedChannels/
@@ -69983,5 +70037,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // call here, so a fresh page load fetches sources exactly once.
         checkApiHealth();
     </script>
+    <!-- Standalone Table page (Table Page Redesign S1). A classic script that MUST stay after the main inline script above:
+         it calls shellSetCurrentPage(), shellCreateHorizontalSplit() and the SHELL_WORKSPACE_SIDEBAR_* constants declared there. -->
+    <script src="table-page.js"></script>
 </body>
 </html>

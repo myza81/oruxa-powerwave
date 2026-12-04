@@ -1,0 +1,108 @@
+// Standalone Table page (Table Page Redesign, Slice S1): page shell, navigation entry and page-local state boundary.
+//
+// A classic script (no module system, no build step) loaded by index.html IMMEDIATELY AFTER its main inline script, so the
+// shared shell helpers it uses -- shellSetCurrentPage(), shellCreateHorizontalSplit() and the SHELL_WORKSPACE_SIDEBAR_*
+// limits -- are already declared. index.html keeps only the page markup, the two asset tags and the lifecycle hooks in
+// shellSetCurrentPage(); everything Table-page-specific lives here and in table-page.css.
+//
+// S1 scope, deliberately small: the shell and its layout. There is NO channel activation, no data retrieval, no sample
+// rendering, no time filtering, no synchronisation and no export here -- those are later slices, and the toolbar controls
+// that belong to them are rendered disabled in the markup. This file never reads or writes the Waveform's `ww` state, the
+// signal catalogue or any recording data: the page is a standalone, hide/show page like Event Reconstruction.
+//
+// Transitional exposure (owner decision O-6): the page is reachable only through a development-stage "Table (preview)"
+// navigation entry, which stays hidden unless the release gate below is on. The existing Table sub-view of the Waveform
+// page (#viewTable, wwTable*) and its Main Sidebar Menu entry (#mainNavTableBtn) are untouched.
+
+// Release gate. Closed by default in every environment: no deployment emits the flag, so normal users see no change.
+// Open for a development / UAT session either by `featureFlags.tablePage === true` in config.js or by `?tablePage=1`
+// on the page URL (read once at load; nothing is persisted). Retired together with the preview entry when the standalone
+// page replaces the legacy Table sub-view.
+function wwTpPreviewEnabled() {
+    const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
+    if (flags && flags.tablePage === true) return true;
+    try {
+        return new URLSearchParams(window.location.search).get("tablePage") === "1";
+    } catch (error) {
+        return false;
+    }
+}
+
+// Page-local state boundary. S1 holds only what the shell itself needs; the later-slice state (active channels, column
+// order and widths, applied time range, synchronisation mode, scroll positions, retrieval and render caches) is added by
+// the slice that implements it. Nothing here is shared with Waveform state, and nothing is persisted by this script.
+const wwTp = {
+    previewEnabled: false,
+    entered: false,          // true once the page has been shown at least once (the DOM is created once and only hidden after)
+    sidebarSplit: null,      // the shared split helper's handle for the sidebar region width
+    layoutObserver: null,
+};
+
+const WW_TP_SIDEBAR_WIDTH_STORAGE_KEY = "powerwave.shell.tableSidebarWidth";
+
+// Number of displayed tables = the .ww-tp-table children of the workspace. Mirrored as data-table-count so the CSS can pick
+// the one-table / empty-state rules without :has() or JavaScript height arithmetic. Re-run by a childList observer, so a
+// later slice only appends / removes tables.
+function wwTpSyncLayoutState() {
+    const workspace = document.getElementById("wwTpWorkspace");
+    if (!workspace) return;
+    const count = workspace.querySelectorAll(":scope > .ww-tp-table").length;
+    if (workspace.getAttribute("data-table-count") !== String(count)) workspace.setAttribute("data-table-count", String(count));
+}
+
+// Called by shellSetCurrentPage() each time the page is entered. Cheap and idempotent: the page is hidden, never
+// destroyed, so re-entering rebuilds nothing and refetches nothing.
+function wwTpOnPageEntered() {
+    wwTp.entered = true;
+    wwTpSyncLayoutState();
+}
+
+// The development-stage "Table (preview)" entry of the Main Sidebar Menu (Table Page Redesign S1, owner decision O-6). It is
+// CREATED here, only while the release gate is on, so with the gate closed -- every environment today -- the application's DOM is
+// exactly what it was before this slice (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item
+// markup and the shared icon registry, and sits immediately after the legacy Table entry, which it never replaces.
+function wwTpCreateNavEntry() {
+    const legacy = document.getElementById("mainNavTableBtn");
+    if (!legacy || document.getElementById("mainNavTablePageBtn")) return null;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shell-nav-item";
+    button.id = "mainNavTablePageBtn";
+    button.title = "Table (preview)";
+    const icon = document.createElement("span");
+    icon.className = "shell-nav-icon";
+    icon.setAttribute("data-ww-icon", "PAGE_TABLE");
+    const label = document.createElement("span");
+    label.className = "shell-nav-label";
+    label.textContent = "Table (preview)";
+    button.append(icon, label);
+    legacy.after(button);
+    wwSetToolIcon(icon, "PAGE_TABLE");
+    return button;
+}
+
+(function wwTpInit() {
+    const workspace = document.getElementById("wwTpWorkspace");
+    if (!workspace) return;   // a stale cached index.html without the page markup: do nothing, never throw
+
+    wwTp.previewEnabled = wwTpPreviewEnabled();
+    if (wwTp.previewEnabled) {
+        const navButton = wwTpCreateNavEntry();
+        if (navButton) navButton.addEventListener("click", () => shellSetCurrentPage("table-page"));
+    }
+
+    wwTpSyncLayoutState();
+    wwTp.layoutObserver = new MutationObserver(wwTpSyncLayoutState);
+    wwTp.layoutObserver.observe(workspace, { childList: true });
+
+    // Sidebar width: the same reusable helper and limits as the Waveform and Event Reconstruction sidebars, with its own
+    // remembered width. The tables workspace is a flex:1 sibling, so it keeps the remaining width with no onResize work.
+    wwTp.sidebarSplit = shellCreateHorizontalSplit({
+        handleEl: document.getElementById("wwTpSplitHandle"),
+        panelEl: document.getElementById("wwTpSidebar"),
+        min: SHELL_WORKSPACE_SIDEBAR_MIN_WIDTH,
+        max: SHELL_WORKSPACE_SIDEBAR_MAX_WIDTH,
+        defaultWidth: SHELL_WORKSPACE_SIDEBAR_DEFAULT_WIDTH,
+        storageKey: WW_TP_SIDEBAR_WIDTH_STORAGE_KEY,
+    });
+})();

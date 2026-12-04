@@ -8,9 +8,21 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-04** — Table Page Redesign Slice S0 complete with conditions (first section below); earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-04** — Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S1 (2026-12-04)
+
+[DONE] S1 (standalone page shell and adaptive layout) implemented locally on `feature/table-s1-standalone-shell-20261204`, worktree `.local-data/table-s1`, stacked on the unmerged S0 commit `1498380`; local, unpushed. Record: [TABLE_PAGE_REDESIGN_S1_2026-12-04.md](TABLE_PAGE_REDESIGN_S1_2026-12-04.md). Owner approvals O-1, O-2, O-6, O-9: [DEC-221 Amendment 1](DECISIONS.md#amendment-1-2026-12-04-slice-s1--o-1d4-o-2d3-o-6-and-o-9-approved).
+
+[DECISION] Do not start S2a (or anything later) without explicit owner approval; S1 UAT is not that approval. The production merge algorithm (S5) is still not authorised to be built before the collision / unsupported-precision handling is approved.
+
+- What exists: `#pageTable` + `frontend/table-page.js` / `.css`, "Table (preview)" nav entry created by `table-page.js` only while the gate is on (gate: `featureFlags.tablePage` or `?tablePage=1`; closed everywhere by default, entry absent from the DOM then), disabled toolbar, empty sidebar boundary, flexbox adaptive layout, `Dockerfile` COPY lines, `backend/tests/test_frontend_table_page_shell.py`, `browser-tests/table-page-shell.spec.js`, evidence in `evidence/table-s1/`.
+- Gotchas: layout fixtures exist only in the browser spec (`addTables`); set `TABLE_S1_EVIDENCE_DIR` to regenerate the screenshots and `layout-measurements.json` (otherwise a run leaves the tree clean); the asset test serves the page from the Dockerfile COPY set only, so adding a new frontend asset without a `COPY` line fails it; `index.html` is LF in the tree (Edit tool is safe); a backgrounded `pytest … &` inside a backgrounded Bash call exits at once — use one `run_in_background` call without the inner `&`.
+- Concurrent work: `integration/calculated-channels-ic01` (local only, base `f120f9b`) merges cleanly with S1 in a read-only trial; coordinate it before S2a (O-12).
+
+[NEXT] Owner UAT of S1 on the preview (`?tablePage=1`): navigation, toolbar vs the mockup, workspace use, adaptive heights (1 / 2 / ≥ 3), independent scrolling, resize, Waveform unchanged, legacy Table handling; confirm the 240 px minimum; check Firefox/Safari. Then decisions O-11/O-12 before S2a.
 
 ## Table Page Redesign — Slice S0 (2026-12-04)
 
