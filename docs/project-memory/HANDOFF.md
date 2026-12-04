@@ -8,15 +8,19 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-03** — Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
+Last updated: **2026-12-04** — HCG Slice 1 UAT Refinement 01 accepted by the owner (PR #22, `8efeec6`, first section below); earlier on 2026-12-03: Recording Timestamp Verification closed with owner UAT pass with conditions (baseline `c1ee20b`); RMS Waveform Toggle implementation closed with conditional owner UAT acceptance (PR #17 `93f8e62` plus the closing PR #18; first section below); R2 and R3 accepted; `main` is `f120f9b`. Earlier engineering handoffs follow.
 
 ---
 
-## Hierarchical Channel Grouping, Slice 1 — UAT refinement 01 (2026-12-04)
+## Hierarchical Channel Grouping, Slice 1 — UAT Refinement 01: owner UAT pass (2026-12-04)
 
-[BUILT] `feature/hcg-s1-uat-refinement-01` in worktree `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`, from `f329ac5`; frontend only (`frontend/index.html`, tests, evidence). Flat quantity groups directly under the recording, no metadata block, no card, no painted Channel heading. Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md](HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md). Focused verification 112 passed / 1 baseline failure (`sampling-rate-format:24`).
+[DONE] **IMPLEMENTATION COMPLETE — OWNER UAT PASS.** PR #22 merged as **`8efeec6`** (CI green; DEV deployment run `47245841359` succeeded; `/health` `8efeec6`; served `index.html` byte-identical to `main`, SHA-256 `05a152de6f6fd21f...`). Owner UAT on DEV `8efeec6`: 10 passed, 0 failed, 0 not tested, no additional observations. Waveform Available Channels only; frontend only. Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md](HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md).
 
-[NEXT] Owner review (stopped before push / merge / deploy). Gotcha: a static test finds CSS rules by selector text, so a new `#channelGroups .group-body {…}` rule shadowed the base `.group-body` rule; scoped rules use `:is(...)`. The earlier `acc01a5` branch `feature/hcg-s1-rd-label-simplify` (Recording Details label) is separate and not included.
+[DECISION] (owner) The delivered Waveform Available Channels visual design is the **reference for subsequent hierarchical channel-list enhancements**. DEC-220 and Amendment 1 preserved (Amendment 1 still not implemented).
+
+[VERIFIED] As reported: focused browser run 112 passed / 1 failed (known baseline `sampling-rate-format.spec.js:24`); four affected static test files 43 passed; no full backend / full browser run. Responsiveness (UAT item 10) is practical owner acceptance on DEV; formal performance measurements are **not** claimed verified.
+
+[NEXT] (1) `acc01a5` (`feature/hcg-s1-rd-label-simplify`, Recording Details label) is separate, not in PR #22, not covered by this UAT: needs explicit owner review. (2) No further HCG implementation is approved yet; the next approved enhancement uses the accepted design as its reference. (3) The acceptance documentation commit is local and unpushed; consolidate it with the next approved implementation. PROD not touched. Gotcha (unchanged): a static test finds CSS rules by selector text, so a new `#channelGroups .group-body {…}` rule shadowed the base `.group-body` rule; scoped rules use `:is(...)`.
 
 ## Hierarchical Channel Grouping, Slice 1 — merged and deployed to DEV (2026-12-03)
 

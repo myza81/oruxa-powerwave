@@ -1,10 +1,42 @@
 # Hierarchical Channel Grouping — Slice 1, UAT refinement 01 (Waveform Available Channels)
 
-**Date:** 2026-12-04. **Status:** IMPLEMENTED LOCALLY, AWAITING OWNER REVIEW. Not pushed, merged or deployed.
+**Date:** 2026-12-04. **Status:** **IMPLEMENTATION COMPLETE — OWNER UAT PASS.** Merged (PR #22, `8efeec6`) and deployed to DEV; owner UAT on DEV `8efeec6`: 10 passed, 0 failed, 0 not tested (see [Integration, DEV deployment and owner acceptance](#integration-dev-deployment-and-owner-acceptance)). The sections after that one are the implementation record as written before review and are kept unchanged.
 **Branch / worktree:** `feature/hcg-s1-uat-refinement-01`, `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`.
 **Base:** `f329ac5` = accepted main and DEV baseline `eef2df2` (PR #21) plus the pending deployment-record documentation commit. Governing decision: [DEC-220](DECISIONS.md#dec-220--hierarchical-channel-grouping-fixed-event-date--substation--recording-navigation-and-its-common-event-date-convention) (structure, sticky headers, expansion and the event-date convention are unchanged by this refinement); [DEC-218](DECISIONS.md#dec-218--approved-decisions-are-binding-agents-consult-them-before-acting-and-preserve-them-agent-governance) applied.
 
 Owner instruction: after reviewing the Waveform Analysis sidebar on DEV, refine it into a cleaner, more compact and visually continuous tree, following the owner-approved mockup. Frontend presentation only.
+
+## Integration, DEV deployment and owner acceptance
+
+**Integration.** [DONE] PR #22 (`feature/hcg-s1-uat-refinement-01`: functional `d640e60`, refinement record `4064d12`, and the pending deployment-record documentation `f329ac5`; it excludes the separate `acc01a5`) merged into `main` as merge commit **`8efeec6`**. CI was green on the PR and on the push to `main`. The automatic DEV deployment (run `47245841359`) succeeded: `/health` reports `8efeec6`; `/config.js` carries `featureFlags: { nominalFrequencyOverride: true, rmsDisplay: true }`; the served `index.html` is byte-identical to `main` (SHA-256 `05a152de6f6fd21f...`). A throwaway API smoke (one synthetic upload, source summary, `DELETE` 204) passed. The implementer did not verify the rendered UI on DEV; the owner's UAT below is that verification. PROD was not touched or inspected.
+
+**Owner UAT on DEV `8efeec6` (2026-12-04).** All ten items passed; additional observations: none.
+
+| # | UAT item | Result |
+|---|---|---|
+| 1 | Redundant recording metadata removal | Pass |
+| 2 | Analog Channels intermediate level removal | Pass |
+| 3 | Direct Voltage, Current and Digital grouping beneath Recording | Pass |
+| 4 | Nested panel border and rounded container removal | Pass |
+| 5 | Quantity group alignment, indentation and spacing | Pass |
+| 6 | Individual channel presentation | Pass |
+| 7 | Show all / Hide all functionality | Pass |
+| 8 | Digital channel subgroups and functionality | Pass |
+| 9 | Three-level sticky headers | Pass |
+| 10 | Scrolling and navigation responsiveness | Pass |
+
+Overall: **10 passed, 0 failed, 0 not tested.**
+
+**Acceptance decision.** [DECISION] (owner, 2026-12-04) HCG Slice 1 — UAT Refinement 01 is recorded as **IMPLEMENTATION COMPLETE — OWNER UAT PASS**. The delivered Waveform Available Channels visual design is accepted as the **reference for subsequent hierarchical channel-list enhancements**. No new DEC number was assigned for this acceptance; it is recorded here, in CURRENT_STATE and in HANDOFF.
+
+**What the acceptance does and does not establish.**
+
+- **Responsiveness (item 10):** practical owner acceptance of navigation and scrolling responsiveness on DEV. It is **not** a claim that formal performance measurements were verified: the sidebar-rebuild and scroll-frame figures in the Verification section below are local headless-browser observations by the implementer, not DEV measurements, and no owner-defined performance budget has been verified.
+- **Digital level (item 8):** the open mockup question below (whether `Digital (N)` keeps its Triggered / Never Triggered / Spare level) is closed by the owner's pass of item 8: the delivered structure stays. The mockup-availability caveat in that section is historical.
+- **Scope:** the ten items cover Waveform Available Channels. This acceptance records no separate result for the Recording Details list or the DEC-220 event-date behaviour, which stay as recorded in [the Slice 1 record](HIERARCHICAL_CHANNEL_GROUPING_S1_2026-12-03.md).
+- **Verification results are unchanged and preserved:** the focused browser run (15 specs) was **112 passed / 1 failed**, the failure being the already-recorded baseline failure `sampling-rate-format.spec.js:24`; no full backend or full browser regression was run. See Verification below.
+- **Separate, still pending:** `acc01a5` (`feat(recording-details): drop date/time from the recording list description line`, branch `feature/hcg-s1-rd-label-simplify`, Recording Details label only) is **not** part of PR #22, **not** covered by this UAT and **not** approved; it stays a separate commit pending owner review.
+- **Decisions preserved:** [DEC-220](DECISIONS.md#dec-220--hierarchical-channel-grouping-fixed-event-date--substation--recording-navigation-and-its-common-event-date-convention) and its Amendment 1 are unchanged; Amendment 1 (the future timestamp-presentation convention) is still not implemented. [DEC-218](DECISIONS.md#dec-218--approved-decisions-are-binding-agents-consult-them-before-acting-and-preserve-them-agent-governance) applied; the earlier conditional UAT records (Recording Timestamp Verification, RMS, Nominal Frequency) are untouched.
 
 ## What changed (Waveform Available Channels only)
 
@@ -41,3 +73,7 @@ Evidence: `docs/project-memory/evidence/hierarchical-channel-grouping-s1-uat-ref
 - A recording with no analog (or no digital) channels renders no group for it instead of an empty "Analog Channels (0)" wrapper; a recording with neither shows "No channels in this recording."
 - At a 240 px sidebar the Cur B column of the analog tables is reached by the existing horizontal scroll of the group body (`overflow-x: auto`), as before; nothing overflows the sidebar itself.
 - Timestamps: the Trigger shown in the recording header and the DEC-220 date convention (and its approved future Amendment 1) are untouched.
+
+## Governance compliance statement (acceptance documentation, 2026-12-04)
+
+Documents consulted: project-memory README, CURRENT_STATE, HANDOFF, DECISIONS (DEC-218, DEC-220 and Amendment 1), AGENTS.md and this record. Established decisions preserved: DEC-220 and Amendment 1 unchanged; DEC-218 applied. Approved decision amendments: none; no existing policy has changed. Unresolved conflicts: none; `acc01a5` remains a pending owner review item and DEC-220 Amendment 1 remains approved-but-unimplemented. Deviation from the authorised scope: none (documentation only; no production code, no tests).
