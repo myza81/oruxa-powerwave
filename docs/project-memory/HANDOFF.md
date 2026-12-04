@@ -12,6 +12,12 @@ Last updated: **2026-12-03** — Recording Timestamp Verification closed with ow
 
 ---
 
+## Hierarchical Channel Grouping, Slice 1 — UAT refinement 01 (2026-12-04)
+
+[BUILT] `feature/hcg-s1-uat-refinement-01` in worktree `D:\Programming\oruxa-powerwave\.local-data\hcg-s1`, from `f329ac5`; frontend only (`frontend/index.html`, tests, evidence). Flat quantity groups directly under the recording, no metadata block, no card, no painted Channel heading. Record: [HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md](HIERARCHICAL_CHANNEL_GROUPING_S1_UAT_REFINEMENT_01_2026-12-04.md). Focused verification 112 passed / 1 baseline failure (`sampling-rate-format:24`).
+
+[NEXT] Owner review (stopped before push / merge / deploy). Gotcha: a static test finds CSS rules by selector text, so a new `#channelGroups .group-body {…}` rule shadowed the base `.group-body` rule; scoped rules use `:is(...)`. The earlier `acc01a5` branch `feature/hcg-s1-rd-label-simplify` (Recording Details label) is separate and not included.
+
 ## Hierarchical Channel Grouping, Slice 1 — merged and deployed to DEV (2026-12-03)
 
 [DONE] PR #21 merged into `main` as merge commit **`eef2df2`** (branch HEAD `87c65ed` = `c97c31e` + the DEC-220 Amendment 1 docs; CI green on the PR, 17,464 backend tests passed / 410 skipped, and on `main` run `47125707720`). Automatic DEV deployment run `47128422519` succeeded: `/health` reports `eef2df2` (`git_sha` `eef2df273b4ce548fa4fae44ff6bb15aad422d5d`, environment `development`); `/config.js` carries `featureFlags: { nominalFrequencyOverride: true, rmsDisplay: true }`; the served `index.html` is byte-identical to `main` (SHA-256 `a34f1839...`) and contains the hierarchy code; the icon manifest lists the three HCG icons. DEV API smoke over `curl` (headless browsers cannot reach DEV from this machine): four synthetic COMTRADE recordings (two stations, two dates, two identical Trigger times) uploaded 4/4 (HTTP 201) and the source summaries carry `station_name`, `trigger_time`, `trigger_time_utc`, `time_basis` and `original_filenames` as the grouping reads them; the smoke workspace was deleted. **Not verified on DEV:** the rendered hierarchy, sticky headers and performance (owner visual and performance UAT). The redeploy cleared DEV's ephemeral workspace state. Verification caveats unchanged: browser run 889 passed / 5 skipped / 3 failed (two baseline failures, one load-dependent flake), not entirely green; full browser and backend suites not run. PROD untouched and not inspected.
