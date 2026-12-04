@@ -37824,12 +37824,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const sel = s.source_id === wwRdState.selectedSourceId
                 ? ' aria-selected="true"' : ' aria-selected="false"';
             const sourceKind = escapeHtml(s._recordingKind || "comtrade");
-            // Build compact secondary line: format · timestamp · duration · rates
+            // Build compact secondary line: format · duration · rates (the event date and
+            // recording time are carried by the hierarchy headers and the item title)
             const parts = [];
             const fmt = recordingFormatLabel(s);
             if (fmt) parts.push(escapeHtml(fmt));
-            const ts = formatRecordingStartTime(s);
-            if (ts) parts.push(escapeHtml(ts));
             const dur = formatRecordingDuration(s.duration_seconds);
             if (dur && dur !== "—") parts.push(escapeHtml(dur));
             const rates = formatSamplingRates(s.sampling_rates);

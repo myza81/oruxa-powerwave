@@ -63,7 +63,9 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    expect(await page.locator("#wwTsSelect option").count()).toBe(106);
    await page.locator("#wwTsCancelBtn").click();
    await setTimeReference(page,gpth,"0");
-   await expect(row().locator(".ww-rd-recording-item-meta")).toContainText("2026-10-16 18:03:14.035400 (UTC; user assigned)");
+   // HCG: the list line no longer carries the date/time or time basis; Recording Info still does.
+   await expect(row().locator(".ww-rd-recording-item-meta")).not.toContainText("2026-10-16");
+   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400 (UTC; user assigned)");
    // HCG UAT refinement 01: the sidebar no longer repeats the time identity (asserted in Recording Details above).
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toHaveCount(0);
    await expect.poll(() => timeGroupHeader(page, gpth)).toContain("16 Oct 2026 · 18:03:14");
@@ -71,7 +73,9 @@ for (const timezoneId of ["UTC", "America/New_York", "Asia/Kuala_Lumpur"]) {
    expect((await getApi(page,`/sources/${gpth}`)).trigger_time_utc).toBe("2026-10-16T18:03:14.535400Z");
    expect((await getApi(page,"/synchronization/t0?source_id="+ktbr)).t0_workspace_time).toBeCloseTo(.4,10);
    await setTimeReference(page,gpth,"480");
-   await expect(row().locator(".ww-rd-recording-item-meta")).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
+   // HCG: the list line no longer carries the date/time or time basis; Recording Info still does.
+   await expect(row().locator(".ww-rd-recording-item-meta")).not.toContainText("2026-10-16");
+   await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
    await expect(page.locator(`#channelGroups details.source-recording[data-source-id="${gpth}"] .source-recording-time-identity`)).toHaveCount(0);
    await expect(badge(page,gpth)).toHaveText("UTC+08:00");
    await openTimestampModal(page,gpth);
