@@ -4997,7 +4997,43 @@
             overflow: clip;
         }
         #channelGroups details.source-recording > summary .chevron { margin-top: 0; }
-        #channelGroups details.source-recording > .source-recording-body { padding: 4px 0 4px calc(8px + 3 * var(--hcg-indent)); }
+        /* UAT refinement 01 -- one continuous tree. The quantity groups (Voltage, Current, Digital, ...) are flat,
+           full-width rows directly under the recording: no card border, no rounded panel, no wrapper level, no
+           tinted fill, no body padding. The indentation is the row's own left padding (level 3 for a quantity
+           group, 4 for a Digital classification), so a header's chevron sits exactly one step right of its
+           parent's. Quantity headers are NOT sticky (only date / substation / recording are): they scroll under
+           those three. The channel rows below carry no separators; the first cell is indented to the heading's
+           text (chevron slot 17px). The old Channel column heading is visually hidden (still read aloud). */
+        #channelGroups details.source-recording > .source-recording-body { padding: 0; border-bottom: 1px solid var(--panel-border); }
+        #channelGroups :is(details.channel-group, details.channel-subgroup) {
+            border: 0;
+            border-radius: 0;
+            margin: 0;
+            overflow: visible;
+        }
+        #channelGroups details[data-hcg-level="quantity"] { --hcg-level: 3; }
+        #channelGroups details[data-hcg-level="classification"] { --hcg-level: 4; }
+        #channelGroups .source-recording-body > details + details { border-top: 1px solid var(--panel-border); }
+        #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary {
+            box-sizing: border-box;
+            min-height: var(--hcg-row-h);
+            padding: 0 8px 0 calc(8px + var(--hcg-level) * var(--hcg-indent));
+            gap: 6px;
+            background: transparent;
+            font-size: 0.7rem;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:hover { background: var(--hover-tint); }
+        #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+        #channelGroups details[data-hcg-level="classification"] { border-top: 0; }
+        /* name, then its count right after it (secondary colour); Show all / Hide all alone is pushed right. */
+        #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary .ww-hcg-label { flex: 0 1 auto; }
+        #channelGroups :is(.group-body, .ww-hcg-quantity-body) { padding: 0; margin: 0; }
+        #channelGroups table.channels { margin-bottom: 0; }
+        #channelGroups table.channels :is(th, td) { padding: 3px 8px 3px 6px; border-bottom: 0; }
+        #channelGroups table.channels :is(th, td):first-child { padding-left: calc(8px + var(--hcg-level, 3) * var(--hcg-indent) + 17px); }
+        #channelGroups table.channels th { position: relative; font-size: 0.7rem; }
         .ww-hcg-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .ww-hcg-count { flex: 0 0 auto; }
         .ww-icon.ww-hcg-icon { width: 14px; height: 14px; flex: 0 0 auto; color: var(--text-dim); }
@@ -5022,7 +5058,6 @@
             font-weight: 400;
             color: var(--text-dim);
         }
-        .source-recording-info { display: flex; flex-direction: column; padding: 2px 0 6px; }
         .ww-hcg-root.ww-rd-recording-list { padding-top: 0; }
         .ww-hcg-root .ww-rd-recording-item { padding-left: calc(8px + 2 * var(--hcg-indent)); }
         .ww-hcg-root .ww-rd-recording-item-header .ww-hcg-icon { margin-right: 2px; }
@@ -29824,17 +29859,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Hierarchical Channel Grouping: the recording level of Event date > Substation > Recording >
         // Channel. The summary is ONE compact line (it is sticky, see .ww-hcg-summary): the Trigger clock,
         // plus the file name only when the clock alone would not tell two recordings apart. The
-        // recording's characteristics (counts, rate, duration, start-time identity) are the first,
-        // scrolling lines of its body. `entry` comes from wwHcgBuildHierarchy(); its `defaultOpen` is the
+        // recording's characteristics (counts, rate, duration, start-time identity) are shown only in
+        // Recording Details; the body is the quantity groups. `entry` comes from wwHcgBuildHierarchy(); its `defaultOpen` is the
         // initial state, and wwRestoreChannelTreeExpandState() above keeps whatever the engineer does
         // with it across later, unrelated rebuilds.
         function wwRenderSourceRecordingHtml(sourceSummary, entry) {
             const sourceId = sourceSummary.source_id;
             const data = ww.sourceChannelsData.get(sourceId);
-            const body = data
+            // Quantity groups (Voltage, Current, ..., Digital) are DIRECT children of the recording: there is no
+            // "Analog Channels" wrapper level. Counts, rate and duration live in Recording Details, not here.
+            const quantityGroups = data
                 ? renderAnalogGroup(data.analog_channels, data.source, data.timebase) +
                   renderDigitalGroup(data.digital_channels, data.source, data.timebase)
-                : '<p class="empty-state">Could not load channels for this recording.</p>';
+                : "";
+            const body = quantityGroups ||
+                '<p class="empty-state">' + (data ? "No channels in this recording." : "Could not load channels for this recording.") + '</p>';
             const label = wwHcgRecordingLabel(entry);
 
             return '<details class="source-recording" data-source-id="' + escapeHtml(sourceId) + '"' +
@@ -29849,12 +29888,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     '</span>' +
                     wwSourceSyncBadgeHtml(sourceId) +
                 '</summary>' +
-                '<div class="source-recording-body">' +
-                    '<div class="source-recording-info">' +
-                        '<span class="source-recording-meta">' + wwFormatSourceSummaryLine(sourceSummary) + '</span>' +
-                        '<span class="source-recording-time-identity">' + escapeHtml(wwFormatSourceTimeIdentity(sourceSummary)) + '</span>' +
-                    '</div>' + body +
-                '</div>' +
+                '<div class="source-recording-body">' + body + '</div>' +
                 '</details>';
         }
 
@@ -30010,7 +30044,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         }
 
         // Hierarchical Channel Grouping: Expand all / Collapse all for the Available Channels tree (date,
-        // substation and recording levels; the Analog/Digital channel groups keep their own state). One
+        // substation and recording levels; the quantity groups keep their own state). One
         // delegated handler -- the buttons are re-created with the panel on every rebuild.
         document.getElementById("channelsPanel").addEventListener("click", (event) => {
             const button = event.target.closest("[data-hcg-expand]");
@@ -30389,40 +30423,41 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return orderedTypes.map((type) => ({ type, channels: byType.get(type) }));
         }
 
+        // Hierarchical Channel Grouping, UAT refinement 01: the analog quantity groups (Voltage, Current,
+        // Frequency, Power, ...) are returned as siblings, each a direct child of the recording -- the former
+        // "Analog Channels" wrapper level is gone. Grouping, order, membership, data-subgroup and
+        // data-expand-key are exactly the previous sub-group ones (the wrapper's own key is simply unused).
+        // No analog channels renders nothing (the recording shows a "No channels" line only if it has none at all).
         function renderAnalogGroup(channels, source, timebase) {
-            const total = channels.length;
-            let body;
-            if (total === 0) {
-                body = '<p class="empty-state">No analog channels.</p>';
-            } else {
-                body = '<div class="subgroup-list">';
-                for (const { type, channels: group } of wwGroupChannelsByEngineeringType(channels)) {
-                    body += '<details class="channel-subgroup" open data-subgroup="' + escapeHtml(type) + '"' +
-                        ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:analog:subgroup:' + escapeHtml(type) + '">';
-                    body += '<summary><span class="chevron">&#9656;</span>' + escapeHtml(type) +
-                        ' <span class="count-badge">(' + group.length + ')</span>' +
-                        groupToggleButtonHtml("analog", type) +
-                        '</summary>';
-                    body += '<div class="group-body">' + renderChannelTable(group, [
-                        ["Channel", (c) => analogChannelNameCellHtml(source, c), { raw: true }],
-                        ["Phase", (c) => c.phase || "—"],
-                        // Phase 4C1 (section 17/19): "Cur A"/"Cur B", not
-                        // "Instant A"/"Value A" -- exact owner label
-                        // wording. No unit repeated here (already folded
-                        // into the Channel cell's own name+unit label).
-                        ["Cur A", (c) => wwCurValueCellHtml(source.source_id, c.name, "a"), { raw: true, className: "cur-value-col" }],
-                        ["Cur B", (c) => wwCurValueCellHtml(source.source_id, c.name, "b"), { raw: true, className: "cur-value-col" }],
-                    ], null, (c) => analogChannelRowAttrs(source, c, timebase)) + '</div>';
-                    body += '</details>';
-                }
-                body += '</div>';
+            let html = "";
+            for (const { type, channels: group } of wwGroupChannelsByEngineeringType(channels)) {
+                html += '<details class="channel-subgroup" open data-subgroup="' + escapeHtml(type) + '"' +
+                    ' data-hcg-level="quantity"' +
+                    ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:analog:subgroup:' + escapeHtml(type) + '">';
+                html += '<summary><span class="chevron">&#9656;</span>' + wwHcgQuantityLabelHtml(type, group.length) +
+                    groupToggleButtonHtml("analog", type) +
+                    '</summary>';
+                html += '<div class="group-body">' + renderChannelTable(group, [
+                    // The label is not shown: the group heading already says what the column holds.
+                    ["Channel", (c) => analogChannelNameCellHtml(source, c), { raw: true, hideLabel: true }],
+                    ["Phase", (c) => c.phase || "—"],
+                    // Phase 4C1 (section 17/19): "Cur A"/"Cur B", not
+                    // "Instant A"/"Value A" -- exact owner label
+                    // wording. No unit repeated here (already folded
+                    // into the Channel cell's own name+unit label).
+                    ["Cur A", (c) => wwCurValueCellHtml(source.source_id, c.name, "a"), { raw: true, className: "cur-value-col" }],
+                    ["Cur B", (c) => wwCurValueCellHtml(source.source_id, c.name, "b"), { raw: true, className: "cur-value-col" }],
+                ], null, (c) => analogChannelRowAttrs(source, c, timebase)) + '</div>';
+                html += '</details>';
             }
+            return html;
+        }
 
-            return '<details class="channel-group" open data-group="analog"' +
-                ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:analog">' +
-                '<summary><span class="chevron">&#9656;</span>Analog Channels ' +
-                '<span class="count-badge">(' + total + ')</span></summary>' +
-                '<div class="group-body">' + body + '</div></details>';
+        // The name and the channel count of a quantity group, typographically distinct (count in the
+        // existing secondary colour). Shared by the analog quantity groups and the Digital group.
+        function wwHcgQuantityLabelHtml(label, count) {
+            return '<span class="ww-hcg-label">' + escapeHtml(label) + '</span>' +
+                '<span class="count-badge ww-hcg-count">(' + count + ')</span>';
         }
 
         // Phase 4A: presentation-group labels, in the owner's required
@@ -30472,33 +30507,30 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 .map((group) => ({ group, channels: wwDigitalSortChannels(byGroup.get(group)) }));
         }
 
+        // UAT refinement 01: "Digital (N)" is a quantity group, a direct child of the recording like Voltage
+        // and Current. Its backend Triggered / Never Triggered / Spare classification (and each one's own
+        // Show all / Hide all) is unchanged and stays one level beneath it. No digital channels renders nothing.
         function renderDigitalGroup(channels, source, timebase) {
             const total = channels.length;
-            let body;
-            if (total === 0) {
-                body = '<p class="empty-state">No digital channels.</p>';
-            } else {
-                body = '<div class="subgroup-list">';
-                for (const { group, channels: sorted } of wwGroupDigitalChannelsByClassification(channels)) {
-                    body += '<details class="channel-subgroup" open data-subgroup="' + escapeHtml(group) + '"' +
-                        ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:digital:subgroup:' + escapeHtml(group) + '">';
-                    body += '<summary><span class="chevron">&#9656;</span>' + escapeHtml(DIGITAL_GROUP_LABELS[group]) +
-                        ' <span class="count-badge">(' + sorted.length + ')</span>' +
-                        groupToggleButtonHtml("digital", DIGITAL_GROUP_LABELS[group]) +
-                        '</summary>';
-                    body += '<div class="group-body">' + renderChannelTable(sorted, [
-                        ["Channel", (c) => digitalChannelNameCellHtml(source.source_id, c), { raw: true }],
-                    ], null, (c) => digitalChannelRowAttrs(source, c, timebase)) + '</div>';
-                    body += '</details>';
-                }
-                body += '</div>';
+            if (total === 0) return "";
+            let body = "";
+            for (const { group, channels: sorted } of wwGroupDigitalChannelsByClassification(channels)) {
+                body += '<details class="channel-subgroup" open data-subgroup="' + escapeHtml(group) + '"' +
+                    ' data-hcg-level="classification"' +
+                    ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:digital:subgroup:' + escapeHtml(group) + '">';
+                body += '<summary><span class="chevron">&#9656;</span>' + wwHcgQuantityLabelHtml(DIGITAL_GROUP_LABELS[group], sorted.length) +
+                    groupToggleButtonHtml("digital", DIGITAL_GROUP_LABELS[group]) +
+                    '</summary>';
+                body += '<div class="group-body">' + renderChannelTable(sorted, [
+                    ["Channel", (c) => digitalChannelNameCellHtml(source.source_id, c), { raw: true, hideLabel: true }],
+                ], null, (c) => digitalChannelRowAttrs(source, c, timebase)) + '</div>';
+                body += '</details>';
             }
 
-            return '<details class="channel-group" data-group="digital"' +
+            return '<details class="channel-group" data-group="digital" data-hcg-level="quantity"' +
                 ' data-expand-key="source:' + escapeHtml(source.source_id) + ':group:digital">' +
-                '<summary><span class="chevron">&#9656;</span>Digital Channels ' +
-                '<span class="count-badge">(' + total + ')</span></summary>' +
-                '<div class="group-body">' + body + '</div></details>';
+                '<summary><span class="chevron">&#9656;</span>' + wwHcgQuantityLabelHtml("Digital", total) + '</summary>' +
+                '<div class="ww-hcg-quantity-body">' + body + '</div></details>';
         }
 
         // Phase 4A-UAT4/UAT5/UAT8: a column entry is [label, accessor]
@@ -30522,14 +30554,24 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // new Cur A/Cur B columns' own compact/right-aligned/nowrap
         // treatment, see .cur-value-col's own CSS). Backward compatible:
         // every pre-existing column omits it and renders exactly as before.
+        // `opts.hideLabel` keeps a column's label for assistive technology but does not paint it (the Channel
+        // column of the Waveform sidebar: its group heading already says it). When EVERY column hides its
+        // label the header row is omitted altogether and the table carries the first label as its aria-label.
         function renderChannelTable(channels, columns, actionColumn, rowAttrsFn) {
-            let html = '<table class="channels"><thead><tr>';
-            for (const [label, , opts] of columns) {
-                const cls = opts && opts.className ? ' class="' + escapeHtml(opts.className) + '"' : "";
-                html += '<th' + cls + '>' + escapeHtml(label) + '</th>';
+            const showHead = !!actionColumn || columns.some(([, , opts]) => !(opts && opts.hideLabel));
+            let html = '<table class="channels"' + (showHead ? "" : ' aria-label="' + escapeHtml(columns[0][0]) + '"') + '>';
+            if (showHead) {
+                html += '<thead><tr>';
+                for (const [label, , opts] of columns) {
+                    const cls = opts && opts.className ? ' class="' + escapeHtml(opts.className) + '"' : "";
+                    html += '<th' + cls + '>' + (opts && opts.hideLabel
+                        ? '<span class="ww-visually-hidden-label">' + escapeHtml(label) + '</span>'
+                        : escapeHtml(label)) + '</th>';
+                }
+                if (actionColumn) html += '<th></th>';
+                html += '</tr></thead>';
             }
-            if (actionColumn) html += '<th></th>';
-            html += '</tr></thead><tbody>';
+            html += '<tbody>';
             for (const channel of channels) {
                 const searchText = [channel.name, channel.unit, channel.phase]
                     .filter(Boolean).join(" ").toLowerCase();
@@ -31039,6 +31081,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     // invisible) and restore the open/closed state captured when the search began.
                     for (const row of rows) row.hidden = false;
                     for (const sub of subgroups) sub.hidden = false;
+                    for (const group of groups) group.hidden = false;
                     for (const source of sourceRecordings) source.hidden = false;
                     for (const group of hcgGroups) group.hidden = false;
                     if (preSearchState) {
@@ -31064,8 +31107,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
                 // A level with at least one visible row is forced open so matches are never hidden inside a
                 // collapsed section, and its parent headers (substation, date) stay visible with it; a level
-                // with zero matches is hidden. The top-level Analog/Digital group itself is never hidden (only
-                // opened on a match), as before.
+                // with zero matches is hidden, the Digital quantity group included.
                 for (const sub of subgroups) {
                     const hasMatch = sub.querySelectorAll('tr[data-search]:not([hidden])').length > 0;
                     sub.hidden = !hasMatch;
@@ -31073,6 +31115,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 }
                 for (const group of groups) {
                     const hasMatch = group.querySelectorAll('tr[data-search]:not([hidden])').length > 0;
+                    group.hidden = !hasMatch;
                     if (hasMatch) group.open = true;
                 }
                 for (const source of sourceRecordings) {

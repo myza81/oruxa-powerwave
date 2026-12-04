@@ -95,16 +95,20 @@ test("Recording Events Sampling Rate(s): a genuine 1/60 Hz rate renders cleanly,
     await expect(page.locator("#workspaceRow")).toBeVisible();
   });
 
-  await test.step("Waveform sidebar/source header also shows a non-zero fractional sampling rate", async () => {
+  await test.step("The shared source summary line still shows a non-zero fractional sampling rate (no longer in the Waveform sidebar)", async () => {
     // wwFormatCompactSamplingRate() fix (owner UAT, 2026-09-10): this
     // surface used to round any sub-1Hz rate to a misleading "0 Hz" --
     // now delegates to the same shared formatter Recording Events uses
     // below 1000 Hz, so both surfaces render the identical clean value
     // for this source (acceptable per the task's own "It is acceptable
     // if both render exactly 0.01667 Hz").
-    const meta = page.locator(`details.source-recording[data-source-id="${sourceId}"] .source-recording-meta`);
-    await expect(meta).toBeVisible();
-    const text = await meta.textContent();
+    // HCG UAT refinement 01: the Waveform sidebar no longer renders the characteristics line; the same
+    // shared formatter (wwFormatSourceSummaryLine) still feeds Event Reconstruction, so assert it directly.
+    await expect(page.locator(`details.source-recording[data-source-id="${sourceId}"] .source-recording-meta`)).toHaveCount(0);
+    const text = await page.evaluate(async (id) => {
+      const list = await (await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources")).json();
+      return wwFormatSourceSummaryLine(list.find((s) => s.source_id === id));
+    }, sourceId);
     expect(text).toContain("0.01667 Hz");
     expect(text).not.toContain("0 Hz");
   });

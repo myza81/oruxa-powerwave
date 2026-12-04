@@ -155,13 +155,45 @@ def test_bottom_status_bar_no_longer_shows_single_source_metadata():
 
 
 def test_analog_defaults_open_digital_defaults_collapsed():
+    """UAT refinement 01 removed the "Analog Channels" wrapper level: each analog quantity group (Voltage,
+    Current, ...) is itself a direct child of the recording and still starts open; the Digital quantity group
+    still starts collapsed (its Triggered / Never Triggered / Spare classification stays beneath it)."""
     source = _source()
-    analog_group = _function_body(source, "function renderAnalogGroup(channels, source, timebase)", "// Phase 4A: presentation-group labels")
-    assert 'return \'<details class="channel-group" open data-group="analog"\'' in analog_group
+    analog_group = _function_body(source, "function renderAnalogGroup(channels, source, timebase)", "function wwHcgQuantityLabelHtml")
+    assert "html += '<details class=\"channel-subgroup\" open data-subgroup=" in analog_group
+    assert 'data-group="analog"' not in analog_group
+    assert "Analog Channels" not in analog_group
+    assert 'class="channel-group"' not in analog_group
 
     digital_group = _function_body(source, "function renderDigitalGroup(channels, source, timebase)", "function renderChannelTable")
-    assert 'return \'<details class="channel-group" data-group="digital"\'' in digital_group
+    assert 'return \'<details class="channel-group" data-group="digital" data-hcg-level="quantity"\'' in digital_group
     assert '<details class="channel-group" open data-group="digital"' not in digital_group
+    assert "Digital Channels" not in digital_group
+
+
+def test_recording_body_is_the_quantity_groups_without_the_metadata_block():
+    """UAT refinement 01: the counts / rate / duration / start-time-identity lines live in Recording Details only."""
+    source = _source()
+    fn_body = _function_body(source, "function wwRenderSourceRecordingHtml(sourceSummary, entry)", "async function wwRenderWorkspaceRecordings")
+    assert "source-recording-info" not in fn_body
+    assert "source-recording-meta" not in fn_body
+    assert "source-recording-time-identity" not in fn_body
+    assert "wwFormatSourceSummaryLine" not in fn_body
+    assert "renderAnalogGroup(data.analog_channels" in fn_body
+    assert "renderDigitalGroup(data.digital_channels" in fn_body
+    # the shared formatters stay: Event Reconstruction and the Recording Details list still use them
+    assert "function wwFormatSourceSummaryLine(source)" in source
+    assert "function wwFormatSourceTimeIdentity(source)" in source
+
+
+def test_channel_column_heading_is_not_painted_and_quantity_headers_are_not_sticky():
+    source = _source()
+    assert '["Channel", (c) => analogChannelNameCellHtml(source, c), { raw: true, hideLabel: true }]' in source
+    assert '["Channel", (c) => digitalChannelNameCellHtml(source.source_id, c), { raw: true, hideLabel: true }]' in source
+    quantity_rule = _function_body(
+        source, '#channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary {', "}")
+    assert "sticky" not in quantity_rule
+    assert "position:" not in quantity_rule
 
 
 def test_recording_default_state_follows_the_hierarchy_rule():
