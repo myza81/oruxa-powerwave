@@ -22926,21 +22926,36 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return wwDisplayWallClockIso(timebase.start_time_utc) || timebase.start_time || null;
         }
 
-        // Unknown recorder-clock metadata is never a canonical display anchor.
-        // Preserve its fraction even in the compact sidebar; no timezone guessing.
+        // DEC-220 Amendment 1 (timestamp presentation convention):
+        //   - unknown time basis, no user interpretation: the original raw digits (fraction preserved, no
+        //     timezone guessing) with "(timezone unverified)";
+        //   - any established basis, including a user-assigned interpretation: the effective instant the
+        //     backend returns (`<field>_utc`, the one authority) in the display timezone.
+        // The original digits stay in the Recording Timestamp dialog; the badge shows the recording's own
+        // time reference, never the display timezone.
         function wwFormatSourceTimestamp(source, field, opts) {
             const raw = source[field];
             if (!raw) return null;
-            if (source.time_basis === "unknown") {
-                const interpretation = source.time_reference_interpretation;
-                return raw.replace("T", " ") + (interpretation
-                    ? " (" + wwTimeReferenceOffsetLabel(interpretation.offset_minutes) + "; user assigned)"
-                    : " (timezone unverified)");
+            const interpretation = source.time_basis === "unknown" ? source.time_reference_interpretation : null;
+            if (source.time_basis === "unknown" && !interpretation) return raw.replace("T", " ") + " (timezone unverified)";
+            const effective = wwFormatEngineeringTimestamp(source[field + "_utc"]);
+            // No effective instant to convert (not expected from the backend): keep the labelled raw digits
+            // rather than invent one here.
+            if (interpretation && !effective) {
+                return raw.replace("T", " ") + " (" + wwTimeReferenceOffsetLabel(interpretation.offset_minutes) + "; user assigned)";
             }
-            const text = wwFormatEngineeringTimestamp(source[field + "_utc"]) || raw.replace("T", " ");
+            const text = effective || raw.replace("T", " ");
             if (!(opts && opts.compact)) return text;
             const dotIndex = text.indexOf(".");
             return dotIndex === -1 ? text : text.slice(0, dotIndex + 5);
+        }
+
+        // Tooltip naming what a displayed recording timestamp is expressed in: the display timezone for an
+        // effective instant, the recorder's own clock for an uninterpreted unknown basis. Not the time reference
+        // (that is the badge).
+        function wwTimestampZoneHint(source) {
+            if (source.time_basis === "unknown" && !source.time_reference_interpretation) return "Recorder clock time; timezone unverified";
+            return source.start_time_utc || source.trigger_time_utc ? "Shown in " + wwDisplayTimezone() : "";
         }
 
         function wwFormatRecordingTimeIdentity(source, opts) {
@@ -22978,7 +22993,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // The Event date and the Recording time come from the Trigger the
         // engineer already reads in Recording Details,
         // wwFormatSourceTimestamp(source, "trigger_time") (the display
-        // timezone for a known basis, the raw digits for an unknown one),
+        // timezone for an established basis, including a user-assigned
+        // interpretation; the raw digits for an unverified one -- DEC-220
+        // Amendment 1),
         // so the grouping can never disagree with that panel. Start time
         // and the upload date are never used. A recording with no usable
         // Trigger, or no station name, lands in an explicit fallback group
@@ -23710,7 +23727,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         }
 
         function wwRdStartTimeRowWithBadge(source, valueText) {
-            return '<span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value' + (valueText === "—" ? " ww-rd-not-configured" : "") + '">' +
+            const zoneHint = wwTimestampZoneHint(source);
+            return '<span class="ww-rd-config-label">Start time</span><span class="ww-rd-config-value' + (valueText === "—" ? " ww-rd-not-configured" : "") + '"' +
+                (zoneHint ? ' title="' + escapeHtml(zoneHint) + '"' : "") + '>' +
                 escapeHtml(valueText) +
                 '<button type="button" class="ww-rd-group-badge ww-rd-time-badge" data-ww-ts-open="' + escapeHtml(source.source_id) +
                 '" title="Configure recording timestamp" aria-label="Configure recording timestamp (' + escapeHtml(wwTimeReferenceBadgeLabel(source)) + ')">' +
@@ -23934,8 +23953,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     '<td>' + formatFileSize(source.file_size_bytes) + '</td>' +
                     '<td>' + escapeHtml(formatRecordingStatus(source.status)) + '</td>' +
                     '<td class="recording-start-time-cell"' +
-                        (source.time_basis === "unknown" ? ' title="Recorder clock time; ' + (source.time_reference_interpretation ? 'user-assigned interpretation' : 'timezone unverified') + '"' :
-                            source.start_time_utc ? ' title="' + escapeHtml("Shown in " + wwDisplayTimezone()) + '"' : "") +
+                        (wwTimestampZoneHint(source) ? ' title="' + escapeHtml(wwTimestampZoneHint(source)) + '"' : "") +
                         '>' + formatRecordingStartTime(source) + '</td>' +
                     '<td>' + formatRecordingDuration(source.duration_seconds) + '</td>' +
                     '<td class="recording-sampling-rates-cell">' + formatSamplingRates(source.sampling_rates) + '</td>' +

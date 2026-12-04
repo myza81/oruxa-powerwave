@@ -56,6 +56,23 @@ def test_recording_and_trigger_times_use_the_canonical_instant():
     assert shared.index('source.time_basis === "unknown"') < shared.index('wwFormatEngineeringTimestamp')
 
 
+def test_user_assigned_basis_displays_the_effective_instant_not_the_raw_digits():
+    """DEC-220 Amendment 1: only an UNINTERPRETED unknown basis shows raw digits; an assigned interpretation goes through the same
+    `<field>_utc` -> display timezone path as every established basis. No second conversion authority exists in the formatter."""
+    shared = _body(_source(), "function wwFormatSourceTimestamp(source, field, opts)")
+    raw_label = shared.index("(timezone unverified)")
+    effective = shared.index('wwFormatEngineeringTimestamp(source[field + "_utc"])')
+    assert raw_label < effective                      # the raw branch is the uninterpreted one, decided first
+    assert "if (source.time_basis === \"unknown\" && !interpretation) return" in shared
+    # no offset arithmetic or Date construction in the formatter: the backend's effective instant is the only authority
+    assert "offset_minutes * 60" not in shared and "Date.UTC" not in shared and "new Date" not in shared
+    # the interpreted label is only a fallback when the backend sent no effective instant
+    assert "if (interpretation && !effective)" in shared
+    # the tooltip names the display timezone for an effective value and the recorder clock for a raw one
+    hint = _body(_source(), "function wwTimestampZoneHint(source)")
+    assert "timezone unverified" in hint and "wwDisplayTimezone()" in hint
+
+
 def test_absolute_anchor_uses_the_display_wall_clock_everywhere():
     source = _source()
     assert source.count('data-recording-start-time="\' + escapeHtml(wwRecordingDisplayStartTime(timebase)') == 2

@@ -260,7 +260,9 @@ test("Apply goes through the existing flow; Preserve Raw Time resets; samples, t
   }, id);
   await setTimeReference(page, id, "480");
   expect((await api(page, `/sources/${id}/channels`)).timebase.trigger_time_utc).toBe("2026-10-16T10:03:14.535400Z");
-  await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400 (UTC+08:00; user assigned)");
+  // DEC-220 Amendment 1: the effective instant in the display timezone (UTC+08:00 equals Asia/Kuala_Lumpur, so the digits read alike).
+  await expect(page.locator("#wwRdDetailsBody")).toContainText("2026-10-16 18:03:14.035400");
+  await expect(page.locator("#wwRdDetailsBody")).not.toContainText("user assigned");
   const after = await page.evaluate(async ([sourceId, name]) => {
     const wave = await (await fetch(apiBaseUrl() + "/api/v1/workspaces/" + currentWorkspaceId() + "/sources/" + sourceId + "/waveform?channel_name=" + encodeURIComponent(name))).json();
     return { time: wave.time, values: wave.values };
