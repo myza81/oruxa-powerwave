@@ -14,9 +14,9 @@ Last updated: **2026-12-06** — publication-safe Table S0–S3 candidate prepar
 
 ## Publication-safe Table S0–S3 candidate (2026-12-06)
 
-[DONE] The S0–S3 development stack was replayed as a publication-safe branch (`uat/dev-table-s3-20261205`): 26 recording-derived evidence files withheld (retained privately), introduced documentation redacted, and the owner-data specs switched to a private recording configuration. Application, Dockerfile, compose and workflow files are identical to the tested stack. Principles and contract: [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). **Nothing pushed, merged or deployed.**
+[DONE] The S0–S3 development stack was replayed as a publication-safe branch (`uat/dev-table-s3-20261205`): 26 recording-derived evidence files withheld (retained privately), introduced documentation redacted, and the owner-data specs switched to a private recording configuration. Application, Dockerfile, compose and workflow files are identical to the tested stack. Principles and contract: [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). **Nothing merged or deployed.**
 
-[OPEN] Owner approval to push the branch (then CI, the DEV deployment window and the existing Deploy Powerwave workflow, each separately authorised); owner approval of the confidentiality principle wording; a separate confidentiality review of older evidence already on `main`. S4 is not started.
+[DECISION] The owner approved publication of this branch and the confidentiality principle ([DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default)); this sanitised lineage is the baseline for UAT corrections and S4 onward. [OPEN] Linux CI on the pushed branch; the DEV deployment window and the existing Deploy Powerwave workflow, each separately authorised; a separate confidentiality review of older evidence already on `main`. S4 is not started.
 
 ## Table Page Redesign — Slice S3 (2026-12-05)
 

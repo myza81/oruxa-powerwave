@@ -11,9 +11,9 @@
 
 ## Publication-safe Table S0–S3 candidate prepared locally (2026-12-06)
 
-[BUILT] A publication-safe replay of Table Page Redesign S0–S3 (`uat/dev-table-s3-20261205`, based on `origin/main` `930c782`) exists locally: owner-recording-derived evidence withheld and archived privately, introduced documentation redacted, owner-data specs configured privately. See [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). Not pushed, merged or deployed.
+[BUILT] A publication-safe replay of Table Page Redesign S0–S3 (`uat/dev-table-s3-20261205`, based on `origin/main` `930c782`) exists: owner-recording-derived evidence withheld and archived privately, introduced documentation redacted, owner-data specs configured privately. See [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). Not merged or deployed; publication approved by the owner ([DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default)).
 
-[OPEN] Owner approval to publish; confidentiality-principle wording; confidentiality review of older evidence already on `main`.
+[OPEN] Linux CI on the pushed branch; DEV deployment (separately authorised); confidentiality review of older evidence already on `main`.
 
 ## Table Page Redesign — Slice S3 implemented locally, awaiting owner review and the first interactive UAT (2026-12-05)
 

@@ -30118,3 +30118,23 @@ Remaining open decisions: O-4 numerical-display UAT acceptance; O-10 final perfo
 Impact: one additive backend endpoint, service and schema (and four additive error codes); three new frontend scripts, grid rules in `table-page.css`, three script tags, three Dockerfile `COPY` lines; tests, measurements and documentation. No calculation, source data, timestamp authority or interpretation, time-group logic, existing API contract, CT/VT or Per-Unit logic, dependency or infrastructure is changed. S4 is not started.
 
 Record: [TABLE_PAGE_REDESIGN_S3_2026-12-05.md](TABLE_PAGE_REDESIGN_S3_2026-12-05.md); [TABLE_PAGE_DESIGN_SPECIFICATION.md](TABLE_PAGE_DESIGN_SPECIFICATION.md). Related: DEC-031, DEC-117/118, DEC-122, DEC-220 Amendment 1, DEC-221 and its Amendments 1–3.
+
+## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
+
+Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.
+
+Decision (owner-approved):
+
+- **Actual engineering recordings remain private by default.** They are never committed.
+- **Actual recording-derived screenshots, numerical evidence and operational identifiers remain private by default.** This includes substation, circuit, recorder and event identifiers, real operational timestamps and real sample values.
+- **Public repository evidence shall use synthetic or appropriately anonymised data** unless explicit publication authorisation has been obtained for the specific material.
+- **Private engineering data is supplied through local configuration** (an environment variable, or a private file kept with the data), never through the repository. Tests and diagnostics that need such data skip when it is absent.
+- **Confidentiality checks cover the complete unpublished commit history before publication** — every introduced or modified file version, the commit messages and the objects a push would send — not only the final working tree. A later deletion does not sanitise pushed history.
+
+Applied to the Table Page Redesign S0–S3 stack (owner-approved 2026-12-06): 26 recording-derived evidence files withheld and archived privately; introduced documentation redacted to neutral identifiers (Recording A–G); the owner-data specs read a private configuration file (Variant B); anonymised aggregate recording characteristics and performance measurements are retained; clearly identified historical references to private development commits are retained as slice labels.
+
+**Baseline.** The sanitised lineage (`uat/dev-table-s3-20261205`, based on `main` `930c782`) is the approved publication and future integration baseline for the Table redesign. UAT corrections and S4 onward descend from it. The original private S0–S3 stack and its evidence are historical archives and are not merged back.
+
+`[OPEN]` Older evidence already published on `main` predates this decision and is a **separate confidentiality review item**; nothing was rewritten or removed. `[PROPOSAL]` (not decided): a short rule in `AGENTS.md`; an ignore pattern for a private evidence folder.
+
+Impact: documentation and process only; no runtime, API, test-assertion or configuration change. Record: [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md).

@@ -1,30 +1,31 @@
 # Publication Confidentiality — Owner Recordings and Recording-Derived Evidence
 
-Introduced 2026-12-06 with the publication-safe Table Page Redesign S0–S3 branch. Labels follow [README.md](README.md): `[DECISION]` owner-approved, `[PROPOSAL]` suggested and awaiting owner approval, `[OPEN]` unresolved.
+Introduced 2026-12-06 with the publication-safe Table Page Redesign S0–S3 branch and approved by the owner the same day as [DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default). Labels follow [README.md](README.md): `[DECISION]` owner-approved, `[PROPOSAL]` suggested and awaiting owner approval, `[OPEN]` unresolved.
 
 This repository is public. Actual disturbance recordings are owner-confidential, and so is anything derived from them that identifies a substation, circuit, recorder or event, or that reproduces real operational timestamps or sample values.
 
 ## 1. Principles
 
-`[PROPOSAL]` (the wording awaits owner approval; the substance is the owner's 2026-12-05 direction for the S0–S3 publication)
+`[DECISION]` (owner, 2026-12-06; [DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default))
 
-1. Actual owner disturbance recordings remain private by default and are never committed.
-2. Screenshots, text output and numerical evidence derived from actual recordings remain private by default. They are kept on the developer's machine or in a private archive outside the repository, not in `docs/project-memory/evidence/`.
-3. Public evidence uses synthetic or appropriately anonymised data. Neutral labels (Recording A, B, …) replace recorder, substation and circuit identifiers; aggregate measurements may be published when they are sufficiently anonymised.
-4. Private data reaches tests and diagnostic scripts through local configuration (an environment variable, or a private file kept with the data) — never through the repository. Such tests skip when the configuration is absent, so CI never needs the data.
-5. Before a branch is published, the confidentiality check covers the **whole unpublished commit history**: every introduced or modified file version, the commit messages, and the objects a push would send — not only the final working tree. Deleting a file in a later commit does not remove it from the history that is pushed.
-6. Redaction removes confidential detail only. Engineering decisions, acceptance criteria, regression results, governance requirements and anonymised aggregate findings are preserved.
+1. Actual engineering recordings remain private by default and are never committed.
+2. Actual recording-derived screenshots, numerical evidence and operational identifiers (substation, circuit, recorder and event identifiers, real operational timestamps, real sample values) remain private by default. They are kept on the developer's machine or in a private archive outside the repository.
+3. Public repository evidence uses synthetic or appropriately anonymised data (neutral labels such as Recording A, B, …) unless explicit publication authorisation has been obtained for the specific material.
+4. Private engineering data is supplied to tests and diagnostic scripts through local configuration — an environment variable, or a private file kept with the data — never through the repository. Such tests skip when the configuration is absent, so CI never needs the data.
+5. Confidentiality checks cover the **complete unpublished commit history** before publication: every introduced or modified file version, the commit messages and the objects a push would send, not only the final working tree. Deleting a file in a later commit does not remove it from the history that is pushed.
 
-`[PROPOSAL]` Candidate follow-ups for owner decision: record the principles as a numbered decision in [DECISIONS.md](DECISIONS.md); add a short rule to [AGENTS.md](../../AGENTS.md); add an ignore pattern for a private evidence folder.
+Supporting practice (applied in S0–S3): redaction removes confidential detail only — engineering decisions, acceptance criteria, regression results, governance requirements and anonymised aggregate findings are preserved.
+
+`[PROPOSAL]` (not decided) Candidate follow-ups: add a short rule to [AGENTS.md](../../AGENTS.md); add an ignore pattern for a private evidence folder.
 
 ## 2. Applied to the Table Page Redesign S0–S3 stack
 
-`[DECISION]` (owner, 2026-12-05)
+`[DECISION]` (owner, 2026-12-05; publication approved 2026-12-06)
 
 - **Withheld (26 files, never committed on this branch):** the four S0 recording-derived text evidence files (D2, D4 and the two performance baselines), and from S3 the 17 screenshots, the numerical-readability and timestamp-presentation evidence and the three performance evidence files. The originals are retained in a private archive outside the repository. The S0–S3 records say so wherever they referred to these files.
-- **Redacted:** in the documentation lines introduced by S0–S3, recorder identifiers became "Recording A–G" (the mapping is private), the event description was generalised, real sample values and timestamps were removed, and local developer and organisational paths were removed or made relative. Aggregate measurements and engineering findings were kept.
+- **Redacted:** in the documentation lines introduced by S0–S3, recorder identifiers became "Recording A–G" (the mapping is private), the event description was generalised, real sample values and timestamps were removed, and local developer and organisational paths were removed or made relative. Anonymised aggregate recording characteristics (row and channel counts under neutral labels) and performance measurements were kept, by owner decision.
 - **Kept:** the synthetic evidence (S1 layout screenshots and measurements, S2a and S2b screenshots, the S2a golden file) and every test, fixture and diagnostic that uses synthetic data.
-- **Commit identifiers:** the S0–S3 records cite the commits of the private development stack (for example "S2b `e460ebe`"). This branch replays them under different identifiers with identical application code; treat those identifiers as historical slice labels, not as references that resolve in this repository. The mapping is kept privately.
+- **Commit identifiers:** the S0–S3 records cite the commits of the private development stack (for example "S2b `e460ebe`"). This branch replays them under different identifiers with identical application code; treat those identifiers as historical slice labels, not as references that resolve in this repository. Retaining them is an owner decision. The mapping is kept privately.
 
 ## 3. Private test-data configuration contract (Variant B)
 
@@ -47,5 +48,9 @@ The owner-data specs `table-redesign-s0-performance.spec.js`, `table-s3-performa
 ## 5. Open items
 
 - `[OPEN]` Older evidence already on `main` (several hundred screenshots from earlier slices) predates this principle and was **not** reviewed here. It needs its own confidentiality review; nothing was rewritten or removed.
-- `[OPEN]` Owner approval of the principle wording and of the follow-ups listed in section 1.
+- `[OPEN]` The `AGENTS.md` rule and the ignore pattern listed in section 1 remain proposals.
 - `[OPEN]` Public evidence for S3 on synthetic or anonymised data could be regenerated if the owner wants screenshots in the public record; the original S3 screenshots stay private.
+
+## 6. Baseline for future development
+
+`[DECISION]` (owner, 2026-12-06) The sanitised lineage — branch `uat/dev-table-s3-20261205`, based on `main` `930c782` — is the approved publication and future integration baseline for the Table redesign. UAT corrections and S4 onward descend from it. The original private S0–S3 stack and its private evidence are historical archives: they are preserved, and they are not merged back into the published lineage.
