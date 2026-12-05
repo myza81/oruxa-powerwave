@@ -11,8 +11,9 @@
 //   * the S1 adaptive layout, driven by the real number of displayed tables (0 -> 1 -> 2 -> 3 -> 2 -> 1 -> 0), measured;
 //   * the responsive drawer: selecting through it, preserving the selection across the 900 px breakpoint, cross-page isolation.
 //
-// What it does NOT test, because it does not exist yet (S3): sample values. A table here is structure only -- container, timestamp
-// column, channel headers and an explicit "not shown yet" note -- and no request for samples may be made.
+// What it does NOT test: sample values (S3, table-s3-data-viewer.spec.js). S3 adapted three places here, and only these: the `tables()` helper no
+// longer reads the S2b "not shown yet" note (the note is gone because samples are shown), the "structure only" test now asserts the header
+// structure and that selecting a column asks only the new table-window endpoint, and the Timestamp header is read through its name element.
 //
 // FIXTURES: synthetic COMTRADE recordings (not CSV) uploaded through Recording Details, as the other sidebar specs do. Evidence
 // screenshots are written only when TABLE_S2B_EVIDENCE_DIR is set (so a normal run leaves the tree clean).
@@ -104,8 +105,6 @@ const tables = (page) => page.evaluate(() =>
     names: Array.from(section.querySelectorAll("th[data-column-key] .ww-tp-col-name")).map((el) => el.textContent),
     units: Array.from(section.querySelectorAll("th[data-column-key]")).map((th) => (th.querySelector(".ww-tp-col-unit") || { textContent: "" }).textContent),
     timestampFirst: section.querySelector("thead tr").firstElementChild.dataset.column === "timestamp",
-    sampleRows: section.querySelectorAll("tbody tr, tbody td").length,
-    note: section.querySelector(".ww-tp-pending").textContent,
   })));
 const keyOf = (kind, sourceId, name) => `raw:${kind}:${sourceId}::${name}`;
 
@@ -337,7 +336,7 @@ test.describe("recording table lifecycle", () => {
     expect((await tables(page))[0].names).toEqual(["I1"]);
   });
 
-  test("a table is structure only: a timestamp column first, channel headers with name and unit, no sample values, an explicit note, no request", async ({ page }) => {
+  test("a table's structure: a timestamp column first, channel headers with name and unit, and only the table-window endpoint is asked for samples", async ({ page }) => {
     await openTable(page);
     await page.evaluate(() => { window.__requests = []; });
     page.on("request", (request) => { if (request.url().includes("/api/v1/")) page.evaluate((u) => window.__requests.push(u), request.url()).catch(() => {}); });
@@ -349,14 +348,16 @@ test.describe("recording table lifecycle", () => {
     expect(t.timestampFirst).toBe(true);
     expect(t.names).toEqual(["V1", "I1"]);
     expect(t.units).toEqual(["(kV)", "(A)"]);
-    expect(t.sampleRows).toBe(0);
-    expect(t.note).toMatch(/not shown in this preview yet/i);
-    await expect(page.locator("#wwTpWorkspace section.ww-tp-table th").first()).toHaveText("Timestamp");
+    await expect(page.locator("#wwTpWorkspace section.ww-tp-table th").first().locator(".ww-tp-col-name")).toHaveText("Timestamp");
     // the timestamp column belongs to the table, not to a channel: it is there for the first column and still there for the last
     await expect(page.locator("#wwTpWorkspace section.ww-tp-table th[data-column='timestamp']")).toHaveCount(1);
     await tableRow(page, "V1").click();
     await expect(page.locator("#wwTpWorkspace section.ww-tp-table th[data-column='timestamp']")).toHaveCount(1);
-    expect(await page.evaluate(() => window.__requests)).toEqual([]);                        // selecting a column fetches and fabricates nothing
+    // selecting a column asks the new table-window endpoint and nothing else: never the legacy Canonical Table endpoint (S3 adaptation of
+    // the S2b assertion "selecting a column requests nothing")
+    const requested = await page.evaluate(() => window.__requests);
+    expect(requested.length).toBeGreaterThan(0);
+    for (const url of requested) expect(url).toMatch(/\/sources\/[^/]+\/table-window$/);
     // the toolbar stays inert: every control is still disabled
     expect(await page.locator("#wwTpToolbar button:not([disabled]), #wwTpToolbar input:not([disabled])").count()).toBe(0);
   });

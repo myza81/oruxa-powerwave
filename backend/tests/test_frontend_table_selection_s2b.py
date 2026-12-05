@@ -89,8 +89,11 @@ def test_workspace_script_draws_structure_only() -> None:
     assert set(re.findall(r'getElementById\("([^"]+)"\)', code)) == {"wwTpWorkspace"}
     # height is the stylesheet's job (S1): the script never measures or sets one
     assert not re.search(r"\.style\.(height|minHeight|maxHeight|flex)|offsetHeight|clientHeight|getBoundingClientRect|scrollHeight", code)
-    # the table body is empty and the explicit note sits outside the grid: there is nowhere for a sample value to appear
-    assert code.count("<tr") == 1 and "<tbody></tbody>" in code and "<td" not in code and "ww-tp-pending" in code
+    # S3 adapted this guard (S2b: "the body is empty and an explicit note says samples are not shown yet"). The workspace script still draws
+    # only the container, the header row and an EMPTY body; the sample rows are drawn by table-grid.js, and the S2b "not shown yet" note is
+    # gone because samples are shown now.
+    assert code.count("<tr") == 1 and "<tbody></tbody>" in code and "<td" not in code
+    assert "ww-tp-pending" not in code and "not shown in this preview" not in code
     # only containers the script created are touched
     assert code.count("[data-ww-tp-managed]") >= 2
     # the Waveform's own sidebar is not used or reached
@@ -126,8 +129,9 @@ def test_s1_page_script_and_the_waveform_renderer_are_untouched() -> None:
 
 def test_table_stylesheet_adds_structure_rules_only_under_its_own_names() -> None:
     css = re.sub(r"/\*.*?\*/", "", TABLE_CSS.read_text(encoding="utf-8"), flags=re.S)
-    for selector in (".ww-tp-table-head", ".ww-tp-table-title", ".ww-tp-table-count", ".ww-tp-grid", ".ww-tp-pending", ".ww-tp-col--time", ".ww-tp-col--channel"):
+    for selector in (".ww-tp-table-head", ".ww-tp-table-title", ".ww-tp-table-count", ".ww-tp-grid", ".ww-tp-col--time", ".ww-tp-col--channel"):
         assert selector in css, selector
+    assert ".ww-tp-pending" not in css      # S3: the S2b "samples are not shown yet" note, and its rule, are gone
     structure = css[css.index(".ww-tp-table-head") : css.index(".ww-tp-empty")]
     assert not re.search(r"\d(vh|dvh|svh|lvh|cqh)\b|#[0-9a-fA-F]{3,6}\b|rgba?\(", structure)   # theme tokens only, no viewport units
     assert "height:" not in structure                                                          # no table height outside the S1 layout rules

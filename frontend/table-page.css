@@ -146,12 +146,61 @@
 .ww-tp-col--time { min-width: 120px; }
 .ww-tp-col--channel { min-width: 96px; }
 .ww-tp-col-unit { font-weight: 400; color: var(--text-dim); }
-.ww-tp-pending { flex: 0 0 auto; margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--panel-border); font-size: 11px; color: var(--text-dim); }
 
 /* ---- Empty state: shown only while no table is displayed. ---- */
 .ww-tp-empty { display: none; margin: auto; text-align: center; }
 #wwTpWorkspace[data-table-count="0"] > .ww-tp-empty { display: block; }
 .ww-tp-empty .hint { display: block; margin-top: 4px; }
+
+/* ---- Data grid (S3): the virtualised sample rows of one recording table. Rows have ONE fixed height (--ww-tp-row-height, mirrored by
+   WW_TP_GRID_ROW_HEIGHT in table-grid.js); the tbody holds two spacer rows and only the rows near the viewport. Fixed table layout and
+   a <colgroup> keep every column the same width whatever values arrive. The header row is sticky at the top of the table's own scroll
+   container and the Timestamp column is frozen at its left edge; the corner cell stacks above both. Numbers are right-aligned in a
+   tabular, monospaced face. Colours are theme tokens only. ---- */
+.ww-tp-table { --ww-tp-row-height: 22px; }
+.ww-tp-grid { table-layout: fixed; min-width: 0; }
+.ww-tp-grid thead th { z-index: 3; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.ww-tp-grid thead th.ww-tp-col--time { z-index: 4; }
+.ww-tp-grid th.ww-tp-col--channel { text-align: right; }
+.ww-tp-col-name, .ww-tp-col-sub { display: block; overflow: hidden; text-overflow: ellipsis; }
+.ww-tp-col-sub { min-height: 1em; font-weight: 400; font-size: 10px; color: var(--text-dim); }
+.ww-tp-col--channel .ww-tp-col-name { display: inline; }
+.ww-tp-table-status { flex: 1 1 auto; min-width: 0; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-tp-table-status:empty { display: none; }
+.ww-tp-retry {
+    margin-left: 6px; padding: 0 8px; height: 20px; border: 1px solid var(--panel-border); border-radius: 4px;
+    background: transparent; color: var(--accent); font-size: 11px; cursor: pointer;
+}
+.ww-tp-retry:hover { background: var(--hover-tint); }
+.ww-tp-grid td {
+    box-sizing: border-box;
+    height: var(--ww-tp-row-height);
+    padding: 0 10px;
+    border-bottom: 1px solid var(--panel-border);
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+}
+.ww-tp-grid td.ww-tp-cell--num, .ww-tp-grid td.ww-tp-cell--invalid, .ww-tp-grid td.ww-tp-cell--unavailable, .ww-tp-grid td.ww-tp-cell--error { text-align: right; }
+.ww-tp-grid td.ww-tp-cell--time { position: sticky; left: 0; z-index: 2; background: var(--panel); border-right: 1px solid var(--panel-border); text-align: left; }
+.ww-tp-grid th.ww-tp-col--time { position: sticky; left: 0; }
+/* The three kinds of "no ordinary number" stay visibly different: an invalid value is shown, in a muted warning colour; a missing sample is empty;
+   a placeholder is a faint bar that carries no text, so it can never be mistaken for a value. */
+.ww-tp-grid td.ww-tp-cell--invalid { color: var(--warn); }
+.ww-tp-grid td.ww-tp-cell--unavailable, .ww-tp-grid td.ww-tp-cell--error { color: var(--text-dim); font-style: italic; }
+.ww-tp-grid td.ww-tp-cell--error { color: var(--error); }
+.ww-tp-grid td.ww-tp-cell--loading::after {
+    content: ""; display: block; width: 55%; height: 8px; margin: 7px 0 0 auto; border-radius: 3px; background: var(--hover-tint);
+}
+.ww-tp-grid td.ww-tp-cell--time.ww-tp-cell--loading::after { margin-left: 0; width: 70%; }
+.ww-tp-spacer td, .ww-tp-spacer { padding: 0; border: 0; height: 0; line-height: 0; }
+.ww-tp-spacer td { display: table-cell; }
+.ww-tp-row--empty td { padding: 14px 10px; color: var(--text-dim); font-family: inherit; text-align: left; height: auto; }
 
 /* ---- Responsive drawer (DEC-031): the application's one mechanism, not a Table-specific design. ----
    These are the rules index.html's `@media (max-width: 900px)` block gives #workspaceRow / #wwErSidebar, written for this page's

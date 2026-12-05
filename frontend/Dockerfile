@@ -23,6 +23,12 @@ COPY table-sidebar.js /usr/share/nginx/html/table-sidebar.js
 COPY table-selection.js /usr/share/nginx/html/table-selection.js
 COPY table-workspace.js /usr/share/nginx/html/table-workspace.js
 
+# Table data viewer (Table Page Redesign S3): value and timestamp text, the data cache / request lifecycle and the virtualised rows. Loaded by
+# index.html before table-workspace.js; without them DEV / PROD would 404 and the tables would show no samples.
+COPY table-format.js /usr/share/nginx/html/table-format.js
+COPY table-data.js /usr/share/nginx/html/table-data.js
+COPY table-grid.js /usr/share/nginx/html/table-grid.js
+
 # Single-channel waveform preview (isolated from the main app) and its
 # vendored, no-build-step Plotly.js bundle -- see frontend/vendor/README.md.
 COPY waveform-prototype.html /usr/share/nginx/html/waveform-prototype.html

@@ -1,0 +1,422 @@
+// Table data layer (Table Page Redesign, Slice S3): the bounded cache and the request lifecycle for the Table page's sample data.
+//
+// A classic script loaded by index.html before table-workspace.js. It talks to ONE additive backend endpoint,
+//     POST /api/v1/workspaces/{workspace}/sources/{source}/table-window
+// (backend/app/services/table_data_service.py) and nothing else; the existing `GET .../table` endpoint, which Split View depends on,
+// is never called from here. The backend stays the authority for every sample value, native row order, total row count and native
+// timestamp; this file keeps only COPIES of what it was sent, for as long as they are useful, and never edits, rounds, interpolates,
+// averages or fills a value.
+//
+// Shape of the cache
+//   * One store per RECORDING (source id). A store holds the recording's timestamp metadata (`meta`, the response's `time` block), its total
+//     native row count, and chunks of rows: a chunk is CHUNK_ROWS consecutive native rows. For each chunk the store holds the timestamps
+//     (`timeline`, shared by every column) and, per column, the values. A column is identified inside its recording by "kind:name" (the
+//     backend's own identity), so two recordings that share channel names never share data -- their stores are different.
+//   * Requests are per chunk and carry ONLY the columns that chunk is missing, so activating one more channel fetches that one column for
+//     the chunks being looked at, and hiding a column removes nothing: its data stays cached (and is evicted only by the budget), so
+//     showing it again is instant.
+//
+// Lifecycle (every one of these is covered by a browser test)
+//   * Dedupe: a (column, chunk) already in flight is never requested twice. Pending work per recording is REPLACED by every ensure(),
+//     so the queue cannot grow while the user scrolls; at most MAX_CONCURRENT requests are in flight across all tables.
+//   * Obsolete work is dropped: an ensure() that no longer needs a chunk (or a column) aborts that request. A response is applied only if
+//     its store is still the live one (same generation) in the same workspace; otherwise it is discarded, so a late response can never
+//     restore a removed column, a removed recording, or data of another workspace.
+//   * Invalidation: removal of a recording, a workspace reset, a catalogue `updated` event (a time-reference change) and a response whose
+//     `time_reference_revision`, time kind or total row count disagrees with the cached metadata each drop the affected store.
+//   * Bounded memory: CELL_BUDGET cached value cells and TIMELINE_ROW_BUDGET cached timestamps across all tables; the oldest chunks that
+//     are not in a table's current window are evicted first, and a window being shown is never evicted from under it.
+//
+// The parameter values below are PROVISIONAL implementation choices selected from measurement (see TABLE_PAGE_REDESIGN_S3_*.md); none is
+// an owner requirement and none is a user-facing setting.
+
+const WW_TP_DATA_CHUNK_ROWS = 500;
+const WW_TP_DATA_CELL_BUDGET = 3000000;
+const WW_TP_DATA_TIMELINE_ROW_BUDGET = 1000000;
+const WW_TP_DATA_COLUMNS_PER_REQUEST = 64;
+const WW_TP_DATA_MAX_CONCURRENT = 4;
+const WW_TP_DATA_KEY_SEP = "\u0001";
+
+const wwTpData = {
+    stores: new Map(),        // source id -> store
+    listeners: new Set(),     // functions called with { type: "data" | "invalidated" | "error", sourceId }
+    jobs: new Set(),          // requests in flight (any recording)
+    entries: new Map(),       // "source|column|chunk" -> { store, colId, chunk, cells }, oldest first (the eviction order)
+    timelines: new Map(),     // "source|chunk" -> { store, chunk, rows }, oldest first
+    cells: 0,
+    timelineRows: 0,
+    stats: { requests: 0, completed: 0, aborted: 0, failed: 0, stale: 0, evicted: 0, cacheHits: 0, bytes: 0 },
+};
+
+function wwTpDataColumnId(kind, name) {
+    return kind + ":" + name;
+}
+
+function wwTpDataSubscribe(listener) {
+    wwTpData.listeners.add(listener);
+    return () => { wwTpData.listeners.delete(listener); };
+}
+
+function wwTpDataNotify(event) {
+    for (const listener of Array.from(wwTpData.listeners)) {
+        try {
+            listener(event);
+        } catch (error) {
+            console.error("Table data listener failed", error);
+        }
+    }
+}
+
+function wwTpDataGetStore(sourceId, create) {
+    let store = wwTpData.stores.get(sourceId);
+    if (store && store.workspaceId !== currentWorkspaceId()) {   // another workspace: nothing cached here belongs to it
+        wwTpDataDropStore(store);
+        store = null;
+    }
+    if (!store && create) {
+        store = {
+            sourceId, workspaceId: currentWorkspaceId(),
+            meta: null, total: null, version: 0, gen: 0,
+            timeline: new Map(),            // chunk -> Array of elapsed_ns
+            columns: new Map(),             // column id -> Map(chunk -> { values, exc })
+            errors: new Map(),              // "column|chunk" -> message
+            plan: [],                       // pending jobs, most useful first
+            running: new Set(),             // jobs of this store in flight
+            flight: new Set(),              // "column|chunk" and "t|chunk" keys of work in flight
+            visible: { chunks: new Set(), columns: new Set() },
+        };
+        wwTpData.stores.set(sourceId, store);
+    }
+    return store || null;
+}
+
+// ---- Cache accounting ----------------------------------------------------------------------------------------------------------
+function wwTpDataEntryKey(sourceId, colId, chunk) { return sourceId + WW_TP_DATA_KEY_SEP + colId + WW_TP_DATA_KEY_SEP + chunk; }
+function wwTpDataTimelineKey(sourceId, chunk) { return sourceId + WW_TP_DATA_KEY_SEP + chunk; }
+
+function wwTpDataIsPinned(store, colId, chunk) {
+    return store.visible.chunks.has(chunk) && (colId === null || store.visible.columns.has(colId));
+}
+
+function wwTpDataEvict() {
+    if (wwTpData.cells > WW_TP_DATA_CELL_BUDGET) {
+        for (const [key, entry] of wwTpData.entries) {
+            if (wwTpData.cells <= WW_TP_DATA_CELL_BUDGET) break;
+            if (wwTpDataIsPinned(entry.store, entry.colId, entry.chunk)) continue;
+            wwTpDataRemoveEntry(key, entry);
+            wwTpData.stats.evicted += 1;
+        }
+    }
+    if (wwTpData.timelineRows > WW_TP_DATA_TIMELINE_ROW_BUDGET) {
+        for (const [key, entry] of wwTpData.timelines) {
+            if (wwTpData.timelineRows <= WW_TP_DATA_TIMELINE_ROW_BUDGET) break;
+            if (wwTpDataIsPinned(entry.store, null, entry.chunk)) continue;
+            wwTpData.timelines.delete(key);
+            wwTpData.timelineRows -= entry.rows;
+            entry.store.timeline.delete(entry.chunk);
+            wwTpData.stats.evicted += 1;
+        }
+    }
+}
+
+function wwTpDataRemoveEntry(key, entry) {
+    wwTpData.entries.delete(key);
+    wwTpData.cells -= entry.cells;
+    const byChunk = entry.store.columns.get(entry.colId);
+    if (byChunk) byChunk.delete(entry.chunk);
+}
+
+function wwTpDataTouch(store, colId, chunk) {
+    const key = wwTpDataEntryKey(store.sourceId, colId, chunk);
+    const entry = wwTpData.entries.get(key);
+    if (entry) { wwTpData.entries.delete(key); wwTpData.entries.set(key, entry); }   // most recently used goes last
+}
+
+// ---- Dropping state --------------------------------------------------------------------------------------------------------------
+function wwTpDataAbortStore(store) {
+    store.plan = [];
+    for (const job of Array.from(store.running)) wwTpDataAbortJob(job);
+}
+
+function wwTpDataAbortJob(job) {
+    if (job.aborted) return;
+    job.aborted = true;
+    wwTpData.stats.aborted += 1;
+    try { job.controller.abort(); } catch (error) { /* already finished */ }
+}
+
+// Forget a recording's store entirely: its requests, its entries and its accounting.
+function wwTpDataDropStore(store) {
+    wwTpDataAbortStore(store);
+    for (const [key, entry] of Array.from(wwTpData.entries)) if (entry.store === store) { wwTpData.entries.delete(key); wwTpData.cells -= entry.cells; }
+    for (const [key, entry] of Array.from(wwTpData.timelines)) if (entry.store === store) { wwTpData.timelines.delete(key); wwTpData.timelineRows -= entry.rows; }
+    if (wwTpData.stores.get(store.sourceId) === store) wwTpData.stores.delete(store.sourceId);
+    store.gone = true;
+}
+
+// Throw away everything cached for a recording but keep the store object (and what is visible), so the next ensure() refills it.
+function wwTpDataPurgeStore(store, reason) {
+    wwTpDataAbortStore(store);
+    for (const [key, entry] of Array.from(wwTpData.entries)) if (entry.store === store) { wwTpData.entries.delete(key); wwTpData.cells -= entry.cells; }
+    for (const [key, entry] of Array.from(wwTpData.timelines)) if (entry.store === store) { wwTpData.timelines.delete(key); wwTpData.timelineRows -= entry.rows; }
+    store.timeline.clear();
+    store.columns.clear();
+    store.errors.clear();
+    store.flight.clear();
+    store.meta = null;
+    store.total = null;
+    store.gen += 1;      // a request still unwinding from before this point must not touch the new generation's in-flight marks
+    store.version += 1;
+    wwTpDataNotify({ type: "invalidated", sourceId: store.sourceId, reason });
+}
+
+function wwTpDataInvalidateSource(sourceId, reason) {
+    const store = wwTpData.stores.get(sourceId);
+    if (store) wwTpDataPurgeStore(store, reason);
+}
+
+function wwTpDataRemoveSource(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    if (!store) return;
+    wwTpDataDropStore(store);
+    wwTpDataNotify({ type: "invalidated", sourceId, reason: "removed" });
+}
+
+function wwTpDataReset() {
+    for (const store of Array.from(wwTpData.stores.values())) wwTpDataDropStore(store);
+    wwTpDataNotify({ type: "invalidated", sourceId: null, reason: "reset" });
+}
+
+// Stop every request without touching the cache (the Table page was left, or its tables are not on screen).
+function wwTpDataSuspend() {
+    for (const store of wwTpData.stores.values()) wwTpDataAbortStore(store);
+}
+
+// One table stopped showing a recording (its table closed, or the page was left): its requests stop and its window is no longer pinned
+// against eviction. What is cached stays, so showing the table again needs no request while the budget has kept it.
+function wwTpDataRelease(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    if (!store) return;
+    wwTpDataAbortStore(store);
+    store.visible = { chunks: new Set(), columns: new Set() };
+}
+
+// ---- Read side ---------------------------------------------------------------------------------------------------------------------
+function wwTpDataMeta(sourceId) { const store = wwTpData.stores.get(sourceId); return store ? store.meta : null; }
+function wwTpDataTotal(sourceId) { const store = wwTpData.stores.get(sourceId); return store ? store.total : null; }
+function wwTpDataVersion(sourceId) { const store = wwTpData.stores.get(sourceId); return store ? store.version : 0; }
+function wwTpDataTimeline(sourceId, chunk) { const store = wwTpData.stores.get(sourceId); return store ? store.timeline.get(chunk) : undefined; }
+
+// -> { values, exc } or undefined (not cached). exc is null, or a Map(index in the chunk -> state).
+function wwTpDataChunk(sourceId, colId, chunk) {
+    const store = wwTpData.stores.get(sourceId);
+    const byChunk = store && store.columns.get(colId);
+    return byChunk ? byChunk.get(chunk) : undefined;
+}
+
+function wwTpDataError(sourceId, colId, chunk) {
+    const store = wwTpData.stores.get(sourceId);
+    return store ? store.errors.get(colId + WW_TP_DATA_KEY_SEP + chunk) || null : null;
+}
+
+function wwTpDataHasErrors(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    return !!store && store.errors.size > 0;
+}
+
+function wwTpDataIsLoading(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    return !!store && (store.running.size > 0 || store.plan.length > 0);
+}
+
+// Forget the recorded failures of a recording; the next ensure() asks again.
+function wwTpDataClearErrors(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    if (store) { store.errors.clear(); store.version += 1; }
+}
+
+function wwTpDataStats() {
+    return Object.assign({ cells: wwTpData.cells, timelineRows: wwTpData.timelineRows, stores: wwTpData.stores.size, inFlight: wwTpData.jobs.size }, wwTpData.stats);
+}
+
+// ---- Planning ----------------------------------------------------------------------------------------------------------------------
+// Make sure rows [rowStart, rowEnd) of the recording's `columns` ([{ id, kind, name }]) are cached or on their way. The window being shown
+// is pinned against eviction. Pending work from an earlier call is replaced, and in-flight work this window no longer needs is aborted.
+function wwTpDataEnsure(sourceId, columns, rowStart, rowEnd) {
+    const store = wwTpDataGetStore(sourceId, true);
+    const lastRow = store.total === null ? rowEnd - 1 : Math.min(rowEnd, store.total) - 1;
+    const first = Math.max(0, Math.floor(rowStart / WW_TP_DATA_CHUNK_ROWS));
+    const last = Math.max(first, Math.floor(Math.max(rowStart, lastRow) / WW_TP_DATA_CHUNK_ROWS));
+    const chunks = [];
+    for (let chunk = first; chunk <= last; chunk += 1) chunks.push(chunk);
+    const centre = (rowStart + rowEnd) / 2 / WW_TP_DATA_CHUNK_ROWS;
+    chunks.sort((a, b) => Math.abs(a + 0.5 - centre) - Math.abs(b + 0.5 - centre));
+
+    store.visible = { chunks: new Set(chunks), columns: new Set(columns.map((column) => column.id)) };
+    for (const job of Array.from(store.running)) {
+        if (!store.visible.chunks.has(job.chunk) || (job.columns.length > 0 && !job.columns.some((column) => store.visible.columns.has(column.id)))) wwTpDataAbortJob(job);
+    }
+
+    const plan = [];
+    for (const chunk of chunks) {
+        const missing = [];
+        for (const column of columns) {
+            const key = column.id + WW_TP_DATA_KEY_SEP + chunk;
+            if (wwTpDataChunk(sourceId, column.id, chunk)) { wwTpDataTouch(store, column.id, chunk); wwTpData.stats.cacheHits += 1; continue; }
+            if (store.flight.has(key) || store.errors.has(key)) continue;
+            missing.push(column);
+        }
+        const needTime = !store.timeline.has(chunk) && !store.flight.has("t" + WW_TP_DATA_KEY_SEP + chunk) && !store.errors.has("t" + WW_TP_DATA_KEY_SEP + chunk);
+        if (!missing.length && !needTime) continue;
+        if (!missing.length) { plan.push({ store, chunk, columns: [], withTime: true }); continue; }
+        for (let i = 0; i < missing.length; i += WW_TP_DATA_COLUMNS_PER_REQUEST) {
+            plan.push({ store, chunk, columns: missing.slice(i, i + WW_TP_DATA_COLUMNS_PER_REQUEST), withTime: needTime && i === 0 });
+        }
+    }
+    store.plan = plan;
+    wwTpDataPump();
+}
+
+function wwTpDataPump() {
+    while (wwTpData.jobs.size < WW_TP_DATA_MAX_CONCURRENT) {
+        let job = null;
+        for (const store of wwTpData.stores.values()) {
+            if (store.plan.length) { job = store.plan.shift(); break; }
+        }
+        if (!job) return;
+        wwTpDataSend(job);
+    }
+}
+
+// ---- Transport -----------------------------------------------------------------------------------------------------------------------
+function wwTpDataUrl(store) {
+    return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(store.workspaceId) + "/sources/" + encodeURIComponent(store.sourceId) + "/table-window";
+}
+
+function wwTpDataJobKeys(job) {
+    const keys = job.columns.map((column) => column.id + WW_TP_DATA_KEY_SEP + job.chunk);
+    if (job.withTime) keys.push("t" + WW_TP_DATA_KEY_SEP + job.chunk);
+    return keys;
+}
+
+async function wwTpDataSend(job) {
+    const store = job.store;
+    job.controller = new AbortController();
+    job.aborted = false;
+    job.gen = store.gen;
+    wwTpData.jobs.add(job);
+    store.running.add(job);
+    const keys = wwTpDataJobKeys(job);
+    for (const key of keys) store.flight.add(key);
+    wwTpData.stats.requests += 1;
+    let data = null;
+    let failure = null;
+    try {
+        const response = await fetch(wwTpDataUrl(store), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                channels: job.columns.map((column) => ({ kind: column.kind, name: column.name })),
+                offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
+                limit: WW_TP_DATA_CHUNK_ROWS,
+                include_timestamps: job.withTime,
+            }),
+            signal: job.controller.signal,
+        });
+        const text = await response.text();
+        wwTpData.stats.bytes += text.length;
+        if (!response.ok) {
+            let message = "The data could not be loaded (" + response.status + ").";
+            try { const detail = JSON.parse(text).detail; if (detail && detail.message) message = detail.message; } catch (error) { /* keep the status text */ }
+            failure = message;
+        } else {
+            data = JSON.parse(text);
+        }
+    } catch (error) {
+        if (!job.aborted) failure = "The data could not be loaded: " + (error && error.message ? error.message : "network error");
+    }
+
+    wwTpData.jobs.delete(job);
+    store.running.delete(job);
+    const live = !store.gone && wwTpData.stores.get(store.sourceId) === store && store.workspaceId === currentWorkspaceId() && job.gen === store.gen;
+    if (live) for (const key of keys) store.flight.delete(key);
+    if (job.aborted || !live) {
+        if (!job.aborted) wwTpData.stats.stale += 1;     // a response for a store that was dropped or replaced while it was in flight
+        wwTpDataPump();
+        return;
+    }
+    if (failure !== null) {
+        wwTpData.stats.failed += 1;
+        for (const key of keys) store.errors.set(key, failure);
+        store.version += 1;
+        wwTpDataNotify({ type: "error", sourceId: store.sourceId, message: failure });
+        wwTpDataPump();
+        return;
+    }
+    wwTpData.stats.completed += 1;
+    wwTpDataApply(store, job, data);
+    wwTpDataPump();
+}
+
+function wwTpDataApply(store, job, data) {
+    const time = data.time;
+    if (store.meta && (time.time_reference_revision !== store.meta.time_reference_revision || time.kind !== store.meta.kind
+        || time.origin_epoch_s !== store.meta.origin_epoch_s || time.origin_frac_ns !== store.meta.origin_frac_ns)) {
+        wwTpDataPurgeStore(store, "timing");              // the timestamp authority changed under the cache; refetch from the start
+        return;
+    }
+    if (store.total !== null && data.total_row_count !== store.total) {
+        wwTpDataPurgeStore(store, "rows");
+        return;
+    }
+    if (!store.meta) store.meta = time;
+    store.total = data.total_row_count;
+    if (Array.isArray(data.elapsed_ns)) {
+        store.timeline.set(job.chunk, data.elapsed_ns);
+        const key = wwTpDataTimelineKey(store.sourceId, job.chunk);
+        const previous = wwTpData.timelines.get(key);
+        if (previous) { wwTpData.timelineRows -= previous.rows; wwTpData.timelines.delete(key); }
+        wwTpData.timelines.set(key, { store, chunk: job.chunk, rows: data.elapsed_ns.length });
+        wwTpData.timelineRows += data.elapsed_ns.length;
+    }
+    for (const column of data.columns) {
+        const colId = wwTpDataColumnId(column.kind, column.name);
+        let byChunk = store.columns.get(colId);
+        if (!byChunk) { byChunk = new Map(); store.columns.set(colId, byChunk); }
+        const key = wwTpDataEntryKey(store.sourceId, colId, job.chunk);
+        const previous = wwTpData.entries.get(key);
+        if (previous) { wwTpData.entries.delete(key); wwTpData.cells -= previous.cells; }
+        byChunk.set(job.chunk, { values: column.values, exc: column.exceptions.length ? new Map(column.exceptions) : null });
+        wwTpData.entries.set(key, { store, colId, chunk: job.chunk, cells: column.values.length });
+        wwTpData.cells += column.values.length;
+    }
+    wwTpDataEvict();
+    store.version += 1;
+    wwTpDataNotify({ type: "data", sourceId: store.sourceId });
+}
+
+// ---- Workspace lifecycle (the shared signal catalogue; no polling) --------------------------------------------------------------------
+// removed  a recording went away: its cache goes   reset  the workspace was reset: everything goes
+// updated  a recording's timing changed (a time-reference assignment): its cache is refetched, since every timestamp may have moved
+// presentation (a rename) changes no stored value, so the cache is kept.
+function wwTpDataSourceIdOfKey(key) {
+    const match = /^raw:(?:analog|digital):(.*?)::/.exec(key);
+    return match ? match[1] : null;
+}
+
+(function wwTpDataInit() {
+    if (typeof wwSignalCatalogueSubscribe !== "function") return;
+    wwSignalCatalogueSubscribe((event) => {
+        if (event.type === "reset") { wwTpDataReset(); return; }
+        if (event.type !== "removed" && event.type !== "updated") return;
+        const sources = new Set();
+        for (const key of event.keys || []) {
+            const sourceId = wwTpDataSourceIdOfKey(key);
+            if (sourceId) sources.add(sourceId);
+        }
+        for (const sourceId of sources) {
+            if (event.type === "removed") wwTpDataRemoveSource(sourceId);
+            else wwTpDataInvalidateSource(sourceId, "updated");
+        }
+    });
+})();

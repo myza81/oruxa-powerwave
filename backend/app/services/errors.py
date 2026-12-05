@@ -1442,3 +1442,28 @@ class RmsNotReleasedError(ImportServiceError):
     resource limits (`RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED`). Nothing was computed."""
 
     code = "rms_display_not_released"
+
+
+# ---- Table Page Redesign S3: independent recording data viewer (additive; the existing /table endpoint is untouched) ----
+class InvalidTableWindowError(ImportServiceError):
+    """The requested row window or channel list is malformed or exceeds the bounded request size."""
+
+    code = "invalid_table_window"
+
+
+class DuplicateTableChannelError(ImportServiceError):
+    """The same channel was requested twice in one table window request."""
+
+    code = "duplicate_table_channel"
+
+
+class UnsupportedTableSignalError(ImportServiceError):
+    """The signal kind is not retrievable by the Table data service yet (calculated channels arrive in a later slice)."""
+
+    code = "unsupported_table_signal"
+
+
+class UnsupportedTimeAxisError(ImportServiceError):
+    """The recording's native time axis cannot be carried exactly (non-finite, or beyond the exactly representable integer-nanosecond range)."""
+
+    code = "unsupported_time_axis"

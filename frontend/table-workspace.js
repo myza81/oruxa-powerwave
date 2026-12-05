@@ -4,10 +4,11 @@
 // A classic script loaded by index.html after table-selection.js. It also connects the Table sidebar to that model: the sidebar draws
 // "active" from, and sends clicks to, WW_TPSEL_ADAPTER (the contract in table-sidebar.js).
 //
-// S2b scope: STRUCTURE only. A table has its container, its timestamp column and its channel columns; it has NO sample rows, because
-// no sample data is retrieved, fabricated or cached anywhere yet -- the windowed data service, row rendering and virtualisation are S3.
-// Each table says so in a note above its grid (outside it, so the note never widens the grid), so the preview never looks like a data view. Column resizing, reordering, copying, time filtering,
-// synchronisation and export are later slices; this file attaches no interaction to the tables.
+// S2b built the STRUCTURE (a container, a timestamp column and one header per channel); S3 gives it data: the sample rows are drawn by
+// table-grid.js (virtualised) from the cache and request lifecycle of table-data.js, with text from table-format.js. This file still
+// owns only the containers and their headers: it creates a grid for each container (wwTpGridAttach), tells it which columns are active
+// (wwTpGridSetColumns) and detaches it when the container goes. It performs no request and formats no value itself. Column resizing,
+// reordering, copying, time filtering, synchronisation and export are later slices.
 //
 // Layout: every container is a direct `section.ww-tp-table` child of #wwTpWorkspace, which is exactly what S1's adaptive layout counts
 // (data-table-count, kept by table-page.js): zero tables show the empty state, one fills the workspace, two share it equally, three or
@@ -20,8 +21,6 @@
 //
 // No ids are created for tables or columns (data-* attributes and classes only), and no event listener is attached to them, so a redraw
 // can neither duplicate an id nor stack a handler.
-
-const WW_TP_WS_PENDING_NOTE = "Sample values are not shown in this preview yet. The table, its timestamp column and its channel columns are structural; the data service and the rows arrive in a later release.";
 
 const WW_TP_WS_RENDERED = new WeakMap();   // header element -> the HTML last drawn into it (an unchanged header is left alone)
 
@@ -52,10 +51,12 @@ function wwTpWsCreateTable(tableId) {
     section.setAttribute("data-ww-tp-managed", "");
     section.setAttribute("data-table-id", tableId);
     section.innerHTML =
-        '<header class="ww-tp-table-head"><span class="ww-tp-table-title"></span><span class="ww-tp-table-count"></span></header>' +
-        '<p class="ww-tp-pending"></p>' +
-        '<div class="ww-tp-table-scroll"><table class="ww-tp-grid">' +
-        '<thead><tr><th scope="col" class="ww-tp-col ww-tp-col--time" data-column="timestamp">Timestamp</th></tr></thead>' +
+        '<header class="ww-tp-table-head"><span class="ww-tp-table-title"></span><span class="ww-tp-table-status" role="status" aria-live="polite"></span>' +
+        '<span class="ww-tp-table-count"></span></header>' +
+        '<div class="ww-tp-table-scroll" tabindex="0" role="region"><table class="ww-tp-grid">' +
+        '<colgroup></colgroup>' +
+        '<thead><tr><th scope="col" class="ww-tp-col ww-tp-col--time" data-column="timestamp"><span class="ww-tp-col-name">Timestamp</span>' +
+        '<span class="ww-tp-col-sub"></span></th></tr></thead>' +
         '<tbody></tbody></table></div>';
     return section;
 }
@@ -106,6 +107,10 @@ function wwTpWsReconcileTable(section, table, recording) {
     const children = [timeHeader, ...headers];
     const current = Array.from(headerRow.children);
     if (children.length !== current.length || children.some((node, i) => node !== current[i])) headerRow.replaceChildren(...children);
+    // the grid draws the rows under exactly these columns, in this order
+    wwTpGridSetColumns(table.id, table.keys.map((key) => wwTpSelColumnInfo(key)).filter(Boolean).map((info) => ({
+        key: info.key, kind: info.signalType, name: info.channelName, origin: info.origin,
+    })));
 
     const heading = title || fallbackTitle;
     const titleEl = section.querySelector(".ww-tp-table-title");
@@ -114,8 +119,43 @@ function wwTpWsReconcileTable(section, table, recording) {
     section.setAttribute("aria-label", heading + " table");
     section.querySelector(".ww-tp-table-count").textContent = headers.length + (headers.length === 1 ? " channel" : " channels");
     section.setAttribute("data-column-count", String(headers.length));
-    const note = section.querySelector(".ww-tp-pending");
-    if (note.textContent !== WW_TP_WS_PENDING_NOTE) note.textContent = WW_TP_WS_PENDING_NOTE;
+}
+
+// The nearest managed table before `node` in the workspace, or null.
+function wwTpWsPreviousManaged(node) {
+    for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.matches("section.ww-tp-table[data-ww-tp-managed]")) return sibling;
+    }
+    return null;
+}
+
+// Put the tables in order moving ONLY those that are out of place. A node that is removed and inserted again loses its scroll position,
+// so a new table is inserted where it belongs and every other table stays exactly where it is, with its scroll position; a table that
+// really has to move gets its scroll position back.
+function wwTpWsPlaceSections(workspace, sections) {
+    let previous = null;
+    for (const section of sections) {
+        if (section.parentNode !== workspace || wwTpWsPreviousManaged(section) !== previous) {
+            const scroll = section.querySelector(".ww-tp-table-scroll");
+            const position = scroll ? { top: scroll.scrollTop, left: scroll.scrollLeft } : null;
+            if (previous) {
+                previous.after(section);
+            } else {
+                let anchor = workspace.querySelector(":scope > section.ww-tp-table[data-ww-tp-managed]");
+                if (anchor === section) anchor = wwTpWsNextManaged(section);
+                workspace.insertBefore(section, anchor);   // before the first table, or at the end when there is none
+            }
+            if (scroll && position && (position.top || position.left)) { scroll.scrollTop = position.top; scroll.scrollLeft = position.left; }
+        }
+        previous = section;
+    }
+}
+
+function wwTpWsNextManaged(node) {
+    for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+        if (sibling.matches("section.ww-tp-table[data-ww-tp-managed]")) return sibling;
+    }
+    return null;
 }
 
 // Redraw the tables from the model. Idempotent; called after every selection, metadata or source-list change.
@@ -134,18 +174,23 @@ function wwTpWsRender() {
     const existing = new Map();
     for (const section of workspace.querySelectorAll(":scope > section.ww-tp-table[data-ww-tp-managed]")) existing.set(section.getAttribute("data-table-id"), section);
     const wanted = new Set(tables.map(({ table }) => table.id));
-    for (const [id, section] of existing) if (!wanted.has(id)) section.remove();
+    for (const [id, section] of existing) {
+        if (wanted.has(id)) continue;
+        wwTpGridDetach(id);
+        section.remove();
+    }
 
     const sections = [];
     for (const { table } of tables) {
-        const section = existing.get(table.id) || wwTpWsCreateTable(table.id);
+        let section = existing.get(table.id);
+        if (!section) {
+            section = wwTpWsCreateTable(table.id);
+            wwTpGridAttach(section, table.id);
+        }
         wwTpWsReconcileTable(section, table, recordings.get(table.id) || null);
         sections.push(section);
     }
-    const placed = Array.from(workspace.querySelectorAll(":scope > section.ww-tp-table[data-ww-tp-managed]"));
-    if (placed.length !== sections.length || sections.some((section, i) => section !== placed[i])) {
-        for (const section of sections) workspace.appendChild(section);   // new containers, or a changed order; unchanged ones are not moved
-    }
+    wwTpWsPlaceSections(workspace, sections);
     if (typeof wwTpSyncLayoutState === "function") wwTpSyncLayoutState();   // the count drives the layout; do not wait for the observer
 }
 

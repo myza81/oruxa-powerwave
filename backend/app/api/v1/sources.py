@@ -38,6 +38,7 @@ from app.schemas.peak_value import PeakValueBatchOut, PeakValueBatchRequest, Pea
 from app.schemas.per_unit import PerUnitResolutionOut
 from app.schemas.source import ErrorOut, SourceChannelsOut, SourceSummaryOut, TimeReferenceUpdateRequest
 from app.schemas.table import SourceTableOut
+from app.schemas.table_data import TableWindowOut, TableWindowRequest
 from app.schemas.waveform import WaveformRangeOut
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
 from app.services.calculated_channel_service import remove_calculated_channels_for_source
@@ -67,6 +68,7 @@ from app.services.recorded_side_authority import RecordedAuthority
 from app.services.per_unit_service import delete_source_per_unit_config
 from app.services.synchronization_registry import SynchronizationRegistry
 from app.services.synchronization_service import remove_source_alignment, rebase_time_reference_state
+from app.services.table_data_service import TableSignalRequest, fetch_table_window
 from app.services.table_service import TABLE_DEFAULT_LIMIT, TABLE_MAX_LIMIT, fetch_table_rows
 from app.services.voltage_group_config_registry import VoltageGroupConfigRegistry
 from app.services.waveform_service import (
@@ -101,6 +103,11 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "channel_not_analog": status.HTTP_400_BAD_REQUEST,
     "channel_not_digital": status.HTTP_400_BAD_REQUEST,
     "invalid_time_range": status.HTTP_400_BAD_REQUEST,
+    # Table Page Redesign S3 (additive codes; no existing code's status changed).
+    "invalid_table_window": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "duplicate_table_channel": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "unsupported_table_signal": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "unsupported_time_axis": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "internal_error": status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
@@ -466,6 +473,37 @@ def get_source_table(
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
     return SourceTableOut.from_result(result)
+
+
+@router.post("/{source_id}/table-window", response_model=TableWindowOut)
+def get_source_table_window(
+    workspace_id: str,
+    source_id: str,
+    body: TableWindowRequest,
+    registry: WorkspaceRegistry = Depends(get_workspace_registry),
+) -> TableWindowOut:
+    """Table page data (Table Page Redesign S3): a bounded window of this recording's native rows for the SELECTED channels only, at full
+    resolution -- never the `/waveform` point-budget reduction, never every channel, never the whole record. Column-oriented, with each
+    row's native timestamp as an exact integer nanosecond offset from the recording's own origin and the origin as separate integers (see
+    `app.services.table_data_service`). POST (not GET) because the selected-channel list is a body, the same read-only shape as
+    `cursor-values` and `peak-values`; nothing is created, stored or changed.
+
+    Additive: `GET .../table` (the Canonical Table View and Split View) is unchanged and unused by this endpoint. Raw analog and digital
+    channels are retrievable; a `calculated` signal is refused with `unsupported_table_signal` until its slice (S8).
+    """
+    workspace_id = _validate_workspace_id(workspace_id)
+    active = _get_or_404(registry, workspace_id, source_id)
+    try:
+        result = fetch_table_window(
+            active,
+            channels=[TableSignalRequest(kind=ref.kind, name=ref.name) for ref in body.channels],
+            offset=body.offset,
+            limit=body.limit,
+            include_timestamps=body.include_timestamps,
+        )
+    except ImportServiceError as exc:
+        raise _http_error(exc) from exc
+    return TableWindowOut.from_result(result)
 
 
 @router.get("/{source_id}/waveform", response_model=WaveformRangeOut)

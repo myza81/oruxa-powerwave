@@ -70129,6 +70129,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Table selection and workspace (Table Page Redesign S2b): the page-local channel selection (reads the shared signal catalogue) and
          the per-recording table containers; installs the selection adapter on the Table sidebar. Depends on table-sidebar.js. -->
     <script src="table-selection.js"></script>
+    <!-- Table data viewer (Table Page Redesign S3): value / timestamp text, the bounded data cache and request lifecycle, and the virtualised
+         rows. They must load before table-workspace.js, which attaches a grid to every table container it creates. -->
+    <script src="table-format.js"></script>
+    <script src="table-data.js"></script>
+    <script src="table-grid.js"></script>
     <script src="table-workspace.js"></script>
 </body>
 </html>
