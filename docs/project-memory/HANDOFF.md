@@ -8,9 +8,22 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-05** — Table Page Redesign Slice S2b implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-05** — Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S3 (2026-12-05)
+
+[DONE] S3 (full-resolution independent data viewer) implemented locally on `feature/table-s3-data-viewer-20261205`, worktree `.local-data/table-s3`, on S2b `e460ebe`; implementation commit `ec89854`; local, unpushed. Record: [TABLE_PAGE_REDESIGN_S3_2026-12-05.md](TABLE_PAGE_REDESIGN_S3_2026-12-05.md).
+
+[DECISION] Do not start S4 (Time Range, Go to Time) or anything later without explicit owner approval, and not before O-7 is decided; O-1's collision handling before S5. No merge, rebase, push or deployment is authorised; IC01 is not touched ([DEC-221 Amendment 4](DECISIONS.md#amendment-4-2026-12-05-slice-s3--table-ordering-group-selection-o-3-o-4-o-5-and-o-10-decided-independent-data-viewer-authorised)).
+
+- What exists: `POST .../sources/{id}/table-window` (`backend/app/services/table_data_service.py`, `backend/app/schemas/table_data.py`, the route in `sources.py`; four additive error codes in `errors.py`); `frontend/table-format.js` (`wwTpFmtValue`, `wwTpFmtTimeline`), `table-data.js` (`wwTpDataEnsure` and the bounded cache / request lifecycle), `table-grid.js` (`wwTpGridAttach` / `wwTpGridSetColumns` / `wwTpGridDetach`); `table-workspace.js` now attaches a grid per container and moves only containers that are out of place (`wwTpWsPlaceSections`).
+- S4 seam: the data layer already addresses rows by native index and chunk; a time-range filter should resolve a time to a native row window on the backend (a new additive parameter or endpoint, never the existing `GET .../table`), keeping `time_reference_revision` as the invalidation key. S5 reuses `elapsed_ns` + the origin integers for the exact integer-nanosecond key, and the `missing` / `invalid` value states already exist in the contract. S6 export reuses the same state vocabulary. S8 only needs the backend to stop refusing `calculated` (the grid already shows such a column as "Unavailable", and nothing requests it).
+- Gotchas: the S2b structural tests were adapted in exactly three places (the "not shown yet" note is gone; the `tables()` helper; the Timestamp header is read through `.ww-tp-col-name`) and two static guards were rewritten to say what S3 supersedes; the three new scripts must load before `table-workspace.js` (static test); never re-append every table container (it resets every table's scroll position); `data-state="ready"` means no outstanding request and no placeholder cell; a Playwright run needs `PW_PYTHON` = the main checkout's venv and ports 8000 / 8101 free; the S3 performance and evidence specs skip without `TABLE_S3_REFERENCE_DIR` (and `TABLE_S3_EVIDENCE_DIR`).
+- Concurrent work: IC01 (`7f66c74`, local only, its worktree has another agent's uncommitted changes) and every other worktree were not touched; `origin/main` stayed `930c782`.
+
+[NEXT] Owner review of S3 and the first interactive UAT (strategy in the record, section P); then, on explicit authorisation, S4.
 
 ## Table Page Redesign — Slice S2b (2026-12-05)
 

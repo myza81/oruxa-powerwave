@@ -3,7 +3,9 @@
 Authoritative reference for every Table-redesign implementation slice (S1 onward). Established by Slice S0
 (2026-12-04, [TABLE_PAGE_REDESIGN_S0_2026-12-04.md](TABLE_PAGE_REDESIGN_S0_2026-12-04.md)); updated by Slice S1
 (2026-12-04, [TABLE_PAGE_REDESIGN_S1_2026-12-04.md](TABLE_PAGE_REDESIGN_S1_2026-12-04.md)), which records the approval of O-1, O-2, O-6
-and O-9 ([DEC-221 Amendment 1](DECISIONS.md#amendment-1-2026-12-04-slice-s1--o-1d4-o-2d3-o-6-and-o-9-approved)) and the implemented shell. Governing decisions:
+and O-9 ([DEC-221 Amendment 1](DECISIONS.md#amendment-1-2026-12-04-slice-s1--o-1d4-o-2d3-o-6-and-o-9-approved)) and the implemented shell; updated by Slice S3 (2026-12-05, [TABLE_PAGE_REDESIGN_S3_2026-12-05.md](TABLE_PAGE_REDESIGN_S3_2026-12-05.md)), which records the owner's decisions on
+table ordering, group selection, O-3, O-4, O-5 and O-10 ([DEC-221 Amendment 4](DECISIONS.md#amendment-4-2026-12-05-slice-s3--table-ordering-group-selection-o-3-o-4-o-5-and-o-10-decided-independent-data-viewer-authorised))
+and the implemented data service and viewer (section 15). Governing decisions:
 [DEC-221](DECISIONS.md#dec-221--table-page-redesign-governing-decisions-d1d10-standalone-table-page-numerical-display-grouping-timestamp-calculated-channel-missing-value-and-sidebar-reuse-rules)
 and [DEC-079 Amendment 1](DECISIONS.md#amendment-1-2026-12-04--standalone-table-page-multiple-and-synchronised-tables-sidebar-driven-columns-table-page-redesign-d1).
 
@@ -123,9 +125,10 @@ Channel names follow the sidebar's display naming (§6.4, D8).
      `d2_numeric_display_evidence.txt` (retained privately; not published).
    - **[FACT]** Shortest round-trip text of those same values needs a median of 10–11 significant digits (95th percentile
      17); 15–23 % of cells need ≥ 15 digits, because the stored double is `raw × scale + offset` and carries
-     representation noise (e.g. `12.700000000000001`). **[OPEN O-4 — decision mode UAT]** whether that noise is acceptable
-     on screen, or the on-screen text should be shortened while copy/export stay exact. D2 as written already chooses
-     shortest round-trip; this records the visible consequence.
+     representation noise (e.g. `12.700000000000001`). **[DECISION O-4, 2026-12-05, S3]** the shortest round-trip display is maintained
+     (approved implementation direction); the noise may become visible; **visual acceptance remains subject to owner UAT** with actual owner
+     recordings (evidence: S3 record, section L). No rounding is introduced to make values look cleaner, no precision control exists, and the
+     displayed digits are not a claim about instrument accuracy.
 5. **Three distinct cell states (D9)** — see §6.5.
 6. Waveform manual offsets, event `t0`, viewport offsets and cursor state never reach the Table (D5, §6.3).
 
@@ -278,7 +281,7 @@ introduce policies; report provenance limitations.
 canonical identifiers internally; no Table-specific naming; duplicate names from different recordings stay distinguishable
 (by recording, as in the sidebar hierarchy and as the Calculated Channels pickers already do).
 
-### 6.5 Missing, zero and invalid values (D9) [DECISION] / representation [OPEN O-3]
+### 6.5 Missing, zero and invalid values (D9) [DECISION] / representation [DECISION O-3, 2026-12-05]
 
 Three distinct states, never conflated: **missing sample** → empty cell (also a merged-table cell with no native sample);
 **valid numerical zero** → `0`; **invalid / non-finite value** (NaN, ±Inf) → an explicit invalid-value representation.
@@ -289,12 +292,51 @@ Missing native samples are never replaced with zero. The export must preserve th
 The Waveform endpoints also send `null`. COMTRADE ASCII missing markers become NaN at import. The cleaned-CSV export
 (DEC-084) writes an explicit null as the literal `null` and a blank/cleared cell as an empty field, and re-imports both.
 
-**[PROPOSAL O-3]** Display: missing → empty; zero → `0`; NaN → `NaN`; ±Inf → `Inf` / `-Inf`, in a muted warning style with
-a tooltip ("native sample present; value is not a finite number"). CSV export: missing → empty field; `0` → `0`; NaN →
-`NaN`; ±Inf → `Inf` / `-Inf`. *Alternative:* reuse DEC-084's `null` literal for non-finite values (round-trips with the
-existing re-upload but cannot distinguish NaN from Inf and reads as "user-marked null"). **Transport:** JSON cannot carry
-NaN/Inf, so the new windowed endpoint must carry non-finite values explicitly (typed marker); the existing endpoint keeps
-`null`.
+**[DECISION O-3, approved 2026-12-05]**
+
+| Data condition | Display |
+|---|---|
+| No native sample exists | empty cell |
+| Valid zero | `0` |
+| Not a Number | `NaN` |
+| Positive infinity | `Inf` |
+| Negative infinity | `-Inf` |
+| Invalid numerical value, classification unknown | `N/A` |
+
+The representation reflects only what the underlying data actually preserves; no classification is invented (a stored null whose NaN /
+infinity origin is unavailable stays "known invalid" and is never reconstructed). Missing, invalid and zero stay mutually distinguishable and
+neither missing nor invalid is ever replaced by zero. Standards-compliant JSON only (no `NaN` / `Infinity` literal); enough value-state is
+carried for later synchronisation and export, and a future CSV export preserves the same distinctions. No calculation engine or source value
+changes. The earlier `[PROPOSAL]` (muted warning style, tooltip, CSV tokens) is superseded by this decision; the DEC-084 `null`-literal
+alternative was not chosen.
+
+**[FACT, S3] Transport and what an independent recording can produce.** The additive endpoint (section 15) sends a column as `values`
+(a finite number, or `null`) plus a sparse `exceptions` list of `[row, state]` pairs, state in `nan`, `pos_inf`, `neg_inf`, `invalid`,
+`missing`. For one independent raw recording every row has a native sample for every channel, and `waveform_data` preserves NaN and ±Inf
+distinctly, so only `nan`, `pos_inf` and `neg_inf` occur in S3; `invalid` (a calculated value stored as null, S8) and `missing` (a cell with
+no native sample in a synchronised table, S5) are part of the contract and rendered, but have no producer yet. The existing `GET .../table`
+endpoint keeps mapping every non-finite value to `null`.
+
+### 6.6 Timestamp text (O-5) [DECISION, approved 2026-12-05; implemented in S3]
+
+Compact text that preserves the native sample timing, through the existing authority (DEC-122 and amendments, DEC-220 Amendment 1):
+
+- a recording inside **one calendar date in the display timezone**: the date and timezone once, in the table header; rows show `HH:mm:ss.fraction`;
+- a recording that spans **several calendar dates**: each cell shows `YYYY-MM-DD HH:mm:ss.fraction`, and the header shows the timezone;
+- no separate Table timezone mechanism, no Waveform manual alignment offset or t0, no stored-clock digits presented as normalised display time, no
+  `Date`-millisecond truncation, no collapsing of distinct native samples whose text coincides, consistent fractional precision within a table, no
+  unnecessary fractional digits (representation precision is not physical timestamp accuracy);
+- a recording without a verified absolute time keeps its existing applicable time basis, stays independently viewable, is clearly identified, and has
+  no manufactured date or timezone; there is no time-reference selector;
+- the exact integer-nanosecond coincidence policy (O-1) is S5; S3 only preserves the timestamp identity and precision it will need.
+
+**[FACT, S3] Implementation.** A row's native timestamp is `origin + elapsed_ns[i]`, all integers: the backend sends `elapsed_ns` (the same
+`round(elapsed_s × 1e9)` as the approved coincidence key) and the origin as `origin_epoch_s` + `origin_frac_ns`, so nothing passes through a
+floating-point epoch. The browser formats the whole-second instant with the shared `wwDisplayWallClockFormatter()` (DEC-122) and the fraction from the
+integer nanoseconds, **truncated, never rounded**. Fraction digits: the fewest that write every native timestamp exactly, but at most microseconds (the
+resolution of a stored start time) unless the recording's own spacing is finer. Time of Day recordings show `HH:mm:ss.fraction` with no date; elapsed
+recordings show seconds. **[PROPOSAL, implementation choice]** a recording whose time basis is unverified (and that has no user-assigned interpretation)
+is shown in elapsed seconds, labelled "clock unverified", exactly as the existing Table shows it, rather than as the recorder's raw clock digits.
 
 ## 7. Page-state ownership [PROPOSAL, consistent with DEC-079 / DEC-085 precedent]
 
@@ -312,6 +354,10 @@ NaN/Inf, so the new windowed endpoint must carry non-finite values explicitly (t
 
 **[FACT, S2b built 2026-12-05 — [DEC-221 Amendment 3](DECISIONS.md#amendment-3-2026-12-05-slice-s2b--table-channel-selection-and-recording-tables)]** The first row is implemented: active Table columns live in the page-local selection model `frontend/table-selection.js` (in memory, keyed by the signal catalogue's stable key, nothing persisted), drawn by `frontend/table-workspace.js`
 as one container per recording that has an active channel. Record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md). Search and expansion logic stays duplicated between the Waveform and the Table (bounded technical debt, [DECISION]); the interaction state itself is per page.
+
+**[FACT, S3 built 2026-12-05]** The remaining Table-owned state is implemented: scroll position (the DOM's own, per table), the visible row window (`table-grid.js`),
+and the bounded data caches and request lifecycle (`table-data.js`); none is shared with the Waveform and none is persisted. Recording tables are listed in the
+sidebar's recording order and channel columns in activation order, the Timestamp column always first ([DECISION], 2026-12-05).
 
 ## 8. Performance
 
@@ -340,9 +386,15 @@ limit). Synthetic 100 k / 1 M-row records are labelled synthetic and are **not**
 estimated cost of a naive full merge is not measured. Owner recordings were available for S0; nothing here validates
 multi-hour or multi-GB scale.
 
-### 8.2 Acceptance targets for later slices [PROPOSAL, not approved — O-10]
+### 8.2 Acceptance targets [S3 targets: DECISION (provisional), 2026-12-05 — O-10; the rest PROPOSAL]
 
-To be re-measured with the same harnesses on the same recordings in each slice:
+**[DECISION, O-10, provisional engineering targets for S3 — not universal guarantees]** sidebar activation visual feedback ≤ 100 ms; first visible sample rows
+≤ 1 s on a defined representative local case; cached column activation ≤ 100 ms; uncached column activation ≤ 500 ms on a defined representative local case;
+scrolling responsive without sustained UI blocking; rendered rows bounded by viewport and overscan; retrieval limited to selected columns and required row
+windows; no full-dataset DOM rendering; no downsampling. The measured results, the methodology and the MET / NOT MET / NOT MEASURED verdicts are in the S3 record
+(section J). The older list below was the S0 proposal; it is retained as history, and only the items above are adopted.
+
+S0 proposal (retained; to be re-measured with the same harnesses on the same recordings in each slice):
 
 - Windowed API for ≤ 20 active columns, 200-row window on the largest owner recording: P50 ≤ 50 ms, P95 ≤ 150 ms; payload
   proportional to rows × **active** columns (≤ 100 KB for 200 × 20).
@@ -411,14 +463,14 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 |---|---|---|---|
 | O-1 | D4 coincidence criterion — **APPROVED 2026-12-04**: exact integer-ns key, no tolerance. Still open before S5: explicit handling of unsupported precision and timestamp collisions | closed (decision) / OPEN (collision handling) | collision handling before S5 |
 | O-2 | D3 Table grouping policy — **APPROVED 2026-12-04**: consume authoritative workspace-level groups; inactive members contribute nothing | closed | — |
-| O-3 | D9 non-finite display/export tokens (recommend `NaN`/`Inf`; alternative `null`) | COMPARISON | S3 (display), S6 (export) |
-| O-4 | D2 visible digit noise (e.g. `12.700000000000001`) acceptable on screen? | UAT | S3 |
-| O-5 | Time-column text: canonical UTC instant formatted with the display formatter; precision shown (µs; ns when present) | ANALYSIS | S3 |
+| O-3 | D9 non-finite display/export tokens — **APPROVED 2026-12-05**: empty / `0` / `NaN` / `Inf` / `-Inf` / `N/A` (§6.5); display done in S3, the same distinctions bind S6 export | closed (decision) | S6 (export) applies it |
+| O-4 | D2 visible digit noise (e.g. `12.700000000000001`) acceptable on screen? — **direction approved 2026-12-05; visual acceptance OPEN, owner UAT with the S3 evidence** | UAT | S3 UAT |
+| O-5 | Time-column text — **APPROVED 2026-12-05** (§6.6): single date once in the header, `HH:mm:ss.fraction`; several dates in the cell; native precision, truncated | closed | — |
 | O-6 | Fate of the existing Canonical Table View UI — **APPROVED 2026-12-04**: progressive replacement; retire only after parity + owner UAT; API/Split View preserved | closed | — (retirement gate: parity + UAT) |
 | O-7 | Time-of-Day groups: may Table synchronise them (engine groups them; date-neutral Go-to-Time)? | ANALYSIS | S4 |
 | O-8 | External-benchmark governance clarification (non-blocking; see S0 record §10) | — | — |
 | O-9 | Frontend asset organisation and Dockerfile — **APPROVED 2026-12-04** (bounded; implemented in S1). Cache-busting: none added, see the S1 record | closed | — |
-| O-10 | Performance acceptance targets (§8.2) | ANALYSIS | S3 |
+| O-10 | Performance acceptance targets — **provisional S3 targets adopted 2026-12-05** (§8.2); final acceptance OPEN, from the measured results (S3 record, section J) | ANALYSIS | final acceptance after S3 UAT |
 | O-11 | "Reference button/badge" in the Table sidebar — **CLOSED 2026-12-05** (DEC-221 Amendment 2): omit the Reference badge/button, the placement-offset badge, PU reference status, Phase / Cur A / Cur B and other Waveform-only controls in the Table context; retain everything else (§3.1) | closed | — |
 | O-12 | Sequencing against the unmerged `integration/calculated-channels-ic01` — **CLOSED 2026-12-05** (DEC-221 Amendment 2): continue from `8e27c04` without waiting; IC01 stays isolated and unmodified; intended landing order S0, S1, S2a, then IC01 reconciliation, subject to a fresh assessment and explicit integration approval (nothing integrated) | closed | — |
 
@@ -426,8 +478,70 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 
 Phase 0 roadmap retained; adjustments are driven only by verified dependencies — see the S0 record §9 for the reasoning.
 S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally; interactive owner UAT consolidated with S2b/S3]** → **S2a** shared sidebar adaptation, zero Waveform change **[BUILT locally 2026-12-05, awaiting owner review; O-11 and O-12 closed]** (gate: S0 sidebar
-baseline + HCG specs) → S2b Table-specific selection **[BUILT locally 2026-12-05, awaiting owner review]** → **S3** independent virtualised tables and
+baseline + HCG specs) → S2b Table-specific selection **[BUILT locally 2026-12-05; accepted with conditions]** → **S3** independent virtualised tables **[BUILT locally 2026-12-05, awaiting owner review and the first interactive UAT]** and
 additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → S4 Time Range /
 Go to Time (D6; O-7) → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard
 interactions → S8 calculated channels (additive full-resolution endpoint; channel-level provenance only) → S9 hardening and
 final UAT.
+
+## 15. S3 data service contract [FACT, as built 2026-12-05; the parameters marked PROPOSAL are implementation choices]
+
+Additive; the existing `GET /api/v1/workspaces/{workspace_id}/sources/{source_id}/table` (Canonical Table View and Split View, including `center_time`) is not read, called or
+changed by it, and its S0 characterisation tests pass unchanged. Code: `backend/app/services/table_data_service.py`, `backend/app/schemas/table_data.py`, the route in
+`backend/app/api/v1/sources.py`.
+
+### 15.1 Request — `POST /api/v1/workspaces/{workspace_id}/sources/{source_id}/table-window`
+
+POST only because the selected-channel list is a body (the shape `cursor-values` and `peak-values` already use); the call reads and changes nothing.
+
+```json
+{ "channels": [ { "kind": "analog" | "digital" | "calculated", "name": "<the channel's own name inside this recording>" } ],
+  "offset": 0, "limit": 500, "include_timestamps": true }
+```
+
+- `channels` — the columns to return, in this order (an empty list returns timestamps only). A channel is `(kind, name)` inside the recording named by the URL; a displayed or
+  renamed label never resolves, and two recordings that share channel names never share data. The frontend's catalogue key `raw:<kind>:<sourceId>::<name>` maps onto exactly this.
+- `offset` ≥ 0 and `limit` 1 … 2,000 (default 500) select native rows `[offset, offset + limit)`; an offset at or beyond the last row returns an empty window (the existing convention).
+- Bounds: at most 256 channels, at most 250,000 cells (`limit × channels`), `name` 1 … 512 characters; a duplicate `(kind, name)` is refused.
+- Validation and errors: unknown workspace or source → 404 `source_not_found` (the workspace registry is the only membership authority; a blank workspace id → 400); unknown channel →
+  404 `channel_not_found`; a name of the other kind → 400 `channel_not_analog` / `channel_not_digital`; `calculated` → 422 `unsupported_table_signal` (S8); duplicate → 422
+  `duplicate_table_channel`; row / size bounds → 422 `invalid_table_window` or the schema's own 422; a time axis that cannot be carried exactly (non-finite, or beyond ±2^53 ns ≈ 104 days
+  from the origin) → 422 `unsupported_time_axis`. The existing authentication and error conventions are reused; there is no separate security model.
+
+### 15.2 Response
+
+```json
+{ "source_id": "...", "offset": 0, "limit": 500, "returned_row_count": 500, "total_row_count": 32693,
+  "time": { "kind": "absolute" | "time_of_day" | "elapsed", "time_basis": "verified_utc" | "verified_local" | "source_timezone" | "unknown" | null,
+            "time_reference_revision": 0, "elapsed_reason": null | "clock_unverified" | "no_clock_reference",
+            "origin_epoch_s": 1772791500, "origin_frac_ns": 123456000, "origin_time_of_day_ns": null,
+            "total_row_count": 32693, "elapsed_ns_min": 0, "elapsed_ns_max": 6538400000, "monotonic": true,
+            "has_duplicate_timestamps": false, "min_step_ns": 200000, "fraction_digits_exact": 6 },
+  "elapsed_ns": [0, 200000, ...] | null,
+  "columns": [ { "kind": "analog", "name": "...", "unit": "kV", "values": [12.5, null, 0.0, ...], "exceptions": [ [1, "nan"] ] } ] }
+```
+
+- Values are the recording's stored values exactly (no decimation, interpolation, averaging, forward fill, nearest-sample substitution, Per-Unit or CT/VT conversion, Waveform
+  offset or t0); a digital value is an integer. JSON floats are the shortest round-trip text (Python `repr`), so a double survives the round trip bit for bit.
+- Value state: `null` plus an `exceptions` entry `[row_in_window, state]`, state `nan` | `pos_inf` | `neg_inf` | `invalid` | `missing` (§6.5). No `NaN` / `Infinity` literal is ever sent.
+- Time: a row's native timestamp is `origin + elapsed_ns[i]`, all integers a JavaScript number holds exactly. `absolute` — the canonical UTC start from the shared authority
+  (`source_timestamp_utc` / `effective_timing_reference`) as whole epoch seconds plus a 0 … 999,999,999 ns remainder; `time_of_day` — `origin_time_of_day_ns`, no date; `elapsed` —
+  seconds since the recording's own origin (a recorder clock with an unverified basis is not shown as an absolute time). `time_reference_revision` changes whenever the user assigns
+  or clears a clock interpretation, so a cached copy can be recognised as out of date. `fraction_digits_exact` and `min_step_ns` let the page choose one consistent digit count.
+  `elapsed_ns` is omitted when `include_timestamps` is false.
+- The recording-wide `time` block is computed once per recording and revision (one pass over the time axis; cached on a weak reference to the frame) and reused by every request.
+
+### 15.3 Responsibilities
+
+Backend (authority): native values, units, identity, native row order and count, the timestamp origin and offsets, the time basis and revision, sample validity. Frontend: which columns
+are shown and their order, the visible window, formatting, scroll position, the bounded caches, loading / empty / error states. The frontend never re-derives a value, a timestamp or a time basis.
+
+### 15.4 Frontend behaviour built on it
+
+- `table-data.js`: chunks of 500 rows `[PROPOSAL]`; one request per (chunk, missing columns), at most 64 columns per request `[PROPOSAL]`, at most 4 requests in flight `[PROPOSAL]`; pending
+  work is replaced by every window change and obsolete requests are aborted; a response is applied only to the store generation that asked; caches are bounded (3,000,000 value cells and
+  1,000,000 timestamps `[PROPOSAL]`), evict the oldest data not on screen, and are dropped on source removal, workspace reset, a catalogue `updated` event or a response whose revision / kind /
+  total disagrees.
+- `table-grid.js`: fixed 22 px rows `[PROPOSAL]`, two spacer rows and only the rows near the viewport (overscan 8); an exact scroll range up to 8,000,000 px `[PROPOSAL]` (below every browser's
+  scroll-height limit, Firefox's being the lowest at about 17.9 million px), above which the scroll position maps linearly onto the row range so the first and the final native row are always
+  reachable; no third-party grid, no column virtualisation (not needed in measurement).
