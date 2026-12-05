@@ -8,9 +8,22 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-05** — Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-05** — Table Page Redesign Slice S2b implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S2b (2026-12-05)
+
+[DONE] S2b (Table channel selection, recording-table lifecycle, structural columns) implemented locally on `feature/table-s2b-channel-selection-20261205`, worktree `.local-data/table-s2b`, on S2a `54a972a`; local, unpushed. Record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md).
+
+[DECISION] Do not start S3 (windowed data service, sample rows, virtualisation) or anything later without explicit owner approval, and not before O-3 / O-4 / O-5 / O-10 are resolved ([DEC-221 Amendment 3](DECISIONS.md#amendment-3-2026-12-05-slice-s2b--table-channel-selection-and-recording-tables)). No merge, rebase, push or deployment is authorised; IC01 is not touched.
+
+- What exists: `wwTpSel` / `wwTpSelSetKeys` / `WW_TPSEL_ADAPTER` (selection; keyed by catalogue key; reacts to catalogue `removed` / `reset` / `updated` / `presentation`); `wwTpWsRender` (one `section.ww-tp-table[data-ww-tp-managed]` per recording with an active channel, listed in the sidebar's recording order); additive `wwTsbGetSources` / `wwTsbSubscribeSources` / `wwTsbRefreshChannelRow` in `table-sidebar.js`.
+- S3 seam: a table's body is empty on purpose (`<tbody></tbody>`) with the note above the grid; S3 adds the windowed retrieval and the rows. Descriptors hold identity only; read name / unit / type from the catalogue (`wwTpSelColumnInfo`).
+- Gotchas: the shared rename refresh (`wwRefreshChannelSidebarRow`) only reaches the Waveform's row, so the Table listens to the catalogue's `presentation` event; the new scripts must load after `table-sidebar.js` (static test); an S2a test asserted the null adapter as the production default and was adapted; the note must stay outside the grid (an unwrapped `max-content` cell stretches every table); use `tr.channel-row--toggle[aria-pressed='true']`, not `[aria-pressed]`, when counting rows (group buttons carry it too); HCG / recording-details specs rewrite evidence PNGs on every run (restore only those directories); worktree runs need the main checkout's venv for `pytest` (numpy).
+- Concurrent work: IC01 (`7f66c74`) was not touched; the S2a and S1 worktrees were left clean.
+
+[NEXT] Owner review of S2b; then, on explicit authorisation and after the S3 gate decisions, S3.
 
 ## Table Page Redesign — Slice S2a (2026-12-05)
 

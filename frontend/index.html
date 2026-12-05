@@ -70126,5 +70126,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Table sidebar (Table Page Redesign S2a): renders the shared channel hierarchy in the Table context and wires the
          responsive drawer. Depends on table-page.js (sidebar width split) and the main inline script (renderer, drawer helpers). -->
     <script src="table-sidebar.js"></script>
+    <!-- Table selection and workspace (Table Page Redesign S2b): the page-local channel selection (reads the shared signal catalogue) and
+         the per-recording table containers; installs the selection adapter on the Table sidebar. Depends on table-sidebar.js. -->
+    <script src="table-selection.js"></script>
+    <script src="table-workspace.js"></script>
 </body>
 </html>

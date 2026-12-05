@@ -9,7 +9,15 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — Slice S2a implemented locally, awaiting owner review (2026-12-05)
+## Table Page Redesign — Slice S2b implemented locally, awaiting owner review (2026-12-05)
+
+[BUILT] Branch `feature/table-s2b-channel-selection-20261205` (worktree `.local-data/table-s2b`) on S2a `54a972a` (S2a accepted by the owner with conditions). **Nothing pushed, merged or deployed.** The Table sidebar now selects channels: a click activates / deactivates a column in a page-local, in-memory selection keyed by the signal catalogue's stable key (`frontend/table-selection.js`); `frontend/table-workspace.js` draws one table container per recording with an active channel (structural timestamp column, channel headers, **no sample values** and an explicit note), which drives the S1 adaptive layout (0 / 1 / 2 / 3+ tables). The Table never reads or changes the Waveform selection. Record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md); decisions: [DEC-221 Amendment 3](DECISIONS.md#amendment-3-2026-12-05-slice-s2b--table-channel-selection-and-recording-tables).
+
+[DECISION] Search / expansion logic is **not** consolidated between the pages (bounded technical debt); page interaction state stays independent. S3 and later slices are **not** authorised.
+
+[OPEN] Owner review of S2b; interactive owner UAT, mockup comparison, the 240 px minimum, Firefox / Safari, a Docker image build with asset HTTP verification and numerical-display UAT are carried forward, **not performed**; O-3, O-4, O-5, O-10 before S3; O-7 before S4; O-1 collision handling before S5. Two S2a full-run failures remain unexplained (not reproduced; risk low).
+
+## Table Page Redesign — Slice S2a implemented locally (2026-12-05; accepted by the owner with conditions)
 
 [BUILT] Branch `feature/table-s2a-shared-sidebar-20261205` (worktree `.local-data/table-s2a`) on S1 `8e27c04` (which contains S0 `1498380`). **Nothing pushed, merged or deployed.** The Waveform's own hierarchy renderer now runs under an explicit **rendering context** (`wwSidebarRenderWithContext`; Waveform is the default and its markup is byte-identical to S1's, golden-checked); the Table sidebar (`frontend/table-sidebar.js`, one new Dockerfile `COPY`) renders that hierarchy in the Table context (no Phase / Cur A / Cur B, no Reference / placement badge, no PU status, no cursor badges) and draws "active" from a **selection adapter** that is the null object in S2a (nothing active, a click changes nothing; S2b implements it). The Table sidebar uses the application's responsive drawer below 900 px (S1's limitation closed). Record: [TABLE_PAGE_REDESIGN_S2A_2026-12-05.md](TABLE_PAGE_REDESIGN_S2A_2026-12-05.md); decisions: [DEC-221 Amendment 2](DECISIONS.md#amendment-2-2026-12-05-slice-s2a--o-11-and-o-12-closed-shared-sidebar-adaptation-authorised).
 

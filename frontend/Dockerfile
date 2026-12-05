@@ -18,6 +18,11 @@ COPY table-page.css /usr/share/nginx/html/table-page.css
 # after table-page.js; without it the Table page would have no channel sidebar on DEV / PROD.
 COPY table-sidebar.js /usr/share/nginx/html/table-sidebar.js
 
+# Table selection and workspace (Table Page Redesign S2b): the page-local channel selection and the per-recording table containers.
+# Loaded by index.html after table-sidebar.js; without them the Table sidebar would select nothing and show no tables on DEV / PROD.
+COPY table-selection.js /usr/share/nginx/html/table-selection.js
+COPY table-workspace.js /usr/share/nginx/html/table-workspace.js
+
 # Single-channel waveform preview (isolated from the main app) and its
 # vendored, no-build-step Plotly.js bundle -- see frontend/vendor/README.md.
 COPY waveform-prototype.html /usr/share/nginx/html/waveform-prototype.html

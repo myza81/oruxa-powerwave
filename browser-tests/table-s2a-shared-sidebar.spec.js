@@ -292,7 +292,9 @@ test.describe("context isolation", () => {
     await gotoWaveform(page);
     const before = await snapshotWaveform(page);
     await gotoTable(page);
-    // production default: the null adapter, so nothing is active and a click changes nothing
+    // the null object (the sidebar's own fallback; S2b replaced it as the production default, so it is installed explicitly here):
+    // nothing is active and a click changes nothing
+    await page.evaluate(() => wwTsbSetSelectionAdapter(null));
     await tableRow(page, "V1").click();
     await expect(tableRow(page, "V1")).toHaveAttribute("aria-pressed", "false");
     expect((await snapshotWaveform(page)).html).toBe(before.html);

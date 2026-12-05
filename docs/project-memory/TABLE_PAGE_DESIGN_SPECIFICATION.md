@@ -310,6 +310,9 @@ NaN/Inf, so the new windowed endpoint must carry non-finite values explicitly (t
 | Display timezone | Shared (DEC-122) | Yes |
 | Waveform displayed set, cursors, `t0`, manual offsets | Waveform | Never read by the Table |
 
+**[FACT, S2b built 2026-12-05 — [DEC-221 Amendment 3](DECISIONS.md#amendment-3-2026-12-05-slice-s2b--table-channel-selection-and-recording-tables)]** The first row is implemented: active Table columns live in the page-local selection model `frontend/table-selection.js` (in memory, keyed by the signal catalogue's stable key, nothing persisted), drawn by `frontend/table-workspace.js`
+as one container per recording that has an active channel. Record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md). Search and expansion logic stays duplicated between the Waveform and the Table (bounded technical debt, [DECISION]); the interaction state itself is per page.
+
 ## 8. Performance
 
 ### 8.1 Measured baseline of the current implementation [FACT]
@@ -423,7 +426,7 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 
 Phase 0 roadmap retained; adjustments are driven only by verified dependencies — see the S0 record §9 for the reasoning.
 S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally; interactive owner UAT consolidated with S2b/S3]** → **S2a** shared sidebar adaptation, zero Waveform change **[BUILT locally 2026-12-05, awaiting owner review; O-11 and O-12 closed]** (gate: S0 sidebar
-baseline + HCG specs) → S2b Table-specific selection → **S3** independent virtualised tables and
+baseline + HCG specs) → S2b Table-specific selection **[BUILT locally 2026-12-05, awaiting owner review]** → **S3** independent virtualised tables and
 additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → S4 Time Range /
 Go to Time (D6; O-7) → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard
 interactions → S8 calculated channels (additive full-resolution endpoint; channel-level provenance only) → S9 hardening and

@@ -165,3 +165,9 @@ An actual Docker image build with HTTP asset verification (no Docker available i
 **Known limitations (honest).** The Table search / expand-state logic mirrors the Waveform's pinned functions (existing static tests pin those bodies); folding both into one scoped implementation is deferred and listed for the owner. The two intermittents in 7.3 are unexplained. Docker, Firefox and Safari were not exercised.
 
 **Final state.** `git fetch origin` repeated at the end: `origin/main` `930c782` (unchanged); IC01 tip `7f66c74` (unchanged); `table-s1` worktree clean at `8e27c04`; the primary checkout untouched. The work is committed locally on `feature/table-s2a-shared-sidebar-20261205` and **not pushed**. S2b is **not** started and awaits explicit owner approval.
+
+
+## Follow-up (2026-12-05, written during Slice S2b) — the two unexplained full-run failures
+
+Appended; nothing above is changed. The two failures section 7.3 left unexplained (`pu-voltage-base-side-retirement.spec.js:92`, `ui_rec_001_recording_info.spec.js:142`) were investigated against S1 and the final S2a commit: **10 isolated runs on each tree passed (90 / 90 tests each) and a
+contiguous 57-file window on S2a (701 passed) and a 55-file window on S1 (679 passed) did not reproduce them.** They remain **unexplained and not classified as pre-existing**; no S2a mechanism was identified; residual risk is low. Exact commands and results: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md) section B.

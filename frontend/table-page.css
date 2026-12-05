@@ -114,6 +114,40 @@
     overflow: auto;
 }
 
+/* ---- Recording tables (S2b): the structure of one table -- caption, sticky header row with the timestamp column and one column per
+   active channel, and, above the grid, a note that the sample rows (S3) are not shown yet. Created and removed by table-workspace.js; no sizing here (the layout
+   above decides every table's height), and the only scrolling is .ww-tp-table-scroll's own. ---- */
+.ww-tp-table-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--panel-border);
+    font-size: 11px;
+}
+.ww-tp-table-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.ww-tp-table-count { flex: 0 0 auto; color: var(--text-dim); white-space: nowrap; }
+.ww-tp-grid { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
+.ww-tp-grid th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 6px 10px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-border);
+    border-right: 1px solid var(--panel-border);
+    text-align: left;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+}
+.ww-tp-col--time { min-width: 120px; }
+.ww-tp-col--channel { min-width: 96px; }
+.ww-tp-col-unit { font-weight: 400; color: var(--text-dim); }
+.ww-tp-pending { flex: 0 0 auto; margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--panel-border); font-size: 11px; color: var(--text-dim); }
+
 /* ---- Empty state: shown only while no table is displayed. ---- */
 .ww-tp-empty { display: none; margin: auto; text-align: center; }
 #wwTpWorkspace[data-table-count="0"] > .ww-tp-empty { display: block; }

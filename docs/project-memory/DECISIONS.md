@@ -30066,3 +30066,30 @@ Remaining open decisions (unchanged): O-1's collision / unsupported-precision ha
 Impact: frontend only (`index.html` renderer context and stylesheet selector lists, `table-sidebar.js`, `table-page.css`, one Dockerfile `COPY`), tests and documentation. No backend file, calculation, source data, timestamp authority, time-group logic, API contract, CT/VT or Per-Unit logic, dependency or infrastructure is changed. S2b and later slices are not started.
 
 Record: [TABLE_PAGE_REDESIGN_S2A_2026-12-05.md](TABLE_PAGE_REDESIGN_S2A_2026-12-05.md); [TABLE_PAGE_DESIGN_SPECIFICATION.md](TABLE_PAGE_DESIGN_SPECIFICATION.md). Related: DEC-031, DEC-117/118, DEC-220 Amendment 1, DEC-221 and its Amendment 1.
+
+### Amendment 3 (2026-12-05, Slice S2b) — Table channel selection and recording tables
+
+Source: owner instruction "Table Page Redesign — S2b: Independent Channel Selection and Column Management" (2026-12-05). It accepts the S2a completion report **with conditions** and authorises Table-specific channel selection, the recording-table lifecycle and column management **only**; S3 and later slices
+are **not** authorised. Interactive owner UAT, the mockup comparison, the 240 px minimum, cross-browser compatibility, Docker image verification and numerical display quality remain carried forward and are **not** recorded as performed.
+
+- **`[DECISION]` Search and expansion logic is not consolidated in S2b.** The owner supports eventual reuse of genuinely common interaction logic, but not at the cost of unnecessary refactoring or regression risk. The existing duplication between the Waveform's and the Table's search and expansion-state implementations is recorded as **bounded technical debt for later review**. Search input
+  values, expansion state, active channel selection and sidebar interaction state stay **independent per page**; the channel registry, hierarchy model, naming authority and rendering infrastructure stay shared; a future consolidation of common algorithms must not introduce shared mutable interaction state between pages.
+- **`[DECISION]` Interaction.** Clicking an inactive channel activates its Table column and clicking an active one deactivates it; no checkboxes; the sidebar's visual conventions are preserved; the Table never inherits the Waveform selection; a new Table page has no selection; no new persistence of any kind.
+- **`[DECISION]` Table lifecycle.** The first active channel of a recording creates that recording's table, further channels add columns, the last removal removes the table; each table has a structural timestamp column independent of channel activation; identity is the stable source / channel identity, never a name, substation or trigger time alone. Tables may be rendered without sample values in S2b; **no sample is fabricated and no temporary retrieval is
+  introduced** (S3). The existing toolbar controls stay disabled; the feature-gated preview and the legacy Table are unchanged.
+- **`[DECISION]` Preliminary S2a verification.** The two unexplained failures of the S2a full browser run were to be investigated against S1 and the final S2a tree without being classified as pre-existing absent evidence.
+
+`[FACT]` as implemented in S2b (record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md)):
+
+- Selection is page-local, in memory only, keyed by the shared signal catalogue's stable key; name, unit and type are read from the catalogue and the shared naming authority when drawn. Catalogue `removed` / `reset` / `updated` / `presentation` events keep it consistent; a calculated channel fits the model structurally via its reference recording (no retrieval, S8).
+- The Table sidebar's Show all / Hide all follows the Waveform's existing convention exactly (the whole quantity group of that recording, as `wwChannelGroupRows()` returns it, regardless of a search filter). `[OPEN]` (low) whether that should change; it would change the Waveform as well.
+- A gap from S2a was closed in the Table sidebar only: the shared rename refresh reaches only the Waveform's row, so the Table redraws its own row on the catalogue's `presentation` event.
+- The S1 adaptive layout needed no change: the displayed-table count is the number of managed `section.ww-tp-table` containers (0 / 1 / 2 / 3+), measured in the browser.
+- `[PROPOSAL]` (implementation choice) tables are listed in the sidebar's recording order; columns in activation order.
+- **Preliminary S2a investigation:** `pu-voltage-base-side-retirement:92` and `ui_rec_001_recording_info:142` did not reproduce in 20 isolated runs (10 on S1, 10 on S2a) or in a contiguous 57-file window on S2a (701 passed) or a 55-file window on S1 (679 passed). No S2a mechanism was found; they are **unexplained, not classified as pre-existing**, residual risk low.
+
+Remaining open decisions (unchanged, **not approved**): O-3, O-4, O-5, O-10 before S3; O-7 before S4; O-1's collision / unsupported-precision handling before S5.
+
+Impact: frontend only (two new scripts, additive `table-sidebar.js` functions, table-structure CSS, two script tags, two Dockerfile `COPY` lines), tests and documentation. No backend file, calculation, source data, timestamp authority, API contract, CT/VT or Per-Unit logic, dependency or infrastructure is changed. S3 is not started.
+
+Record: [TABLE_PAGE_REDESIGN_S2B_2026-12-05.md](TABLE_PAGE_REDESIGN_S2B_2026-12-05.md). Related: DEC-031, DEC-117/118, DEC-220 Amendment 1, DEC-221 and its Amendments 1 and 2.

@@ -9,18 +9,19 @@
 //   * Nothing is re-implemented here. The tree is built by the Waveform's own renderer from the same source list and the same
 //     cached channel data; this file only chooses the Table rendering context (no Phase / Cur A / Cur B columns, no
 //     Reference / placement-offset badge, no PU reference status, no cursor badges) and binds the Table sidebar's own DOM.
-//   * It holds NO channel-selection state. Whether a channel is "active" is answered by a selection adapter (below), which the
-//     slice that owns Table column activation (S2b) provides. Until then the adapter is a null object: every row is inactive and
-//     a click changes nothing. Waveform state (ww.displayed, ww.digitalDisplayed, the legend, the plots) is never read or
-//     written from here.
+//   * It holds NO channel-selection state. Whether a channel is "active" is answered by a selection adapter (below). Since S2b the
+//     adapter is the page-local selection in table-selection.js, installed by table-workspace.js; this file starts with, and falls
+//     back to, a null object (every row inactive, a click changes nothing). Waveform state (ww.displayed, ww.digitalDisplayed, the
+//     legend, the plots) is never read or written from here.
 //   * Every id and listener is the Table sidebar's own (wwTp*), re-created with its DOM on each render, so the Waveform and Table
 //     sidebars can never target each other and a repeated render cannot stack handlers.
 //
-// S2a scope: rendering, scoped interaction plumbing (search, Expand all / Collapse all, row and group activation through the
-// adapter) and the responsive drawer. There is no Table column state, no data retrieval and no table creation here.
+// Scope: rendering, scoped interaction plumbing (search, Expand all / Collapse all, row and group activation through the adapter)
+// and the responsive drawer. There is no Table column state, no data retrieval and no table creation here (S2b keeps those in
+// table-selection.js and table-workspace.js).
 
 // ---- Selection adapter ---------------------------------------------------------------------------------------------
-// The contract between this sidebar and whatever owns Table channel activation (S2b):
+// The contract between this sidebar and whatever owns Table channel activation (S2b: table-selection.js):
 //   isActive(kind, sourceId, channelName) -> boolean            kind is "analog" | "digital"
 //   setActive(changes)                                          changes: [{ kind, sourceId, channelName, active }]; a row click is one
 //                                                               change, a group's Show all / Hide all is a batch
@@ -80,6 +81,28 @@ function wwTsbOnRecordingsRendered(sources) {
     wwTsb.sources = Array.isArray(sources) ? sources.slice() : [];
     wwTsb.stale = true;
     if (wwTsbPageVisible()) wwTsbRenderSafely();
+    wwTsbNotifySources();
+}
+
+// The recording list the shared renderer last received, for the page's other regions (S2b: the tables workspace orders and titles
+// its recording tables from it, through the same hierarchy builder the tree uses). A copy: nothing here can be changed through it.
+const WW_TSB_SOURCE_LISTENERS = new Set();
+function wwTsbGetSources() {
+    return wwTsb.sources.slice();
+}
+function wwTsbSubscribeSources(listener) {
+    WW_TSB_SOURCE_LISTENERS.add(listener);
+    return () => { WW_TSB_SOURCE_LISTENERS.delete(listener); };
+}
+// Runs inside the Waveform's own refresh, like the render above, so a failing listener is contained and reported.
+function wwTsbNotifySources() {
+    for (const listener of Array.from(WW_TSB_SOURCE_LISTENERS)) {
+        try {
+            listener();
+        } catch (error) {
+            console.error("Table sidebar source listener failed", error);
+        }
+    }
 }
 
 // This runs inside the Waveform's own refresh (wwRenderWorkspaceRecordings), so a failure here must never reach it: the Table
@@ -186,6 +209,20 @@ function wwTsbSyncActiveState() {
         button.setAttribute("aria-label", label);
         button.title = label;
     }
+}
+
+// A channel's display name or colour changed. The shared refresh path (wwRefreshChannelSidebarRow) looks the row up in the whole
+// document and so only ever finds the Waveform's; this redraws the same row's name cell in the Table tree, in the Table context.
+// `channel` is the channel's full definition (the catalogue's), so the redrawn cell shows exactly what a full render shows, including
+// the engineering quantity; without it the row's own unit is used.
+function wwTsbRefreshChannelRow(sourceId, channelName, channel) {
+    const row = document.querySelector('#wwTpChannelGroups tr.channel-row--toggle[data-channel-kind="analog"][data-source-id="' +
+        CSS.escape(sourceId) + '"][data-channel-name="' + CSS.escape(channelName) + '"]');
+    const cell = row && row.querySelector(".channel-name-cell");
+    if (!cell) return;
+    cell.outerHTML = wwSidebarRenderWithContext(WW_TSB_CONTEXT, () =>
+        analogChannelNameCellHtml({ source_id: sourceId }, channel || { name: channelName, unit: row.dataset.unit }));
+    wwTsbSyncActiveState();
 }
 
 function wwTsbGroupRows(button) {
