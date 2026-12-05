@@ -9,6 +9,12 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Publication-safe Table S0–S3 candidate prepared locally (2026-12-06)
+
+[BUILT] A publication-safe replay of Table Page Redesign S0–S3 (`uat/dev-table-s3-20261205`, based on `origin/main` `930c782`) exists locally: owner-recording-derived evidence withheld and archived privately, introduced documentation redacted, owner-data specs configured privately. See [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). Not pushed, merged or deployed.
+
+[OPEN] Owner approval to publish; confidentiality-principle wording; confidentiality review of older evidence already on `main`.
+
 ## Table Page Redesign — Slice S3 implemented locally, awaiting owner review and the first interactive UAT (2026-12-05)
 
 [BUILT] Branch `feature/table-s3-data-viewer-20261205` (worktree `.local-data/table-s3`) on S2b `e460ebe` (S2b accepted by the owner as COMPLETE WITH CONDITIONS); implementation commit `ec89854`. **Nothing pushed, merged or deployed.** The Table page is now a functional, full-resolution independent recording data viewer: an additive `POST .../sources/{id}/table-window` endpoint returns native samples for the SELECTED columns and a bounded row window (exact integer-nanosecond timestamps, explicit value states); `frontend/table-format.js`, `table-data.js` and `table-grid.js` format values (shortest round-trip) and timestamps (display-timezone authority, single date once in the header), cache them within a bound, and render only the rows near the viewport (scroll range scaled above the browser limit, so the final native row is always reachable). The existing `GET .../table` endpoint, Split View and the legacy Table are untouched; the feature gate is unchanged; toolbar controls stay disabled. Record: [TABLE_PAGE_REDESIGN_S3_2026-12-05.md](TABLE_PAGE_REDESIGN_S3_2026-12-05.md); decisions: [DEC-221 Amendment 4](DECISIONS.md#amendment-4-2026-12-05-slice-s3--table-ordering-group-selection-o-3-o-4-o-5-and-o-10-decided-independent-data-viewer-authorised); contract: [TABLE_PAGE_DESIGN_SPECIFICATION.md](TABLE_PAGE_DESIGN_SPECIFICATION.md) section 15.

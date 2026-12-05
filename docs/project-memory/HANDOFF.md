@@ -8,9 +8,15 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-05** — Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-06** — publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Publication-safe Table S0–S3 candidate (2026-12-06)
+
+[DONE] The S0–S3 development stack was replayed as a publication-safe branch (`uat/dev-table-s3-20261205`): 26 recording-derived evidence files withheld (retained privately), introduced documentation redacted, and the owner-data specs switched to a private recording configuration. Application, Dockerfile, compose and workflow files are identical to the tested stack. Principles and contract: [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). **Nothing pushed, merged or deployed.**
+
+[OPEN] Owner approval to push the branch (then CI, the DEV deployment window and the existing Deploy Powerwave workflow, each separately authorised); owner approval of the confidentiality principle wording; a separate confidentiality review of older evidence already on `main`. S4 is not started.
 
 ## Table Page Redesign — Slice S3 (2026-12-05)
 
