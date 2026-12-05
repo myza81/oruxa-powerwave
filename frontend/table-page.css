@@ -27,7 +27,9 @@
 /* Author `display: flex` beats the UA `[hidden]` rule by origin alone -- same explicit override the other pages carry. */
 #pageTable[hidden] { display: none; }
 
-/* ---- Sidebar region: a prepared integration boundary, NOT a channel list (S2a/S2b own that). ---- */
+/* ---- Sidebar region (S2a): hosts the shared channel hierarchy rendered in the Table context by table-sidebar.js. Its tree is
+   styled by the SAME rules as the Waveform sidebar's (index.html lists #wwTpChannelsPanel / #wwTpChannelGroups beside
+   #channelsPanel / #channelGroups), so nothing about the hierarchy's appearance is redefined here. ---- */
 #wwTpSidebar {
     flex: 0 0 auto;
     width: 320px;
@@ -36,7 +38,6 @@
     border-right: 0;
     background: var(--bg);
 }
-#wwTpSidebarHost { padding: 10px; }
 #wwTpSidebarHost .empty-state { margin: 0; }
 
 /* ---- Main column: toolbar (fixed) above the tables workspace (scrolls). ---- */
@@ -118,9 +119,31 @@
 #wwTpWorkspace[data-table-count="0"] > .ww-tp-empty { display: block; }
 .ww-tp-empty .hint { display: block; margin-top: 4px; }
 
-/* Below the shared drawer breakpoint the shell turns sidebars into overlays and hides split handles. The Table page has
-   no sidebar content yet, so the region simply collapses until S2a wires the drawer. */
+/* ---- Responsive drawer (DEC-031): the application's one mechanism, not a Table-specific design. ----
+   These are the rules index.html's `@media (max-width: 900px)` block gives #workspaceRow / #wwErSidebar, written for this page's
+   own ids: the sidebar becomes an overlay drawer inside #pageTable (absolute, not fixed, so the Global Header's height never
+   matters), opened by the header's "Sources" button (`.shell-sidebar-open` on #pageTable) and closed by its backdrop. The breakpoint
+   must stay the same 900 px as index.html's and table-sidebar.js's matchMedia. */
+#wwTpSidebarBackdrop { display: none; }
 @media (max-width: 900px) {
-    #wwTpSidebar,
-    #wwTpSplitHandle { display: none; }
+    #pageTable { position: relative; }
+    #wwTpSidebar {
+        position: absolute;
+        top: 0; bottom: 0; left: 0;
+        width: min(320px, 82vw);
+        z-index: 6;
+        border-right: 0;
+        box-shadow: 2px 0 12px rgba(0, 0, 0, 0.18);
+        transform: translateX(-110%);
+        transition: transform 0.15s ease;
+    }
+    #pageTable.shell-sidebar-open #wwTpSidebar { transform: translateX(0); }
+    #wwTpSplitHandle { display: none; }   /* no drag-resize while the sidebar is an overlay */
+    #pageTable.shell-sidebar-open #wwTpSidebarBackdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        background: var(--overlay-backdrop);
+        z-index: 5;
+    }
 }

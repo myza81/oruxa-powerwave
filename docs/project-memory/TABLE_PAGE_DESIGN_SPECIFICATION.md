@@ -66,6 +66,8 @@ placement offset, e.g. "+100.000 ms"), from `wwSourceSyncBadgeHtml`; (b) the per
 `browser-tests/table-redesign-s0-baseline.spec.js`. **[OPEN O-11]** confirm this is what the owner means by "reference
 button or reference badge/control" — S2a will otherwise remove only (a) and (b) plus Phase / Cur A / Cur B.
 
+**[DECISION, O-11 closed 2026-12-05 — [DEC-221 Amendment 2](DECISIONS.md#amendment-2-2026-12-05-slice-s2a--o-11-and-o-12-closed-shared-sidebar-adaptation-authorised)]** In the Table context only the sidebar omits the Phase, Cur A and Cur B columns, the recording Reference button / badge, the placement-offset badge (including "+100.000 ms"), the PU reference status and other exclusively Waveform-specific reference, cursor or alignment controls; it retains the hierarchy, date and substation grouping, trigger timestamps, the authoritative timestamp status, channel-type grouping, display names and units, colour indicators, active / inactive styling, search, Expand / Collapse all, Show / Hide all and click-to-activate. Presentation only; no underlying metadata or Waveform behaviour changes; no checkboxes. **[FACT, S2a]** the Waveform sidebar has no timestamp-verification badge of its own (it lives in Recording Details); the Table context keeps the Trigger clock, Event-date grouping and Trigger title that the sidebar already shows. Implementation: [TABLE_PAGE_REDESIGN_S2A_2026-12-05.md](TABLE_PAGE_REDESIGN_S2A_2026-12-05.md).
+
 **[FACT]** Anatomy S2a must keep: each analog row is a `tr.channel-row--toggle` (`role=button`, `aria-pressed`,
 `data-source-id`, `data-channel-name`, `data-channel-kind`) with cells Channel (`.channel-color-dot` + `.channel-name-text`
 "V1 (kV)"), Phase, Cur A, Cur B; digital rows have the Channel cell only. The tree is built by
@@ -414,14 +416,14 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 | O-8 | External-benchmark governance clarification (non-blocking; see S0 record §10) | — | — |
 | O-9 | Frontend asset organisation and Dockerfile — **APPROVED 2026-12-04** (bounded; implemented in S1). Cache-busting: none added, see the S1 record | closed | — |
 | O-10 | Performance acceptance targets (§8.2) | ANALYSIS | S3 |
-| O-11 | Confirm "reference button/badge" = the recording "Reference" badge + PU reference status (§3.1) | ANALYSIS | S2a |
-| O-12 | Coordination with the unmerged `integration/calculated-channels-ic01` Available Channels navigator | — | S2a |
+| O-11 | "Reference button/badge" in the Table sidebar — **CLOSED 2026-12-05** (DEC-221 Amendment 2): omit the Reference badge/button, the placement-offset badge, PU reference status, Phase / Cur A / Cur B and other Waveform-only controls in the Table context; retain everything else (§3.1) | closed | — |
+| O-12 | Sequencing against the unmerged `integration/calculated-channels-ic01` — **CLOSED 2026-12-05** (DEC-221 Amendment 2): continue from `8e27c04` without waiting; IC01 stays isolated and unmodified; intended landing order S0, S1, S2a, then IC01 reconciliation, subject to a fresh assessment and explicit integration approval (nothing integrated) | closed | — |
 
 ## 14. Implementation roadmap (refined by S0)
 
 Phase 0 roadmap retained; adjustments are driven only by verified dependencies — see the S0 record §9 for the reasoning.
-S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally, awaiting owner UAT — S2a is not authorised by S1]** → **S2a** shared sidebar adaptation, zero Waveform change (gate: S0 sidebar
-baseline + HCG specs; **dependency O-12**) → S2b Table-specific selection → **S3** independent virtualised tables and
+S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally; interactive owner UAT consolidated with S2b/S3]** → **S2a** shared sidebar adaptation, zero Waveform change **[BUILT locally 2026-12-05, awaiting owner review; O-11 and O-12 closed]** (gate: S0 sidebar
+baseline + HCG specs) → S2b Table-specific selection → **S3** independent virtualised tables and
 additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → S4 Time Range /
 Go to Time (D6; O-7) → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard
 interactions → S8 calculated channels (additive full-resolution endpoint; channel-level provenance only) → S9 hardening and

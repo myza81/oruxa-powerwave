@@ -1878,6 +1878,7 @@
             padding: 0 10px;
         }
         #wwErSidebar section.panel h2,
+        #wwTpSidebar section.panel h2,
         #workspaceSidebar section.panel h2 { font-size: 0.7rem; }
 
         .field { margin-bottom: 14px; }
@@ -4920,12 +4921,13 @@
            those offsets exact. Backgrounds are a tint over the opaque panel colour so no channel text bleeds
            through. No ancestor between a header and its scroller may set overflow (hence overflow: clip on
            the recording). */
-        :is(.ww-hcg-root, #channelsPanel) {
+        :is(.ww-hcg-root, #channelsPanel, #wwTpChannelsPanel) {
             --hcg-row-h: 1.7rem;
             --hcg-indent: 8px;
             --hcg-base: var(--panel);
             --hcg-top: 0px;
         }
+        #wwTpChannelsPanel,
         #channelsPanel {
             --hcg-search-row-h: 2.4rem;
             --hcg-actions-h: 1.7rem;
@@ -4939,6 +4941,7 @@
             height: var(--hcg-search-h);
             background: var(--hcg-base);
         }
+        #wwTpChannelsPanel .search-row,
         #channelsPanel .search-row {
             box-sizing: border-box;
             height: var(--hcg-search-row-h);
@@ -4946,6 +4949,7 @@
             padding: 4px 0;
         }
         .ww-hcg-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+        #wwTpChannelsPanel .ww-hcg-actions,
         #channelsPanel .ww-hcg-actions { box-sizing: border-box; height: var(--hcg-actions-h); padding-bottom: 4px; }
         .ww-hcg-actions .ww-rd-filter-btn { padding: 2px 8px; }
         .ww-hcg-summary {
@@ -4980,6 +4984,7 @@
             z-index: 3;
             font-weight: 500;
         }
+        #wwTpChannelGroups details.source-recording > .ww-hcg-summary,
         #channelGroups details.source-recording > .ww-hcg-summary {
             --hcg-level: 2;
             --hcg-tint: var(--surface-tint);
@@ -4990,12 +4995,14 @@
             font-weight: 500;
             background: linear-gradient(var(--hcg-tint), var(--hcg-tint)), var(--hcg-base);
         }
+        #wwTpChannelGroups details.source-recording,
         #channelGroups details.source-recording {
             border: 0;
             border-radius: 0;
             margin: 0;
             overflow: clip;
         }
+        #wwTpChannelGroups details.source-recording > summary .chevron,
         #channelGroups details.source-recording > summary .chevron { margin-top: 0; }
         /* UAT refinement 01 -- one continuous tree. The quantity groups (Voltage, Current, Digital, ...) are flat,
            full-width rows directly under the recording: no card border, no rounded panel, no wrapper level, no
@@ -5004,16 +5011,22 @@
            parent's. Quantity headers are NOT sticky (only date / substation / recording are): they scroll under
            those three. The channel rows below carry no separators; the first cell is indented to the heading's
            text (chevron slot 17px). The old Channel column heading is visually hidden (still read aloud). */
+        #wwTpChannelGroups details.source-recording > .source-recording-body,
         #channelGroups details.source-recording > .source-recording-body { padding: 0; border-bottom: 1px solid var(--panel-border); }
+        #wwTpChannelGroups :is(details.channel-group, details.channel-subgroup),
         #channelGroups :is(details.channel-group, details.channel-subgroup) {
             border: 0;
             border-radius: 0;
             margin: 0;
             overflow: visible;
         }
+        #wwTpChannelGroups details[data-hcg-level="quantity"],
         #channelGroups details[data-hcg-level="quantity"] { --hcg-level: 3; }
+        #wwTpChannelGroups details[data-hcg-level="classification"],
         #channelGroups details[data-hcg-level="classification"] { --hcg-level: 4; }
+        #wwTpChannelGroups .source-recording-body > details + details,
         #channelGroups .source-recording-body > details + details { border-top: 1px solid var(--panel-border); }
+        #wwTpChannelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary,
         #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary {
             box-sizing: border-box;
             min-height: var(--hcg-row-h);
@@ -5024,26 +5037,37 @@
             font-weight: 500;
             white-space: nowrap;
         }
+        #wwTpChannelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:hover,
         #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:hover { background: var(--hover-tint); }
+        #wwTpChannelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:focus-visible,
         #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+        #wwTpChannelGroups details[data-hcg-level="classification"],
         #channelGroups details[data-hcg-level="classification"] { border-top: 0; }
         /* name, then its count right after it (secondary colour); Show all / Hide all alone is pushed right. */
+        #wwTpChannelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary .ww-hcg-label,
         #channelGroups :is(details[data-hcg-level="quantity"], details[data-hcg-level="classification"]) > summary .ww-hcg-label { flex: 0 1 auto; }
+        #wwTpChannelGroups :is(.group-body, .ww-hcg-quantity-body),
         #channelGroups :is(.group-body, .ww-hcg-quantity-body) { padding: 0; margin: 0; }
+        #wwTpChannelGroups table.channels,
         #channelGroups table.channels { margin-bottom: 0; }
+        #wwTpChannelGroups table.channels :is(th, td),
         #channelGroups table.channels :is(th, td) { padding: 3px 8px 3px 6px; border-bottom: 0; }
+        #wwTpChannelGroups table.channels :is(th, td):first-child,
         #channelGroups table.channels :is(th, td):first-child { padding-left: calc(8px + var(--hcg-level, 3) * var(--hcg-indent) + 17px); }
+        #wwTpChannelGroups table.channels th,
         #channelGroups table.channels th { position: relative; font-size: 0.7rem; }
         .ww-hcg-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .ww-hcg-count { flex: 0 0 auto; }
         .ww-icon.ww-hcg-icon { width: 14px; height: 14px; flex: 0 0 auto; color: var(--text-dim); }
         .ww-icon.ww-hcg-icon svg { width: 14px; height: 14px; }
+        #wwTpChannelGroups .ww-hcg-summary .source-recording-header-text,
         #channelGroups .ww-hcg-summary .source-recording-header-text {
             display: flex;
             align-items: baseline;
             gap: 6px;
             overflow: hidden;
         }
+        #wwTpChannelGroups .ww-hcg-summary .source-recording-name,
         #channelGroups .ww-hcg-summary .source-recording-name {
             display: inline;
             max-width: none;
@@ -5072,6 +5096,7 @@
             text-align: center;
         }
         #wwErSidebar .empty-state,
+        #wwTpSidebar .empty-state,
         #workspaceSidebar .empty-state { font-size: 0.7rem; }
 
         table.channels {
@@ -5254,11 +5279,13 @@
             font-size: 0.7rem;
             color: var(--text);
         }
+        #wwTpSidebar input[type="search"],
         #workspaceSidebar input[type="search"] { font-size: 0.7rem; }
         input[type="search"]:focus {
             outline: none;
             border-color: var(--accent-dim);
         }
+        #wwTpChannelSearchCount,
         #channelSearchCount {
             white-space: nowrap;
             color: var(--text-dim);
@@ -5295,6 +5322,7 @@
             color: var(--text-dim);
             font-size: 0.75rem;
         }
+        #wwTpSidebar .chevron,
         #workspaceSidebar .chevron { font-size: 0.7rem; }
         details[open] > summary .chevron { transform: rotate(90deg); }
         .count-badge {
@@ -5303,6 +5331,7 @@
             font-size: 0.78rem;
         }
         #wwErSidebar .count-badge,
+        #wwTpSidebar .count-badge,
         #workspaceSidebar .count-badge { font-size: 0.7rem; }
         /* Phase 4A-UAT9: the per-group "Show all"/"Hide all" toggle --
            compact, visually subordinate to the group name/count (section
@@ -12064,6 +12093,9 @@
                  are rendered disabled. Styles: table-page.css. Logic: table-page.js. Reached through the
                  development-stage #mainNavTablePageBtn only, which table-page.js creates when the release gate is on. -->
             <section id="pageTable" aria-label="Table" hidden>
+                <!-- Responsive drawer backdrop (same mechanism as #workspaceRow / #pageEventReconstruction; visible only
+                     below the shared 900 px breakpoint while the sidebar is open, see table-page.css). -->
+                <div class="shell-sidebar-backdrop" id="wwTpSidebarBackdrop"></div>
                 <!-- Prepared integration boundary for the channel sidebar. It is deliberately EMPTY: the existing
                      Waveform sidebar renderer is adapted for this context in S2a and Table-specific activation is S2b.
                      No second channel list is built here. -->
@@ -17349,6 +17381,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Reconstruction row while that page is current, otherwise the
         // Waveform Workspace Row exactly as before.
         function shellSidebarDrawerRowEl() {
+            if (shell.currentPage === "table-page") return document.getElementById("pageTable");
             return document.getElementById(shell.currentPage === "event-reconstruction" ? "pageEventReconstruction" : "workspaceRow");
         }
 
@@ -29958,7 +29991,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         '<span class="source-recording-name">' + escapeHtml(label.clock) + '</span>' +
                         (label.extra ? '<span class="ww-hcg-file">' + escapeHtml(label.extra) + '</span>' : '') +
                     '</span>' +
-                    wwSourceSyncBadgeHtml(sourceId) +
+                    wwSidebarContext.recordingBadgeHtml(sourceId) +
                 '</summary>' +
                 '<div class="source-recording-body">' + body + '</div>' +
                 '</details>';
@@ -30069,6 +30102,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             if (sources.length === 0) {
                 panel.innerHTML = '<p class="empty-state">No recordings loaded yet. Upload one from Recordings.</p>';
+                // table-sidebar.js is a separate classic script; a stale cached pair must degrade to "no Table sidebar", never throw.
+                if (typeof wwTsbOnRecordingsRendered === "function") wwTsbOnRecordingsRendered(sources);
                 return false;
             }
 
@@ -30112,6 +30147,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // setupChannelSearch is re-wired each time too.
             setupChannelRowToggles();
 
+            // The Table page shows the same hierarchy from the same (now fully fetched) source list.
+            if (typeof wwTsbOnRecordingsRendered === "function") wwTsbOnRecordingsRendered(sources);
+
             return anyNewlyFetched;
         }
 
@@ -30137,6 +30175,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<p class="empty-state">No recordings loaded yet. Upload one from Recordings.</p>';
             const badge = document.getElementById("wwRecordingsCountBadge");
             if (badge) badge.textContent = "(0)";
+            if (typeof wwTsbOnRecordingsRendered === "function") wwTsbOnRecordingsRendered([]);
             wwTableResetForNewWorkspace();
         }
 
@@ -30512,13 +30551,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 html += '<div class="group-body">' + renderChannelTable(group, [
                     // The label is not shown: the group heading already says what the column holds.
                     ["Channel", (c) => analogChannelNameCellHtml(source, c), { raw: true, hideLabel: true }],
-                    ["Phase", (c) => c.phase || "—"],
-                    // Phase 4C1 (section 17/19): "Cur A"/"Cur B", not
-                    // "Instant A"/"Value A" -- exact owner label
-                    // wording. No unit repeated here (already folded
-                    // into the Channel cell's own name+unit label).
-                    ["Cur A", (c) => wwCurValueCellHtml(source.source_id, c.name, "a"), { raw: true, className: "cur-value-col" }],
-                    ["Cur B", (c) => wwCurValueCellHtml(source.source_id, c.name, "b"), { raw: true, className: "cur-value-col" }],
+                    // Waveform: Phase, Cur A, Cur B. Another page's context may omit them (see WW_SIDEBAR_CONTEXT_WAVEFORM).
+                    ...wwSidebarContext.analogExtraColumns(source),
                 ], null, (c) => analogChannelRowAttrs(source, c, timebase)) + '</div>';
                 html += '</details>';
             }
@@ -30530,6 +30564,55 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwHcgQuantityLabelHtml(label, count) {
             return '<span class="ww-hcg-label">' + escapeHtml(label) + '</span>' +
                 '<span class="count-badge ww-hcg-count">(' + count + ')</span>';
+        }
+
+        // ------------------------------------------------------------------
+        // Sidebar rendering context (Table Page Redesign, Slice S2a).
+        //
+        // The Available Channels hierarchy -- Event date > Substation > Recording > quantity group > channel -- is built
+        // ONCE, by the functions in this section, from the one source list and the one signal catalogue. What differs
+        // between the pages that show it is only a handful of presentation points, and those are read from the current
+        // rendering context instead of being hard-wired:
+        //   * the recording-header badge            (Waveform: "Reference" / placement offset)
+        //   * the extra analog columns              (Waveform: Phase, Cur A, Cur B)
+        //   * whether a channel's PU reference status and a digital channel's cursor state are drawn
+        //   * whether the Phase text takes part in search (it does only where the Phase column is shown)
+        //   * which state decides that a row is "active", and how its label reads
+        // WAVEFORM is the default and is exactly the behaviour before S2a: every existing caller renders under it and
+        // nothing about its DOM, order, grouping or state changes. A different page opts in explicitly by rendering inside
+        // wwSidebarRenderWithContext(): the swap is synchronous and restored in `finally`, so a context can never leak into a
+        // later Waveform render. A context is a frozen plain object holding presentation hooks only -- never channel state,
+        // never a second channel list.
+        // ------------------------------------------------------------------
+        const WW_SIDEBAR_CONTEXT_WAVEFORM = Object.freeze({
+            id: "waveform",
+            recordingBadgeHtml: (sourceId) => wwSourceSyncBadgeHtml(sourceId),
+            analogExtraColumns: (source) => [
+                ["Phase", (c) => c.phase || "—"],
+                // Phase 4C1 (section 17/19): "Cur A"/"Cur B", not
+                // "Instant A"/"Value A" -- exact owner label
+                // wording. No unit repeated here (already folded
+                // into the Channel cell's own name+unit label).
+                ["Cur A", (c) => wwCurValueCellHtml(source.source_id, c.name, "a"), { raw: true, className: "cur-value-col" }],
+                ["Cur B", (c) => wwCurValueCellHtml(source.source_id, c.name, "b"), { raw: true, className: "cur-value-col" }],
+            ],
+            puReference: true,
+            cursorBadges: true,
+            searchPhase: true,
+            isActive: (kind, sourceId, channelName) => kind === "digital"
+                ? wwIsDigitalChannelVisible(sourceId, channelName)
+                : wwIsAnalogChannelVisible(sourceId, channelName),
+            rowLabel: (isActive, displayName) => (isActive ? "Hide " : "Show ") + displayName,
+        });
+        let wwSidebarContext = WW_SIDEBAR_CONTEXT_WAVEFORM;
+        function wwSidebarRenderWithContext(context, render) {
+            if (wwSidebarContext !== WW_SIDEBAR_CONTEXT_WAVEFORM) throw new Error("A sidebar rendering context is already active");
+            wwSidebarContext = context;
+            try {
+                return render();
+            } finally {
+                wwSidebarContext = WW_SIDEBAR_CONTEXT_WAVEFORM;
+            }
         }
 
         // Phase 4A: presentation-group labels, in the owner's required
@@ -30645,7 +30728,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }
             html += '<tbody>';
             for (const channel of channels) {
-                const searchText = [channel.name, channel.unit, channel.phase]
+                const searchText = [channel.name, channel.unit, wwSidebarContext.searchPhase ? channel.phase : ""]
                     .filter(Boolean).join(" ").toLowerCase();
                 const extraAttrs = rowAttrsFn ? rowAttrsFn(channel) : "";
                 html += '<tr data-search="' + escapeHtml(searchText) + '"' + extraAttrs + '>';
@@ -30715,7 +30798,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return "";
         }
 
-        function analogChannelNameCellHtml(source, channel, reference = wwDisplayedReference(source.source_id, channel.name)) {
+        function analogChannelNameCellHtml(source, channel, reference = wwSidebarContext.puReference ? wwDisplayedReference(source.source_id, channel.name) : null) {
             const color = wwColorForChannel(source.source_id, channel.name);
             const displayName = wwChannelDisplayName(source.source_id, channel.name);
             // Engineering Quantity enhancement (DEC-077): show the richer
@@ -30757,8 +30840,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // with exactly the same channel metadata as before -- no second
         // active/inactive map, no re-fetch.
         function analogChannelRowAttrs(source, channel, timebase) {
-            const isDisplayed = wwIsAnalogChannelVisible(source.source_id, channel.name);
-            const label = (isDisplayed ? "Hide " : "Show ") + wwChannelDisplayName(source.source_id, channel.name);
+            const isDisplayed = wwSidebarContext.isActive("analog", source.source_id, channel.name);
+            const label = wwSidebarContext.rowLabel(isDisplayed, wwChannelDisplayName(source.source_id, channel.name));
             return ' class="channel-row--toggle' + (isDisplayed ? "" : " channel-row--hidden") + '"' +
                 ' tabindex="0" role="button" aria-pressed="' + isDisplayed + '"' +
                 ' data-channel-kind="analog"' +
@@ -30796,7 +30879,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return '<span class="channel-name-cell">' +
                 '<span class="channel-color-dot channel-color-dot--neutral" aria-hidden="true"></span>' +
                 '<span class="channel-name-text">' + escapeHtml(channel.name) + '</span>' +
-                wwDigitalCurBadgeHtml(sourceId, channel.name) +
+                (wwSidebarContext.cursorBadges ? wwDigitalCurBadgeHtml(sourceId, channel.name) : "") +
                 '</span>';
         }
 
@@ -30814,8 +30897,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // task: digital visibility must never be tied to analog layout
         // mode, and vice versa).
         function digitalChannelRowAttrs(source, channel, timebase) {
-            const isDisplayed = wwIsDigitalChannelVisible(source.source_id, channel.name);
-            const label = (isDisplayed ? "Hide " : "Show ") + channel.name;
+            const isDisplayed = wwSidebarContext.isActive("digital", source.source_id, channel.name);
+            const label = wwSidebarContext.rowLabel(isDisplayed, channel.name);
             return ' class="channel-row--toggle' + (isDisplayed ? "" : " channel-row--hidden") + '"' +
                 ' tabindex="0" role="button" aria-pressed="' + isDisplayed + '"' +
                 ' data-channel-kind="digital"' +
@@ -70040,5 +70123,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Standalone Table page (Table Page Redesign S1). A classic script that MUST stay after the main inline script above:
          it calls shellSetCurrentPage(), shellCreateHorizontalSplit() and the SHELL_WORKSPACE_SIDEBAR_* constants declared there. -->
     <script src="table-page.js"></script>
+    <!-- Table sidebar (Table Page Redesign S2a): renders the shared channel hierarchy in the Table context and wires the
+         responsive drawer. Depends on table-page.js (sidebar width split) and the main inline script (renderer, drawer helpers). -->
+    <script src="table-sidebar.js"></script>
 </body>
 </html>

@@ -302,7 +302,8 @@ test.describe("standalone page registration, navigation and lifecycle", () => {
     await expect(page.locator("#workspaceRow")).toBeVisible();
     await expect(page.locator(".ww-chart .plotly").first()).toBeVisible();
     expect(await waveformSnapshot(page)).toBe(before);   // and identical after switching back
-    await expect(page.locator('tr.channel-row--toggle[data-channel-name="V1"]')).toHaveAttribute("aria-pressed", "true");
+    // S2a: the Table sidebar now holds the same channel rows, so the Waveform's own row is addressed through its own tree.
+    await expect(page.locator('#channelGroups tr.channel-row--toggle[data-channel-name="V1"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#wwToolbar")).toBeVisible();   // Waveform's toolbar is restored
   });
 });
@@ -334,12 +335,15 @@ test.describe("toolbar structure and sidebar boundary", () => {
     await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", "0");
   });
 
-  test("the sidebar is an empty integration boundary: no second channel list is built", async ({ page }) => {
+  // S2a supersedes S1's "empty boundary" contract: the host now renders the shared channel hierarchy (see
+  // table-s2a-shared-sidebar.spec.js). What is still true with no recording loaded is that the host builds no second channel list
+  // of its own and shows the shared empty state.
+  test("the sidebar host builds no second channel list: with no recording it shows the shared empty state", async ({ page }) => {
     await openTablePage(page);
     const host = page.locator("#wwTpSidebarHost");
     await expect(host).toHaveAttribute("data-integration-boundary", "table-channel-sidebar");
     await expect(host.locator("table, details, summary, input[type=checkbox], .channel-row--toggle, .channel-color-dot")).toHaveCount(0);
-    await expect(host).toContainText("not connected");
+    await expect(host).toContainText("No recordings loaded yet");
     // the existing Waveform sidebar and its registry are untouched
     expect(await page.evaluate(() => document.querySelectorAll("#workspaceSidebar").length)).toBe(1);
     await expect(page.locator("#pageTable #workspaceSidebar, #pageTable #channelGroups")).toHaveCount(0);

@@ -14,6 +14,10 @@ COPY theme.js /usr/share/nginx/html/theme.js
 COPY table-page.js /usr/share/nginx/html/table-page.js
 COPY table-page.css /usr/share/nginx/html/table-page.css
 
+# Table sidebar (Table Page Redesign S2a): renders the shared channel hierarchy in the Table context. Loaded by index.html
+# after table-page.js; without it the Table page would have no channel sidebar on DEV / PROD.
+COPY table-sidebar.js /usr/share/nginx/html/table-sidebar.js
+
 # Single-channel waveform preview (isolated from the main app) and its
 # vendored, no-build-step Plotly.js bundle -- see frontend/vendor/README.md.
 COPY waveform-prototype.html /usr/share/nginx/html/waveform-prototype.html

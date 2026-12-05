@@ -312,3 +312,18 @@ comparisons or imitate/surpass goals in development guidance. The supplied princ
 reproduce or act on it. S0 did **not** override repository governance and did no external benchmarking or product research;
 every S0 requirement is traced to owner decisions D1–D10, engineering evidence or measurement. **Owner clarification
 requested** whether the supplied principle is to be recorded as an explicit exception or dropped; it blocks nothing.
+
+---
+
+## Correction (2026-12-05, appended; the text above is the historical S0 record and is **not** edited)
+
+`[CORRECTION]` Source: the S1 review of 2026-12-05 and the owner's S2a direction (DEC-221 Amendment 2). A fresh assessment of `integration/calculated-channels-ic01` ("IC01") found that two S0 statements about it were incorrect or incomplete. This section keeps the historical finding and the corrected assessment side by side; the corrected assessment supersedes the historical one for planning purposes.
+
+| Historical S0 finding (as written above) | Corrected assessment (2026-12-05, verified) |
+|---|---|
+| IC01 is "five feature commits ahead of `main`" and "**overlaps the sidebar render path** and calculated channels — see O-12"; risk (1) "sidebar divergence with `calculated-channels-ic01` — high impact". | IC01's Available Channels navigator is **its own DOM and scripts** (`#wwCcAvailableList`, `frontend/calculated-channels-*.js`). It does **not** call or modify `wwRenderWorkspaceRecordings`, `wwHcgRenderSidebarHtml`, `renderChannelTable` or the Waveform `#channelGroups`. It shares only the signal-catalogue API (`wwSignalCatalogueList / Get / Subscribe`), the page shell (a navigation guard inside `shellSetCurrentPage`, four `ww-waveform-context-change` events) and the shared stylesheet classes. **The actual overlap with the Table sidebar adaptation is smaller than S0 reported.** |
+| Five commits ahead of `main`. | On 2026-12-05 the branch tip is `7f66c74`: 18 commits ahead and 44 behind `origin/main` (`930c782`), merge base `f120f9b`, 105 files, still **local only** (not on `origin`, no pull request). Its worktree also held uncommitted in-progress changes of another agent, which were not touched. |
+| (not reported) | IC01 predates Hierarchical Channel Grouping Slice 1 and DEC-220 Amendment 1, so its date and hierarchy derivation differ from the current sidebar's. **Its compatibility with the latest HCG hierarchy and timestamp-display requirements still requires verification**, by IC01's own workstream. |
+| (not reported) | **Docker packaging:** IC01 adds 16 frontend files (11 scripts, 5 stylesheets) but `frontend/Dockerfile` has no `COPY` lines for them. |
+
+O-11 and O-12 are closed by [DEC-221 Amendment 2](DECISIONS.md#amendment-2-2026-12-05-slice-s2a--o-11-and-o-12-closed-shared-sidebar-adaptation-authorised); no IC01 production code or merge conflict is resolved by the Table redesign.

@@ -190,3 +190,21 @@ Delivered: governance closure, page shell, minimal toolbar (all controls disable
 ### 8.4 Final repository state
 
 `git fetch origin`: `origin/main` = `930c782`, unchanged. The work is committed locally on `feature/table-s1-standalone-shell-20261204` (stacked on the unmerged S0 commit `1498380`); the primary checkout and every other worktree were left untouched.
+
+---
+
+## Correction (2026-12-05, appended; the text above is the historical S1 record and is **not** edited)
+
+`[CORRECTION]` Source: the S1 review of 2026-12-05 and the owner's S2a direction (DEC-221 Amendment 2). Section 1 ("Concurrent branch" row) and section 8.3 reported a read-only trial of `integration/calculated-channels-ic01` ("IC01") that "reports **no conflicts**". A fresh trial found otherwise. Historical findings and corrected assessment are kept apart:
+
+| Historical S1 finding (as written above) | Corrected assessment (2026-12-05, verified) |
+|---|---|
+| A read-only `git merge-tree --write-tree` of IC01 against S1 "reports **no conflicts**". | A fresh `git merge-tree --write-tree` of S1 `8e27c04` with IC01 `7f66c74` reports **two conflicts in `frontend/index.html`**: (1) the **stylesheet-tag block** before `</head>` and (2) the **script-tag block** after the main inline script. Both are two branches adding asset tags at the same insertion point. |
+| (not stated) | The **reviewed resolution preserves both sets of asset references** (keep both). This was done in a scratch copy only; no merge, rebase or conflict resolution was performed on any branch, and no IC01 code was changed. |
+| (not stated) | **IC01 introduces 16 frontend files** (11 scripts, 5 stylesheets) **without corresponding `frontend/Dockerfile` `COPY` entries.** |
+| (not stated) | The scratch integration **failed S1's Docker asset guard** (`test_every_local_asset_index_html_loads_is_copied_into_the_image`), which listed all 16 files; the other eight S1 static tests passed. |
+| (not stated) | IC01's Docker asset packaging issue **exists independently of the Table redesign**: IC01 would serve 404 for those files on DEV and PROD whichever branch lands first. Whichever branch lands second must add the 16 `COPY` lines; S1's guard is what makes this visible. |
+| IC01 "adds a Calculated Channels navigator" and "overlaps" the sidebar (S0 O-12). | IC01 has **its own navigator DOM** and shares the signal catalogue and the page shell; the actual overlap is smaller than previously reported (see the S0 correction). |
+| (not stated) | IC01's **compatibility with the latest HCG and timestamp-display (DEC-220 Amendment 1) requirements still requires verification**; it predates both. |
+
+Also superseded by S2a (not an error, a closed limitation): section 3.3's "below 900 px the region collapses (known limitation)" — S2a gives the Table sidebar the application's responsive drawer ([TABLE_PAGE_REDESIGN_S2A_2026-12-05.md](TABLE_PAGE_REDESIGN_S2A_2026-12-05.md)).

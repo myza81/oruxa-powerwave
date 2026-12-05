@@ -8,9 +8,22 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-04** — Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-05** — Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S2a (2026-12-05)
+
+[DONE] S2a (shared sidebar adaptation + responsive sidebar) implemented locally on `feature/table-s2a-shared-sidebar-20261205`, worktree `.local-data/table-s2a`, on S1 `8e27c04`; local, unpushed. Record: [TABLE_PAGE_REDESIGN_S2A_2026-12-05.md](TABLE_PAGE_REDESIGN_S2A_2026-12-05.md).
+
+[DECISION] Do not start S2b (Table-specific channel selection) or anything later without explicit owner approval. O-11 and O-12 are closed ([DEC-221 Amendment 2](DECISIONS.md#amendment-2-2026-12-05-slice-s2a--o-11-and-o-12-closed-shared-sidebar-adaptation-authorised)); no merge, rebase, push or deployment is authorised; IC01 is not touched.
+
+- What exists: `WW_SIDEBAR_CONTEXT_WAVEFORM` / `wwSidebarContext` / `wwSidebarRenderWithContext` in `index.html` (the renderer's five presentation points read from the context; every existing caller renders under the Waveform default); `frontend/table-sidebar.js` (`WW_TSB_CONTEXT`, scoped render / search / expand binding, `wwTsbSetSelectionAdapter`, drawer wiring); Table drawer rules in `table-page.css`; shared hierarchy CSS rules extended with `#wwTpChannelGroups` / `#wwTpChannelsPanel` twins (a static test requires the twin of every rule).
+- S2b seam: implement the **selection adapter** (`isActive`, `setActive`, optional `subscribe`) and install it with `wwTsbSetSelectionAdapter()`; the sidebar stores no selection. Production Table column state, retrieval and tables are S2b+.
+- Gotchas: existing static tests pin renderer signatures and bodies, so the context is a scoped module variable, not an extra parameter; `table-page.js` is unchanged and its S1 guard still forbids it from touching the renderer (the Table sidebar lives in `table-sidebar.js`); Table-page DOM now contains the same `tr.channel-row--toggle` rows, so an unscoped selector in a spec must be scoped to `#channelGroups` or `#wwTpChannelGroups`; the drawer slides (0.15 s), poll geometry; the golden `browser-tests/golden/table-s2a-waveform-sidebar.s1.json` is regenerated only from a known-approved Waveform commit; HCG / recording-details specs rewrite evidence PNGs on every run (restore only those evidence directories with `git checkout -- <dir>`); a worktree path inside the scratchpad is too long for `git worktree add` on Windows (use a short path under `.local-data`).
+- Concurrent work: IC01 (`7f66c74`, local only; worktree has another agent's uncommitted changes) was only inspected. Corrections to the S0 / S1 records are appended there.
+
+[NEXT] Owner review of S2a; then, on explicit authorisation, S2b. Interactive owner UAT of the Table page waits for S2b/S3.
 
 ## Table Page Redesign — Slice S1 (2026-12-04)
 
@@ -20,7 +33,7 @@ Last updated: **2026-12-04** — Table Page Redesign Slice S1 implemented locall
 
 - What exists: `#pageTable` + `frontend/table-page.js` / `.css`, "Table (preview)" nav entry created by `table-page.js` only while the gate is on (gate: `featureFlags.tablePage` or `?tablePage=1`; closed everywhere by default, entry absent from the DOM then), disabled toolbar, empty sidebar boundary, flexbox adaptive layout, `Dockerfile` COPY lines, `backend/tests/test_frontend_table_page_shell.py`, `browser-tests/table-page-shell.spec.js`, evidence in `evidence/table-s1/`.
 - Gotchas: layout fixtures exist only in the browser spec (`addTables`); set `TABLE_S1_EVIDENCE_DIR` to regenerate the screenshots and `layout-measurements.json` (otherwise a run leaves the tree clean); the asset test serves the page from the Dockerfile COPY set only, so adding a new frontend asset without a `COPY` line fails it; `index.html` is LF in the tree (Edit tool is safe); a backgrounded `pytest … &` inside a backgrounded Bash call exits at once — use one `run_in_background` call without the inner `&`.
-- Concurrent work: `integration/calculated-channels-ic01` (local only, base `f120f9b`) merges cleanly with S1 in a read-only trial; coordinate it before S2a (O-12).
+- Concurrent work: `integration/calculated-channels-ic01` (local only, base `f120f9b`). **Corrected 2026-12-05:** it does NOT merge cleanly with S1 (two `index.html` asset-tag conflicts) and adds 16 assets without Dockerfile `COPY` lines; O-12 is closed (S2a did not wait for it; see the S2a section above and the appended corrections in the S0 / S1 records).
 
 [NEXT] Owner UAT of S1 on the preview (`?tablePage=1`): navigation, toolbar vs the mockup, workspace use, adaptive heights (1 / 2 / ≥ 3), independent scrolling, resize, Waveform unchanged, legacy Table handling; confirm the 240 px minimum; check Firefox/Safari. Then decisions O-11/O-12 before S2a.
 
