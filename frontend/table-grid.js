@@ -374,7 +374,10 @@ function wwTpGridUpdateTimeHeader(grid, meta) {
     th.setAttribute("data-time-digits", String(timeline.digits));
     const lo = meta.elapsed_ns_min === null || meta.elapsed_ns_min === undefined ? 0 : meta.elapsed_ns_min;
     const hi = meta.elapsed_ns_max === null || meta.elapsed_ns_max === undefined ? 0 : meta.elapsed_ns_max;
-    grid.timeColumnCh = Math.max(timeline.format(lo).length, timeline.format(hi).length, 10) + 1;
+    // wide enough for the longest timestamp and for the longest WORD of the sub-label (which wraps between words); the sub-label is set in a
+    // smaller proportional face, so 0.8 ch per character is a safe width for it
+    const longestWord = Math.max(...timeline.headerSub.split(/\s+/).map((word) => word.length));
+    grid.timeColumnCh = Math.max(timeline.format(lo).length, timeline.format(hi).length, Math.ceil(longestWord * 0.8), 10) + 1;
     wwTpGridApplyTimeWidth(grid, false);
 }
 

@@ -117,6 +117,7 @@ function wwTpWsReconcileTable(section, table, recording) {
     titleEl.textContent = heading;
     titleEl.title = recording ? recording.fullTitle : "";
     section.setAttribute("aria-label", heading + " table");
+    section.querySelector(".ww-tp-table-scroll").setAttribute("aria-label", heading + " sample data");
     section.querySelector(".ww-tp-table-count").textContent = headers.length + (headers.length === 1 ? " channel" : " channels");
     section.setAttribute("data-column-count", String(headers.length));
 }

@@ -24,7 +24,7 @@ class TableSignalRef(BaseModel):
     frontend's stable catalogue key `raw:<kind>:<sourceId>::<name>` maps onto exactly `(kind, name)` here."""
 
     kind: Literal["analog", "digital", "calculated"]
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=512)
 
 
 class TableWindowRequest(BaseModel):

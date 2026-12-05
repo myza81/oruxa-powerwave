@@ -163,7 +163,7 @@
 .ww-tp-grid thead th.ww-tp-col--time { z-index: 4; }
 .ww-tp-grid th.ww-tp-col--channel { text-align: right; }
 .ww-tp-col-name, .ww-tp-col-sub { display: block; overflow: hidden; text-overflow: ellipsis; }
-.ww-tp-col-sub { min-height: 1em; font-weight: 400; font-size: 10px; color: var(--text-dim); }
+.ww-tp-col-sub { min-height: 1em; font-weight: 400; font-size: 10px; color: var(--text-dim); white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .ww-tp-col--channel .ww-tp-col-name { display: inline; }
 .ww-tp-table-status { flex: 1 1 auto; min-width: 0; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ww-tp-table-status:empty { display: none; }
