@@ -87,12 +87,20 @@ test("S4 performance: Apply, Reset and Go to Time on synthetic 1,000,001 and 200
   emit({ step: "upload 200,001 rows (synthetic ASCII COMTRADE)", ms: await uploadBig(page, MID) });
   await page.locator("#mainNavTablePageBtn").click();
   await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
-  // sidebar order: newest first, so the 20-minute recording (MID) is source 0 and BIG is source 1
-  const sourceOf = async (title) => page.evaluate((t) => Array.from(document.querySelectorAll("#wwTpChannelGroups details.source-recording")).findIndex((el) => el.textContent.includes(t)), title);
-  const big = await sourceOf("PERF_BIG");
-  const mid = await sourceOf("PERF_MID");
-  await H.activate(page, ["V1", "I1"], big);
-  await H.waitLoaded(page, big === 0 ? 0 : 1);
+  // find which sidebar recording is the big one by its native row count (the sidebar order is not assumed)
+  let big = 0;
+  let mid = 1;
+  await H.activate(page, ["V1", "I1"], 0);
+  await H.waitLoaded(page, 0);
+  if ((await page.locator("#wwTpWorkspace > section.ww-tp-table").first().getAttribute("data-row-count")) !== String(BIG_ROWS)) {
+    await H.tableRow(page, "V1", 0).click();
+    await H.tableRow(page, "I1", 0).click();
+    big = 1;
+    mid = 0;
+    await H.activate(page, ["V1", "I1"], 1);
+    await H.waitLoaded(page, 0);
+  }
+  expect(await page.locator("#wwTpWorkspace > section.ww-tp-table").first().getAttribute("data-row-count")).toBe(String(BIG_ROWS));
   const section = (i) => page.locator("#wwTpWorkspace > section.ww-tp-table").nth(i);
   const bigIndex = await page.evaluate(() => Array.from(document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table")).length - 1);
   emit({ step: "first display of the 1,000,001-row table", note: "see table-s3-performance for first-rows timing; here only to open the table", bigTable: bigIndex });
@@ -110,7 +118,8 @@ test("S4 performance: Apply, Reset and Go to Time on synthetic 1,000,001 and 200
     let t0 = performance.now();
     const response = await page.request.post(url("table-range"), { data: { start: absolute(from), end: absolute(from + 5000), expected_time_reference_revision: meta.time_reference_revision } });
     rangeMs.push(performance.now() - t0);
-    expect((await response.json()).row_count).toBe(5001);
+    const answer = await response.json();
+    expect(answer.row_count, JSON.stringify(answer)).toBe(5001);
     t0 = performance.now();
     const near = await page.request.post(url("table-nearest"), { data: { target: absolute(from + 17), row_start: 0, row_end: null } });
     nearestMs.push(performance.now() - t0);
