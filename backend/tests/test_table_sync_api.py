@@ -278,3 +278,35 @@ class TestRefusal:
         assert next(r for r in out["refusals"] if r["code"] == "group_span_exceeds_transport")["source_id"] == "B"
         # the inactive bridge itself spans more than the transportable range, so its timing coverage cannot be established (Gate 1)
         assert ("timing_coverage_not_established", "BRIDGE", 1) in {(r["code"], r["source_id"], r["gate"]) for r in out["refusals"]}
+
+
+class TestWaveformPresentationDoesNotParticipate:
+    """The Table uses canonical recording timing only: not manual alignment offsets, event-relative t0 or a viewport (DEC-221 Amendment 8)."""
+
+    def test_manual_alignment_and_event_t0_leave_every_key_token_and_index_untouched(self, client, pair):
+        before = client.post(base_url("A") + "/window", json={"participant_ids": ["A", "B"], "columns": [], "limit": 50, "include_row_ids": True}).json()
+        sync = f"/api/v1/workspaces/{WS}/synchronization"
+        assert client.put(f"{sync}/sources/B", json={"alignment_offset_s": 0.25}).status_code == 200      # a Waveform manual alignment of recording B
+        assert client.put(f"{sync}/t0", json={"source_id": "A", "t0_workspace_time": 0.004}).status_code == 200   # an event origin of the group
+        after = client.post(base_url("A") + "/window", json={"participant_ids": ["A", "B"], "columns": [], "limit": 50, "include_row_ids": True}).json()
+        assert after["elapsed_ns"] == before["elapsed_ns"] and after["row_ids"] == before["row_ids"] and after["tokens"] == before["tokens"]
+        assert after["diagnostics"]["index_cache"] == "hit"
+
+
+class TestTimeOfDayAmbiguity:
+    def test_a_clock_reading_that_occurs_twice_in_the_union_extent_is_ambiguous_and_never_chosen(self, client):
+        hour = 3600 * 10**9
+        add(client, "A", [10 * hour + i * hour for i in range(30)], kind="time_of_day")               # 10:00 for 29 hours: spans two days of clock readings
+        add(client, "B", [10 * hour + hour // 2 + i * hour for i in range(30)], kind="time_of_day")
+        out = client.post(base_url("A") + "/range", json={"participant_ids": ["A", "B"], "start": {"kind": "time_of_day", "time_of_day_ns": 12 * hour},
+                                                           "end": {"kind": "time_of_day", "time_of_day_ns": 13 * hour}})
+        assert out.status_code == 422 and out.json()["detail"]["code"] == "table_time_ambiguous"
+        single = client.post(base_url("A") + "/range", json={"participant_ids": ["A", "B"], "start": {"kind": "time_of_day", "time_of_day_ns": 8 * hour},
+                                                              "end": {"kind": "time_of_day", "time_of_day_ns": 8 * hour + hour // 2}})
+        assert single.status_code == 200 and single.json()["row_count"] == 2 and single.json()["first_row_id"] == f"t:{32 * hour}"      # 08:00 occurs once (next day), never a date
+        outside = client.post(base_url("A") + "/range", json={"participant_ids": ["A", "B"], "start": {"kind": "time_of_day", "time_of_day_ns": 9 * hour + 1},
+                                                              "end": {"kind": "time_of_day", "time_of_day_ns": 9 * hour + 2}})
+        assert outside.status_code == 200 and outside.json()["row_count"] == 0                                                  # one occurrence, between two samples
+        nowhere = client.post(base_url("A") + "/range", json={"participant_ids": ["A", "B"], "start": {"kind": "time_of_day", "time_of_day_ns": 0},
+                                                              "end": {"kind": "time_of_day", "time_of_day_ns": 5}})
+        assert nowhere.status_code == 200 and nowhere.json()["row_count"] == 1                                                  # midnight occurs once (at +14 h), exactly on A's sample

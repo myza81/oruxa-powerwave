@@ -370,3 +370,25 @@ class TestTokens:
         assert after.group.group_id == "E" and before.group.group_id == "A"
         assert after.tokens.participants != before.tokens.participants
         assert after.members["A"].offset_ns == 5 * MS and before.members["A"].offset_ns == 0
+
+
+class TestInactiveMemberChanges:
+    def test_a_timing_change_of_an_inactive_bridge_changes_only_the_timing_token(self):
+        registry = bridge_group()
+        before = run(registry, "A", ["A", "C"])
+        bridge = registry.get(WS, "BRIDGE")
+        registry.add(type(bridge)(metadata=replace(bridge.metadata, time_reference_revision=3), record=bridge.record))
+        after = run(registry, "A", ["A", "C"])
+        assert after.tokens.timing != before.tokens.timing and after.tokens.revision != before.tokens.revision
+        assert after.tokens.participants == before.tokens.participants and after.tokens.membership == before.tokens.membership      # the union index is still valid
+
+    def test_removing_the_inactive_bridge_splits_the_group_and_its_membership_changes(self):
+        registry = bridge_group()
+        assert run(registry, "A", ["A", "C"]).status == STATUS_ELIGIBLE
+        registry.remove(WS, "BRIDGE")
+        with pytest.raises(TableGroupParticipantInvalidError):
+            run(registry, "A", ["A", "C"])                             # C is no longer in A's group
+
+    def test_an_inactive_member_becoming_a_participant_changes_the_participant_token(self):
+        registry = bridge_group()
+        assert run(registry, "A", ["A", "C"]).tokens.participants != run(registry, "A", ["A", "BRIDGE", "C"]).tokens.participants

@@ -88,14 +88,18 @@ def write_comtrade(spec: oracle_a.ComtradeSpec, directory: Path) -> Path:
 
 # ---- S5a-1: building production recordings whose canonical keys are EXACTLY given ones --------------------------------------------------
 
-def retained_from_keys(keys, *, kind: str = "absolute") -> oracle_a.Retained:
+def retained_from_keys(keys, *, kind: str = "absolute", origin_key: int | None = None) -> oracle_a.Retained:
     """The retained form (origin + float elapsed seconds) whose production canonical key at every row equals `keys[i]` exactly.
 
     The origin is the first key floored to a whole microsecond (the stored start has microsecond resolution); each elapsed time is the exact
     nanosecond offset from it as a float64, which `round(elapsed x 1e9)` returns to the same integer for any offset below about 2**52 ns."""
-    keys = [int(k) for k in keys]
-    origin = (keys[0] // 1000) * 1000
-    elapsed = tuple((k - origin) / 1e9 for k in keys)
+    if isinstance(keys, np.ndarray):                    # a large fixture: the same arithmetic on an int64 array (integer subtraction, then one exact float division)
+        origin = ((int(keys[0]) if origin_key is None else int(origin_key)) // 1000) * 1000
+        elapsed = (keys - np.int64(origin)).astype(np.float64) / 1e9
+    else:
+        keys = [int(k) for k in keys]
+        origin = ((keys[0] if origin_key is None else int(origin_key)) // 1000) * 1000        # `origin_key` earlier / later than the samples gives negative / positive elapsed times
+        elapsed = tuple((k - origin) / 1e9 for k in keys)
     if kind == "absolute":
         epoch_s, frac = divmod(origin, 1_000_000_000)
         return oracle_a.Retained("absolute", epoch_s, frac, None, elapsed)
@@ -105,11 +109,11 @@ def retained_from_keys(keys, *, kind: str = "absolute") -> oracle_a.Retained:
 def make_active(source_id: str, keys, *, kind: str = "absolute", workspace_id: str = "ws", analog: dict | None = None, digital: dict | None = None,
                 provenance: dict | None = None, basis: TimeBasis | None = TimeBasis.VERIFIED_UTC, provider_type: str = "COMTRADE",
                 interpretation: TimeReferenceInterpretation | None = None, naive_start: bool = False, created_at: datetime | None = None,
-                elapsed: np.ndarray | None = None) -> ActiveSource:
+                elapsed: np.ndarray | None = None, origin_key: int | None = None) -> ActiveSource:
     """A complete ActiveSource for the production Table services: stored `time` column, one or more analog / digital channels, and the metadata
     the shared timing authority reads. `keys` are canonical integer-nanosecond keys (absolute epoch ns, or time-of-day ns); pass `elapsed` to
     store a specific float64 time column instead (to engineer duplicates, disorder or non-finite values)."""
-    retained = retained_from_keys(keys, kind=kind)
+    retained = retained_from_keys(keys, kind=kind, origin_key=origin_key)
     time = np.asarray(retained.elapsed if elapsed is None else elapsed, dtype=np.float64)
     n = len(time)
     if kind == "absolute":

@@ -82,6 +82,11 @@ REFUSAL_CODES = (
 GATE_TIMING = 1
 GATE_INTEGRITY = 2
 
+#: The frontend formatter computes `origin + key` in one JavaScript number (S3 / S4 formatter, unchanged): the origin's sub-second part (absolute) or its
+#: clock part (time of day) is added to the transported key. A key within the safe-integer bound is therefore exact only if the bound leaves room for
+#: that addend, so the transport limit is the safe-integer bound minus the largest addend of the basis.
+TRANSPORT_MARGIN_NS = {TIME_KIND_ABSOLUTE: NS_PER_SECOND - 1, TIME_KIND_TIME_OF_DAY: 86_400 * NS_PER_SECOND - 1}
+
 _KIND_OF_GROUP = {
     TIME_REFERENCE_RECORDED_ABSOLUTE: TIME_KIND_ABSOLUTE,
     TIME_REFERENCE_TIME_OF_DAY: TIME_KIND_TIME_OF_DAY,
@@ -306,7 +311,8 @@ def _gate_integrity(participant_ids: tuple[str, ...], members: dict[str, MemberF
         if facts.offset_ns is not None and profile.row_count:
             low = facts.offset_ns + int(profile.elapsed_ns_min)
             high = facts.offset_ns + int(profile.elapsed_ns_max)
-            if abs(facts.offset_ns) > MAX_EXACT_NS or abs(low) > MAX_EXACT_NS or abs(high) > MAX_EXACT_NS:
+            limit = MAX_EXACT_NS - TRANSPORT_MARGIN_NS[facts.kind]
+            if abs(facts.offset_ns) > limit or abs(low) > limit or abs(high) > limit:
                 refusals.append(Refusal(REFUSAL_SPAN, GATE_INTEGRITY, sid,
                                         "This recording's timestamps lie too far from the group's origin to be carried exactly "
                                         "(more than about 104 days); the group cannot be synchronised."))
