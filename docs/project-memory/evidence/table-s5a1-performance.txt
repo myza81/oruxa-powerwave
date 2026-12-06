@@ -1,0 +1,263 @@
+Table S5a-1 synchronised-table backend: PRODUCTION performance and resource validation (synthetic data, single process)
+environment: Windows 11 AMD64, python 3.12.10, numpy 2.4.6, 14 logical CPUs; timings are medians of 7 runs unless stated; warm file cache; NO network, NO DEV measurement
+seed=20261206 members=7 native_rows=228976 union_rows=223883 coincident_rows=5093 missing_cells(1 column each)=1338205
+default limits (initial DEV values): cache 64 MiB, workspace quota 50%, largest entry 32 MiB, working memory 128 MiB, 1 build slot, build estimate 64 B/row; the measurements below use the larger limits they state so that the large variants can be built at all
+
+--- benchmark fixture x1: 7 recordings, 228,976 native rows ---
+  native waveform arrays already held by the recordings (all columns):       7.0 MiB   (process +8 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     43.787 ms
+  eligibility warm                                                      : median     0.596  min     0.518  p95     0.856  max     0.856 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       29.6 ms   rows 223,883   shared keys 5,093
+    canonical key arrays (additional, 8 B per participating native row)  :      1.75 MiB
+    coincidence index (18-20 B per shared key)                          :     0.097 MiB   -> cached entry 1.84 MiB (admission estimate 3.22 MiB)
+    temporary construction memory, peak (tracemalloc)                   :      3.96 MiB   (admission estimate 13.98 MiB; 18.1 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.033  min     0.028  p95     0.143  max     0.143 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     2.731  min     1.996  p95     2.861  max     2.861 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     2.133  min     2.062  p95     2.766  max     2.766 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     2.136  min     1.819  p95     2.280  max     2.280 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    28.729  min    28.205  p95    30.284  max    30.284 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.083  min     0.081  p95     0.241  max     0.241 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     6.050  min     4.686  p95    10.467  max    10.467 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.617  min     1.438  p95     1.768  max     1.768 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :     12.914 ms
+  service fetch_window sequential 500-row pages                            : median   101.444  min   100.090  p95   106.062  max   106.062 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     8.965  min     7.187  p95    12.137  max    12.137 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.802  min     3.089  p95     6.543  max     6.543 ms (n=7)  /  median     8.943  min     8.298  p95    10.495  max    10.495 ms (n=7)
+
+--- benchmark fixture x10: 7 recordings, 2,289,760 native rows ---
+  native waveform arrays already held by the recordings (all columns):      69.9 MiB   (process +71 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):    237.576 ms
+  eligibility warm                                                      : median     0.660  min     0.549  p95     2.124  max     2.124 ms (n=7)
+  union index COLD build (includes the key arrays)                      :      297.5 ms   rows 2,238,830   shared keys 50,930
+    canonical key arrays (additional, 8 B per participating native row)  :     17.47 MiB
+    coincidence index (18-20 B per shared key)                          :     0.971 MiB   -> cached entry 18.44 MiB (admission estimate 32.21 MiB)
+    temporary construction memory, peak (tracemalloc)                   :     39.51 MiB   (admission estimate 139.76 MiB; 18.1 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.047  min     0.031  p95     0.125  max     0.125 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     3.229  min     2.979  p95     3.555  max     3.555 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     2.366  min     2.138  p95     2.420  max     2.420 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     2.577  min     1.371  p95     5.420  max     5.420 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    30.789  min    28.707  p95    33.154  max    33.154 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.057  min     0.056  p95     0.119  max     0.119 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     7.050  min     5.929  p95     8.640  max     8.640 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.774  min     1.294  p95     2.382  max     2.382 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :     11.206 ms
+  service fetch_window sequential 500-row pages                            : median   107.820  min   104.004  p95   118.350  max   118.350 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     7.600  min     6.521  p95    12.640  max    12.640 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.774  min     3.358  p95     4.327  max     4.327 ms (n=7)  /  median     9.655  min     8.407  p95    14.593  max    14.593 ms (n=7)
+
+--- benchmark fixture x30: 7 recordings, 6,869,280 native rows ---
+  native waveform arrays already held by the recordings (all columns):     209.6 MiB   (process +210 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):    617.684 ms
+  eligibility warm                                                      : median     0.542  min     0.492  p95     0.679  max     0.679 ms (n=7)
+  union index COLD build (includes the key arrays)                      :      718.2 ms   rows 6,716,490   shared keys 152,790
+    canonical key arrays (additional, 8 B per participating native row)  :     52.41 MiB
+    coincidence index (18-20 B per shared key)                          :     2.914 MiB   -> cached entry 55.32 MiB (admission estimate 96.62 MiB)
+    temporary construction memory, peak (tracemalloc)                   :    118.51 MiB   (admission estimate 419.27 MiB; 18.1 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.019  min     0.018  p95     0.112  max     0.112 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     3.027  min     2.075  p95     4.527  max     4.527 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     3.019  min     1.444  p95     5.921  max     5.921 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     1.374  min     1.318  p95     1.644  max     1.644 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    26.828  min    25.999  p95    30.638  max    30.638 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.053  min     0.053  p95     0.116  max     0.116 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     8.878  min     4.547  p95    36.753  max    36.753 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.761  min     1.213  p95     6.373  max     6.373 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :     30.586 ms
+  service fetch_window sequential 500-row pages                            : median   104.196  min    94.356  p95   108.613  max   108.613 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     8.832  min     5.637  p95    11.251  max    11.251 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.271  min     2.445  p95     8.064  max     8.064 ms (n=7)  /  median     9.339  min     8.419  p95    14.233  max    14.233 ms (n=7)
+
+=== process memory per scale, each in a FRESH process (working set sampled every 2 ms during the build) ===
+  x1      228,976 native rows | working set: fresh process+imports     138 MiB -> after loading recordings     148 MiB (+    10; loading peaked at     152) | BUILD peak     152 MiB = +   3.0 MiB over 149 before the build (admission estimate    14.0 MiB), after the build +   1.3 MiB (cached entry    1.8 MiB) | a 2000-row window adds   2.7 MiB (response    39 KiB for one column)
+  x10   2,289,760 native rows | working set: fresh process+imports     139 MiB -> after loading recordings     229 MiB (+    90; loading peaked at     273) | BUILD peak     267 MiB = +  37.7 MiB over 230 before the build (admission estimate   139.8 MiB), after the build +  19.3 MiB (cached entry   18.4 MiB) | a 2000-row window adds   2.8 MiB (response    39 KiB for one column)
+  x30   6,869,280 native rows | working set: fresh process+imports     139 MiB -> after loading recordings     407 MiB (+   268; loading peaked at     544) | BUILD peak     527 MiB = + 120.0 MiB over 407 before the build (admission estimate   419.3 MiB), after the build +  56.3 MiB (cached entry   55.3 MiB) | a 2000-row window adds   3.0 MiB (response    39 KiB for one column)
+
+--- what the DEFAULT limits accept (cache 64 MiB, largest entry 32 MiB, working memory 128 MiB at 64 B/row) ---
+  x1      228,976 participating rows: estimated retained    3.2 MiB / working memory   14.0 MiB -> BUILT (index 1.8 MiB)
+  x4      915,904 participating rows: estimated retained   12.9 MiB / working memory   55.9 MiB -> BUILT (index 7.4 MiB)
+  x8    1,831,808 participating rows: estimated retained   25.8 MiB / working memory  111.8 MiB -> BUILT (index 14.8 MiB)
+  x9    2,060,784 participating rows: estimated retained   29.0 MiB / working memory  125.8 MiB -> BUILT (index 16.6 MiB)
+  x10   2,289,760 participating rows: estimated retained   32.2 MiB / working memory  139.8 MiB -> REFUSED table_sync_resource_limit: This synchronised table's index would retain about 32 MiB; the largest that can be kept is 32 MiB.
+  x30   6,869,280 participating rows: estimated retained   96.6 MiB / working memory  419.3 MiB -> REFUSED table_sync_resource_limit: This synchronised table's index would retain about 96 MiB; the largest that can be kept is 32 MiB.
+
+=== first request of a fresh process ===
+  FIRST eligibility request of a fresh process (framework warm-up + both gates + index build, benchmark fixture):    322.1 ms   status 200
+  FIRST window after it (500 rows, 1 column):     22.3 ms   status 200   => first synchronised view after a restart:    344.3 ms (provisional target 500 ms)
+
+=== other workloads (scale-1 sized) ===
+
+--- DENSE coincidence (7 identical grids, every union row shared by all): 7 recordings, 224,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):       6.8 MiB   (process +-202 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     13.175 ms
+  eligibility warm                                                      : median     0.525  min     0.439  p95     0.720  max     0.720 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       33.7 ms   rows 32,000   shared keys 32,000
+    canonical key arrays (additional, 8 B per participating native row)  :      1.71 MiB
+    coincidence index (18-20 B per shared key)                          :     0.610 MiB   -> cached entry 2.32 MiB (admission estimate 5.38 MiB)
+    temporary construction memory, peak (tracemalloc)                   :      8.95 MiB   (admission estimate 13.67 MiB; 41.9 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.031  min     0.024  p95     0.130  max     0.130 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     2.062  min     1.943  p95     2.627  max     2.627 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     2.348  min     1.570  p95     3.129  max     3.129 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     2.310  min     1.913  p95     3.812  max     3.812 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    30.230  min    30.077  p95    30.403  max    30.403 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.093  min     0.083  p95     0.187  max     0.187 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     6.656  min     5.486  p95     7.959  max     7.959 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.651  min     1.600  p95     1.837  max     1.837 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :      6.037 ms
+  service fetch_window sequential 500-row pages                            : median    63.325  min    58.992  p95    67.798  max    67.798 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     5.858  min     5.360  p95     6.743  max     6.743 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.639  min     2.564  p95     3.806  max     3.806 ms (n=7)  /  median     7.863  min     7.389  p95    12.566  max    12.566 ms (n=7)
+
+--- FULLY NON-COINCIDENT (7 interleaved grids): 7 recordings, 224,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):       6.8 MiB   (process +8 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     10.606 ms
+  eligibility warm                                                      : median     0.656  min     0.535  p95     0.868  max     0.868 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       16.5 ms   rows 224,000   shared keys 0
+    canonical key arrays (additional, 8 B per participating native row)  :      1.71 MiB
+    coincidence index (18-20 B per shared key)                          :     0.000 MiB   -> cached entry 1.71 MiB (admission estimate 5.38 MiB)
+    temporary construction memory, peak (tracemalloc)                   :      3.64 MiB   (admission estimate 13.67 MiB; 17.0 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.026  min     0.024  p95     0.111  max     0.111 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     2.764  min     2.078  p95     3.209  max     3.209 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     2.614  min     2.247  p95     3.162  max     3.162 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     2.151  min     2.055  p95     2.423  max     2.423 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    58.326  min    54.804  p95    61.631  max    61.631 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.087  min     0.078  p95     0.496  max     0.496 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     6.552  min     6.306  p95     7.424  max     7.424 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.649  min     1.518  p95     1.998  max     1.998 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :     10.976 ms
+  service fetch_window sequential 500-row pages                            : median   107.865  min   105.792  p95   116.562  max   116.562 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     8.485  min     7.870  p95     9.168  max     9.168 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.203  min     3.035  p95     3.937  max     3.937 ms (n=7)  /  median     7.876  min     6.643  p95     9.414  max     9.414 ms (n=7)
+
+--- IRREGULAR sampling (random gaps): 7 recordings, 224,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):       6.8 MiB   (process +8 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     14.407 ms
+  eligibility warm                                                      : median     0.634  min     0.595  p95     0.925  max     0.925 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       29.5 ms   rows 223,999   shared keys 1
+    canonical key arrays (additional, 8 B per participating native row)  :      1.71 MiB
+    coincidence index (18-20 B per shared key)                          :     0.000 MiB   -> cached entry 1.71 MiB (admission estimate 5.38 MiB)
+    temporary construction memory, peak (tracemalloc)                   :      3.64 MiB   (admission estimate 13.67 MiB; 17.0 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.030  min     0.029  p95     0.106  max     0.106 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     3.012  min     2.140  p95     3.209  max     3.209 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     2.347  min     1.922  p95     3.375  max     3.375 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     1.805  min     1.652  p95     1.906  max     1.906 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    60.849  min    60.836  p95    66.424  max    66.424 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.085  min     0.084  p95     0.155  max     0.155 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median     6.039  min     5.509  p95     6.764  max     6.764 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     1.508  min     1.487  p95     1.565  max     1.565 ms (n=7)
+  service fetch_window first (index warm; 14 columns x 500 rows)            :     10.309 ms
+  service fetch_window sequential 500-row pages                            : median   106.888  min   102.910  p95   114.016  max   114.016 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     8.232  min     7.515  p95    10.483  max    10.483 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     3.064  min     2.155  p95     3.502  max     3.502 ms (n=7)  /  median     9.333  min     8.315  p95    12.402  max    12.402 ms (n=7)
+
+--- MANY participants (16 recordings of 8,000 rows): 16 recordings, 128,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):       3.9 MiB   (process +3 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     13.517 ms
+  eligibility warm                                                      : median     1.446  min     1.123  p95     1.728  max     1.728 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       30.2 ms   rows 32,012   shared keys 24,006
+    canonical key arrays (additional, 8 B per participating native row)  :      0.98 MiB
+    coincidence index (18-20 B per shared key)                          :     0.458 MiB   -> cached entry 1.43 MiB (admission estimate 3.27 MiB)
+    temporary construction memory, peak (tracemalloc)                   :      4.92 MiB   (admission estimate 7.81 MiB; 40.3 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.050  min     0.048  p95     0.186  max     0.186 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     4.719  min     3.917  p95     5.763  max     5.763 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     4.243  min     3.095  p95     4.653  max     4.653 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     3.655  min     2.994  p95     4.092  max     4.092 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median    65.501  min    61.539  p95    71.916  max    71.916 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.169  min     0.160  p95     0.476  max     0.476 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median    11.152  min    10.268  p95    13.646  max    13.646 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     2.601  min     2.223  p95     4.178  max     4.178 ms (n=7)
+  service fetch_window first (index warm; 8 columns x 500 rows)            :     10.318 ms
+  service fetch_window sequential 500-row pages                            : median   120.871  min   111.758  p95   121.931  max   121.931 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median     9.140  min     7.831  p95    18.422  max    18.422 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median     6.334  min     5.457  p95     7.609  max     7.609 ms (n=7)  /  median    14.755  min    12.971  p95    19.965  max    19.965 ms (n=7)
+
+--- MANY participants (32 recordings of 8,000 rows): 32 recordings, 256,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):       7.8 MiB   (process +8 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     25.886 ms
+  eligibility warm                                                      : median     2.815  min     2.726  p95     3.743  max     3.743 ms (n=7)
+  union index COLD build (includes the key arrays)                      :       53.2 ms   rows 56,025   shared keys 56,011
+    canonical key arrays (additional, 8 B per participating native row)  :      1.95 MiB
+    coincidence index (18-20 B per shared key)                          :     1.068 MiB   -> cached entry 3.02 MiB (admission estimate 6.69 MiB)
+    temporary construction memory, peak (tracemalloc)                   :     10.21 MiB   (admission estimate 15.62 MiB; 41.8 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.070  min     0.051  p95     0.243  max     0.243 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median     9.495  min     8.093  p95    10.508  max    10.508 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median     9.159  min     6.760  p95    10.331  max    10.331 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median     7.666  min     6.679  p95    11.079  max    11.079 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median   132.868  min   132.075  p95   139.368  max   139.368 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.310  min     0.299  p95     0.534  max     0.534 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median    21.466  min    18.785  p95    27.402  max    27.402 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median     5.497  min     4.068  p95     6.307  max     6.307 ms (n=7)
+  service fetch_window first (index warm; 8 columns x 500 rows)            :     19.554 ms
+  service fetch_window sequential 500-row pages                            : median   182.027  min   171.431  p95   185.731  max   185.731 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median    14.285  min     9.321  p95    15.345  max    15.345 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median    11.911  min     9.937  p95    13.064  max    13.064 ms (n=7)  /  median    26.879  min    22.064  p95    28.614  max    28.614 ms (n=7)
+
+--- MANY participants (64 recordings of 8,000 rows): 64 recordings, 512,000 native rows ---
+  native waveform arrays already held by the recordings (all columns):      15.6 MiB   (process +16 MiB after loading)
+  eligibility (both gates) cold (first call, computes each axis profile):     52.020 ms
+  eligibility warm                                                      : median     7.465  min     5.528  p95     8.178  max     8.178 ms (n=7)
+  union index COLD build (includes the key arrays)                      :      102.7 ms   rows 104,051   shared keys 104,025
+    canonical key arrays (additional, 8 B per participating native row)  :      3.91 MiB
+    coincidence index (18-20 B per shared key)                          :     1.984 MiB   -> cached entry 5.89 MiB (admission estimate 13.52 MiB)
+    temporary construction memory, peak (tracemalloc)                   :     20.43 MiB   (admission estimate 31.25 MiB; 41.8 B per native row measured vs 64 configured)
+  warm reuse of the cached index (lookup + lease)                       : median     0.193  min     0.171  p95     0.478  max     0.478 ms (n=7)
+  INTERNAL index.window first 200 rows                            : median    17.593  min    14.419  p95    18.873  max    18.873 ms (n=7)
+  INTERNAL index.window middle 200 rows                           : median    17.255  min    15.114  p95    19.130  max    19.130 ms (n=7)
+  INTERNAL index.window distant: last 200 rows                    : median    13.924  min    11.293  p95    17.865  max    17.865 ms (n=7)
+  INTERNAL index.window 2000 rows (maximum), random starts                 : median   288.393  min   284.194  p95   301.700  max   301.700 ms (n=3) per 5 windows
+  INTERNAL index.range_rows (inclusive, a third of the union)              : median     0.690  min     0.484  p95     1.080  max     1.080 ms (n=7)
+  INTERNAL index.nearest_row (whole union)                                 : median    47.049  min    42.492  p95    53.338  max    53.338 ms (n=7)
+  INTERNAL index.key_at / rank                                              : median    11.000  min     9.528  p95    11.687  max    11.687 ms (n=7)
+  service fetch_window first (index warm; 8 columns x 500 rows)            :     30.495 ms
+  service fetch_window sequential 500-row pages                            : median   340.495  min   327.383  p95   498.972  max   498.972 ms (n=3) per 10 pages
+  service fetch_window distant window (last 500 rows)                      : median    27.127  min    22.463  p95    30.621  max    30.621 ms (n=7)
+  service resolve_range / resolve_nearest (absolute bounds)                : median    26.743  min    23.879  p95    29.171  max    29.171 ms (n=7)  /  median    58.870  min    50.187  p95    63.436  max    63.436 ms (n=7)
+
+--- participant addition / removal and group-revision rebuild (benchmark fixture, scale 1) ---
+  add the 7th participant (a new revision: the whole index is rebuilt)         :      20.7 ms
+  remove it again (the 6-participant revision was replaced -> rebuilt)         :      19.5 ms   entries cached now: 1 (one slot)
+  group-origin change (new group id E0): full rebuild                      :      17.7 ms
+  channel-only change (no index work: a hit)                                  : median     0.025  min     0.023  p95     0.143  max     0.143 ms (n=7)
+
+--- cache eviction under churn (DEFAULT limits: 64 MiB cache, 32 MiB workspace quota; 120 distinct groups of 2 x 60,000 rows) ---
+  after 120 builds: 34 entries, 31.1 MiB retained (workspace quota 32 MiB, cache cap 64 MiB); LRU evictions 86; peak cached 31.1 MiB; limits never exceeded: True
+  build of a group WITHOUT eviction (34 builds): median     8.537  min     6.938  p95    12.068  max    12.789 ms (n=34)
+  build of a group that EVICTED the least recently used entry (86 builds): median     8.239  min     6.843  p95    13.016  max    18.272 ms (n=86)
+  re-requesting an evicted group (state built): 15.0 ms (a full rebuild)
+
+--- API (complete HTTP responses, in-process TestClient, NO network) -- benchmark fixture scale 1 ---
+  one-off first-request framework warm-up (tiny group, another workspace)  :      345.7 ms   (excluded from the figures below)
+  framework floor, GET /health (no work)                                  : median     7.347  min     6.284  p95   787.506  max   787.506 ms (n=7)
+  POST eligibility (COLD: both gates + index build + timeline)           :       58.0 ms   rows 223,883   response 2,092 B
+  POST window FIRST (8 columns x 500 rows, index already built)      :       28.7 ms   response 96,218 B   [provisional target 500 ms: met for cold eligibility + first window = 87 ms]
+  POST window warm 500 rows (median)                                      : median    27.586  min    26.169  p95    28.481  max    28.481 ms (n=7)
+  [baseline] INDEPENDENT S3 table-window, one recording, 2 columns x 500  : median    12.508  min    10.362  p95    17.830  max    17.830 ms (n=7)
+  POST window 10 sequential pages                                         : median   305.638  min   254.064  p95   489.201  max   489.201 ms (n=3) per 10 pages
+  POST window distant (last 500 rows)                                     : median    28.101  min    21.177  p95    29.246  max    29.246 ms (n=7)
+  POST window maximum page (2000 rows x 8 columns)                      : median    55.102  min    52.719  p95    60.285  max    60.285 ms (n=3)   response 389,539 B
+  POST range                                                              : median    20.476  min    17.133  p95    22.264  max    22.264 ms (n=7)
+  POST nearest                                                            : median    26.204  min    20.534  p95    28.590  max    28.590 ms (n=7)
+  POST eligibility WARM (a cache hit, both gates re-run)                   : median    19.346  min    16.804  p95    21.040  max    21.040 ms (n=7)
+  cache after the run: 2 entry, 1.84 MiB retained, hits 70, builds 2
+
+--- API (complete HTTP responses, in-process TestClient, NO network) -- benchmark fixture scale 10 ---
+  one-off first-request framework warm-up (tiny group, another workspace)  :      253.2 ms   (excluded from the figures below)
+  framework floor, GET /health (no work)                                  : median     8.141  min     7.736  p95   631.042  max   631.042 ms (n=7)
+  POST eligibility (COLD: both gates + index build + timeline)           :      361.2 ms   rows 2,238,830   response 2,107 B
+  POST window FIRST (8 columns x 500 rows, index already built)      :       27.6 ms   response 96,222 B   [provisional target 500 ms: met for cold eligibility + first window = 389 ms]
+  POST window warm 500 rows (median)                                      : median    29.674  min    28.389  p95    30.937  max    30.937 ms (n=7)
+  [baseline] INDEPENDENT S3 table-window, one recording, 2 columns x 500  : median    14.710  min    14.178  p95    17.592  max    17.592 ms (n=7)
+  POST window 10 sequential pages                                         : median   304.784  min   290.059  p95   310.704  max   310.704 ms (n=3) per 10 pages
+  POST window distant (last 500 rows)                                     : median    30.738  min    29.477  p95    32.114  max    32.114 ms (n=7)
+  POST window maximum page (2000 rows x 8 columns)                      : median    63.401  min    55.809  p95    63.630  max    63.630 ms (n=3)   response 389,543 B
+  POST range                                                              : median    24.558  min    23.466  p95    26.251  max    26.251 ms (n=7)
+  POST nearest                                                            : median    28.291  min    26.027  p95    29.650  max    29.650 ms (n=7)
+  POST eligibility WARM (a cache hit, both gates re-run)                   : median    20.249  min    17.503  p95    21.160  max    21.160 ms (n=7)
+  cache after the run: 2 entry, 18.44 MiB retained, hits 70, builds 2
+
+--- concurrency (in-process TestClient, 8 client threads; 4 groups of 7 recordings x 20,000 rows) ---
+  A. COLD eligibility+build of 4 groups (8 requests, 2 per group), max_builds=1: wall      503 ms   latency median   394.937  min   302.664  p95   497.457  max   497.457 ms (n=8)   statuses [200]   builds 4  single-flight waits 4  peak building 8.5 MiB
+  A. COLD eligibility+build of 4 groups (8 requests, 2 per group), max_builds=2: wall      473 ms   latency median   403.685  min   280.774  p95   466.232  max   466.232 ms (n=8)   statuses [200]   builds 4  single-flight waits 4  peak building 17.1 MiB
+  B. queue timeout 1 ms, one build slot, two cold groups at once: statuses [200, 503] (503 carries Retry-After ['5']); retried: 200; busy refusals 1; building bytes afterwards 0 (released)
+  C. ONE group requested cold by 16 threads: builds 1 (index_cache built x1, hit x15), single-flight waits 15   latency median   375.373  min   174.398  p95   490.140  max   494.524 ms (n=16)
+  D. WARM: 160 window requests across 4 groups: wall     4112 ms  (  38.9 requests/s)   latency median   189.502  min    95.454  p95   294.880  max   530.035 ms (n=160)
+
+this (long-running) process's working set at the end: 171 MiB, peak 583 MiB -- it holds every fixture built above, so it BOUNDS the feature's share; the per-scale figures from fresh processes above are the isolating ones

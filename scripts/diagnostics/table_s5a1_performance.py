@@ -277,22 +277,31 @@ def membership_section(recordings: dict[str, np.ndarray], repeat: int) -> None:
 
 def eviction_section() -> None:
     from app.services.workspace_registry import WorkspaceRegistry
-    print("\n--- cache eviction under churn (default limits, 40 distinct groups of 2 x 50,000 rows) ---")
+    print("\n--- cache eviction under churn (DEFAULT limits: 64 MiB cache, 32 MiB workspace quota; 120 distinct groups of 2 x 60,000 rows) ---")
     registry = WorkspaceRegistry()
-    for g in range(40):
-        far = np.arange(50_000, dtype=np.int64) * 200_000
-        registry.add(make_active(f"G{g}A", BASE + g * 10**13 + far, workspace_id=WS, analog={"VA": np.zeros(50_000)}))
-        registry.add(make_active(f"G{g}B", BASE + g * 10**13 + far + 100_000, workspace_id=WS, analog={"VA": np.zeros(50_000)}))
+    for g in range(120):
+        far = np.arange(60_000, dtype=np.int64) * 200_000
+        registry.add(make_active(f"G{g}A", BASE + g * 10**13 + far, workspace_id=WS, analog={"VA": np.zeros(60_000)}))
+        registry.add(make_active(f"G{g}B", BASE + g * 10**13 + far + 100_000, workspace_id=WS, analog={"VA": np.zeros(60_000)}))
     runtime = TableSyncRuntime(TableSyncLimits())
-    t0 = time.perf_counter()
-    for g in range(40):
+    plain, evicting = [], []
+    for g in range(120):
         evaluation = evaluate(WS, f"G{g}A", [f"G{g}A", f"G{g}B"], registry, runtime.limits)
+        before = runtime.stats()["lru_evictions"]
+        t0 = time.perf_counter()
         acquire_index(evaluation, runtime).release()
-    elapsed = (time.perf_counter() - t0) * 1000
+        elapsed = (time.perf_counter() - t0) * 1000
+        (evicting if runtime.stats()["lru_evictions"] > before else plain).append(elapsed)
     s = runtime.stats()
-    print(f"  40 builds in {elapsed:8.0f} ms; cache holds {s['entries']} entries, {s['retained_bytes'] / 2**20:.1f} MiB of a {s['cache_cap_bytes'] / 2**20:.0f} MiB cap; "
-          f"LRU evictions {s['lru_evictions']}; peak cached {s['peak_cached_bytes'] / 2**20:.1f} MiB")
-    print(f"  per-entry retained {s['retained_bytes'] / max(1, s['entries']) / 2**20:.2f} MiB; the cap was never exceeded: {s['peak_cached_bytes'] <= s['cache_cap_bytes']}")
+    print(f"  after 120 builds: {s['entries']} entries, {s['retained_bytes'] / 2**20:.1f} MiB retained (workspace quota {runtime.limits.workspace_quota_bytes / 2**20:.0f} MiB, cache cap {s['cache_cap_bytes'] / 2**20:.0f} MiB); "
+          f"LRU evictions {s['lru_evictions']}; peak cached {s['peak_cached_bytes'] / 2**20:.1f} MiB; limits never exceeded: {s['peak_cached_bytes'] <= runtime.limits.workspace_quota_bytes}")
+    print(f"  build of a group WITHOUT eviction ({len(plain)} builds): {stats(plain)}")
+    print(f"  build of a group that EVICTED the least recently used entry ({len(evicting)} builds): {stats(evicting)}")
+    evaluation = evaluate(WS, "G0A", ["G0A", "G0B"], registry, runtime.limits)
+    t0 = time.perf_counter()
+    lease = acquire_index(evaluation, runtime)
+    print(f"  re-requesting an evicted group (state {lease.state}): {(time.perf_counter() - t0) * 1000:.1f} ms (a full rebuild)")
+    lease.release()
 
 
 def api_section(scale: int, repeat: int) -> None:
@@ -342,36 +351,194 @@ def api_section(scale: int, repeat: int) -> None:
         print(f"  cache after the run: {stat['entries']} entry, {stat['retained_bytes'] / 2**20:.2f} MiB retained, hits {stat['hits']}, builds {stat['builds']}")
 
 
+def _cold_group_client(limits: TableSyncLimits, groups: int = 4, members: int = 7, rows: int = 20_000):
+    client = TestClient(create_app(make_settings(limits)))
+    client.__enter__()
+    ids_by_group = {}
+    for g in range(groups):
+        for sid, rel in workload_many(members, rows=rows).items():
+            client.app.state.workspace_registry.add(make_active(f"{sid}_{g}", BASE + g * 10**14 + rel, workspace_id=WS, analog={"VA": np.zeros(len(rel))}))
+        ids_by_group[g] = [f"P{i}_{g}" for i in range(members)]
+    group_ids = {g: group_id_of(client.app.state.workspace_registry, ids[0]) for g, ids in ids_by_group.items()}
+    return client, ids_by_group, group_ids
+
+
+def _elig(client, group_id, ids):
+    body = {"participants": [{"source_id": s, "channels": [{"kind": "analog", "name": "VA"}]} for s in ids]}
+    return client.post(f"/api/v1/workspaces/{WS}/table-groups/{group_id}/eligibility", json=body)
+
+
 def concurrency_section(repeat: int) -> None:
-    print("\n--- concurrency: 4 simultaneous groups (7 recordings x 20,000 rows each), 8 client threads, in-process TestClient ---")
-    with TestClient(create_app(make_settings(BIG))) as client:
-        for g in range(4):
-            for sid, rel in workload_many(7, rows=20_000).items():
-                client.app.state.workspace_registry.add(make_active(f"{sid}_{g}", BASE + g * 10**14 + rel, workspace_id=WS, analog={"VA": np.zeros(len(rel))}))
-        groups = {g: [f"P{i}_{g}" for i in range(7)] for g in range(4)}
-        group_ids = {g: group_id_of(client.app.state.workspace_registry, ids[0]) for g, ids in groups.items()}
-        for g, ids in groups.items():
-            body = {"participants": [{"source_id": s, "channels": [{"kind": "analog", "name": "VA"}]} for s in ids]}
-            r = client.post(f"/api/v1/workspaces/{WS}/table-groups/{group_id_of(client.app.state.workspace_registry, ids[0])}/eligibility", json=body)
-            assert r.status_code == 200 and r.json()["status"] == "eligible", r.text
+    print("\n--- concurrency (in-process TestClient, 8 client threads; 4 groups of 7 recordings x 20,000 rows) ---")
+    # A. COLD builds of four groups at once: the build slots queue
+    for max_builds in (1, 2):
+        client, ids_by_group, group_ids = _cold_group_client(TableSyncLimits(max_builds=max_builds, queue_timeout_s=30, transient_budget_mb=512, cache_mb=256, max_entry_mb=64,
+                                                                              workspace_quota_percent=100))
         latencies: list[float] = []
+        statuses: list[int] = []
         guard = threading.Lock()
 
-        def work(i):
-            ids = groups[i % 4]
+        def work(g):
             t0 = time.perf_counter()
-            r = client.post(f"/api/v1/workspaces/{WS}/table-groups/{group_ids[i % 4]}/window", json={
-                "participant_ids": ids, "columns": [{"source_id": ids[0], "kind": "analog", "name": "VA"}], "offset": (i * 137) % 5000, "limit": 500})
-            assert r.status_code == 200
+            r = _elig(client, group_ids[g], ids_by_group[g])
             with guard:
                 latencies.append((time.perf_counter() - t0) * 1000)
+                statuses.append(r.status_code)
         t0 = time.perf_counter()
         with ThreadPoolExecutor(8) as pool:
-            list(pool.map(work, range(160)))
-        wall = time.perf_counter() - t0
-        print(f"  160 window requests across 4 groups: wall {wall * 1000:8.0f} ms  ({160 / wall:6.1f} requests/s)   latency {stats(latencies)}")
-        s = client.app.state.table_sync.stats()
-        print(f"  builds {s['builds']} (one per group), hits {s['hits']}, single-flight waits {s['single_flight_waits']}, busy refusals {s['busy_refusals']}")
+            list(pool.map(work, list(range(4)) * 2))
+        wall = (time.perf_counter() - t0) * 1000
+        st = client.app.state.table_sync.stats()
+        print(f"  A. COLD eligibility+build of 4 groups (8 requests, 2 per group), max_builds={max_builds}: wall {wall:8.0f} ms   latency {stats(latencies)}   "
+              f"statuses {sorted(set(statuses))}   builds {st['builds']}  single-flight waits {st['single_flight_waits']}  peak building {st['peak_building_bytes'] / 2**20:.1f} MiB")
+        client.__exit__(None, None, None)
+    # B. a tight queue timeout: the second group's request is refused (503 + Retry-After) while the first builds, and succeeds when retried
+    client, ids_by_group, group_ids = _cold_group_client(TableSyncLimits(max_builds=1, queue_timeout_s=0.001, transient_budget_mb=512, cache_mb=256, max_entry_mb=64, workspace_quota_percent=100),
+                                                          groups=2, rows=60_000)
+    results: list = []
+
+    def tight(g):
+        r = _elig(client, group_ids[g], ids_by_group[g])
+        results.append((r.status_code, r.headers.get("retry-after")))
+    threads = [threading.Thread(target=tight, args=(g,)) for g in (0, 1)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    codes = sorted(c for c, _ in results)
+    retried = _elig(client, group_ids[1], ids_by_group[1]).status_code
+    st = client.app.state.table_sync.stats()
+    print(f"  B. queue timeout 1 ms, one build slot, two cold groups at once: statuses {codes} (503 carries Retry-After {[h for c, h in results if c == 503]}); retried: {retried}; "
+          f"busy refusals {st['busy_refusals']}; building bytes afterwards {st['building_bytes']} (released)")
+    client.__exit__(None, None, None)
+    # C. the SAME index requested cold by 16 threads at once: one build
+    client, ids_by_group, group_ids = _cold_group_client(TableSyncLimits(queue_timeout_s=30, transient_budget_mb=512, cache_mb=256, max_entry_mb=64, workspace_quota_percent=100), groups=1)
+    latencies, states = [], []
+    guard = threading.Lock()
+
+    def same(_):
+        t0 = time.perf_counter()
+        r = _elig(client, group_ids[0], ids_by_group[0])
+        with guard:
+            latencies.append((time.perf_counter() - t0) * 1000)
+            states.append(r.json()["diagnostics"]["index_cache"])
+    with ThreadPoolExecutor(16) as pool:
+        list(pool.map(same, range(16)))
+    st = client.app.state.table_sync.stats()
+    print(f"  C. ONE group requested cold by 16 threads: builds {st['builds']} (index_cache built x{states.count('built')}, hit x{states.count('hit')}), single-flight waits {st['single_flight_waits']}   latency {stats(latencies)}")
+    # D. warm windows over the four groups
+    for g in range(1, 4):
+        pass
+    client.__exit__(None, None, None)
+    client, ids_by_group, group_ids = _cold_group_client(BIG)
+    for g in range(4):
+        assert _elig(client, group_ids[g], ids_by_group[g]).status_code == 200
+    latencies = []
+
+    def warm(i):
+        g = i % 4
+        t0 = time.perf_counter()
+        r = client.post(f"/api/v1/workspaces/{WS}/table-groups/{group_ids[g]}/window", json={
+            "participant_ids": ids_by_group[g], "columns": [{"source_id": ids_by_group[g][0], "kind": "analog", "name": "VA"}], "offset": (i * 137) % 5000, "limit": 500})
+        assert r.status_code == 200
+        with guard:
+            latencies.append((time.perf_counter() - t0) * 1000)
+    t0 = time.perf_counter()
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(warm, range(160)))
+    wall = time.perf_counter() - t0
+    print(f"  D. WARM: 160 window requests across 4 groups: wall {wall * 1000:8.0f} ms  ({160 / wall:6.1f} requests/s)   latency {stats(latencies)}")
+    client.__exit__(None, None, None)
+
+
+def sample_peak(fn, interval: float = 0.002):
+    """Run fn() and return (result, working set before, highest working set sampled DURING it) in MiB: isolates the peak of one operation."""
+    before = process_memory_mb()[0]
+    peak = [before]
+    stop = threading.Event()
+
+    def sampler():
+        while not stop.is_set():
+            peak[0] = max(peak[0], process_memory_mb()[0])
+            time.sleep(interval)
+    thread = threading.Thread(target=sampler, daemon=True)
+    thread.start()
+    try:
+        result = fn()
+    finally:
+        stop.set()
+        thread.join()
+    peak[0] = max(peak[0], process_memory_mb()[0])
+    return result, before, peak[0]
+
+
+def memory_worker(scale: int) -> None:
+    """Runs in a FRESH process per scale: what the feature adds to the process, separated from everything else."""
+    from app.services.workspace_registry import WorkspaceRegistry
+    start = process_memory_mb()[0]
+    registry = WorkspaceRegistry()
+    recordings = fixture_keys(scale)
+    native_rows = sum(len(k) for k in recordings.values())
+    _, before_load, peak_load = sample_peak(lambda: load(registry, recordings))
+    loaded = process_memory_mb()[0]
+    ids = list(recordings)
+    limits = BIG
+    evaluation = evaluate(WS, group_id_of(registry, ids[0]), ids, registry, limits)
+    runtime = TableSyncRuntime(limits)
+    lease, before_build, peak_build = sample_peak(lambda: acquire_index(evaluation, runtime))
+    after_build = process_memory_mb()[0]
+    retained = lease.entry.nbytes
+    lease.release()
+    index_cached = runtime.stats()["retained_bytes"]
+    page, before_win, peak_win = sample_peak(lambda: fetch_window(evaluation, runtime, columns=columns_for(ids), offset=0, limit=2000))
+    print(f"  x{scale:<3d} {native_rows:>10,} native rows | working set: fresh process+imports {start:7.0f} MiB -> after loading recordings {loaded:7.0f} MiB (+{loaded - start:6.0f}; "
+          f"loading peaked at {peak_load:7.0f}) | BUILD peak {peak_build:7.0f} MiB = +{peak_build - before_build:6.1f} MiB over {before_build:.0f} before the build "
+          f"(admission estimate {limits.build_bytes_per_row * native_rows / 2**20:7.1f} MiB), after the build +{after_build - before_build:6.1f} MiB (cached entry {retained / 2**20:6.1f} MiB) "
+          f"| a 2000-row window adds {max(0.0, peak_win - before_win):5.1f} MiB (response {len(json.dumps(page.columns[0].values)) / 1024:5.0f} KiB for one column)")
+
+
+def default_limits_matrix() -> None:
+    from app.services.errors import TableSyncBusyError, TableSyncResourceLimitError
+    from app.services.workspace_registry import WorkspaceRegistry
+    d = TableSyncLimits()
+    print(f"\n--- what the DEFAULT limits accept (cache {d.cache_mb} MiB, largest entry {d.max_entry_mb} MiB, working memory {d.transient_budget_mb} MiB at {d.build_bytes_per_row} B/row) ---")
+    for scale in (1, 4, 8, 9, 10, 30):
+        registry = WorkspaceRegistry()
+        recordings = fixture_keys(scale)
+        load(registry, recordings, rich=False)
+        ids = list(recordings)
+        evaluation = evaluate(WS, group_id_of(registry, ids[0]), ids, registry, d)
+        runtime = TableSyncRuntime(d)
+        rows = sum(len(k) for k in recordings.values())
+        retained, peak = _estimates(evaluation, d)
+        try:
+            lease = acquire_index(evaluation, runtime)
+            outcome = f"BUILT (index {lease.entry.nbytes / 2**20:.1f} MiB)"
+            lease.release()
+        except (TableSyncResourceLimitError, TableSyncBusyError) as exc:
+            outcome = f"REFUSED {exc.code}: {exc.message[:110]}"
+        print(f"  x{scale:<3d} {rows:>10,} participating rows: estimated retained {retained / 2**20:6.1f} MiB / working memory {peak / 2**20:6.1f} MiB -> {outcome}")
+
+
+def fresh_process_first_request() -> None:
+    """The first synchronised request a user makes after a restart: framework warm-up + cold eligibility + index build, in a fresh interpreter."""
+    t_process = time.perf_counter()
+    client = TestClient(create_app(make_settings(TableSyncLimits())))
+    client.__enter__()
+    recordings = fixture_keys(1)
+    load(client.app.state.workspace_registry, recordings)
+    ids = list(recordings)
+    group = group_id_of(client.app.state.workspace_registry, ids[0])
+    participants = [{"source_id": sid, "channels": [{"kind": "analog", "name": "VA"}, {"kind": "digital", "name": "D1"}]} for sid in ids]
+    t0 = time.perf_counter()
+    first = client.post(f"/api/v1/workspaces/{WS}/table-groups/{group}/eligibility", json=participants and {"participants": participants})
+    first_ms = (time.perf_counter() - t0) * 1000
+    t0 = time.perf_counter()
+    window = client.post(f"/api/v1/workspaces/{WS}/table-groups/{group}/window", json={
+        "participant_ids": ids, "columns": [{"source_id": ids[0], "kind": "analog", "name": "VA"}], "offset": 0, "limit": 500})
+    window_ms = (time.perf_counter() - t0) * 1000
+    print(f"  FIRST eligibility request of a fresh process (framework warm-up + both gates + index build, benchmark fixture): {first_ms:8.1f} ms   status {first.status_code}")
+    print(f"  FIRST window after it (500 rows, 1 column): {window_ms:8.1f} ms   status {window.status_code}   => first synchronised view after a restart: {first_ms + window_ms:8.1f} ms (provisional target 500 ms)")
+    client.__exit__(None, None, None)
+    del t_process
 
 
 def main() -> None:
@@ -379,7 +546,15 @@ def main() -> None:
     parser.add_argument("--scales", type=int, nargs="*", default=[1, 10, 30])
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--skip-api", action="store_true")
+    parser.add_argument("--memory-worker", type=int, default=None, help="internal: measure one scale in this fresh process")
+    parser.add_argument("--first-request-worker", action="store_true", help="internal: measure the first request of this fresh process")
     args = parser.parse_args()
+    if args.memory_worker is not None:
+        memory_worker(args.memory_worker)
+        return
+    if args.first_request_worker:
+        fresh_process_first_request()
+        return
     print("Table S5a-1 synchronised-table backend: PRODUCTION performance and resource validation (synthetic data, single process)")
     print(f"environment: {platform.system()} {platform.release()} {platform.machine()}, python {platform.python_version()}, numpy {np.__version__}, "
           f"{os.cpu_count()} logical CPUs; timings are medians of {args.repeat} runs unless stated; warm file cache; NO network, NO DEV measurement")
@@ -390,6 +565,15 @@ def main() -> None:
           f"the measurements below use the larger limits they state so that the large variants can be built at all")
     for scale in args.scales:
         internal_section(f"benchmark fixture x{scale}", fixture_keys(scale), args.repeat)
+    print("\n=== process memory per scale, each in a FRESH process (working set sampled every 2 ms during the build) ===")
+    import subprocess
+    for scale in args.scales:
+        out = subprocess.run([sys.executable, __file__, "--memory-worker", str(scale)], capture_output=True, text=True, check=True).stdout
+        print("".join(line + "\n" for line in out.splitlines() if line.startswith("  x")), end="")
+    default_limits_matrix()
+    print("\n=== first request of a fresh process ===")
+    out = subprocess.run([sys.executable, __file__, "--first-request-worker"], capture_output=True, text=True, check=True).stdout
+    print("".join(line + "\n" for line in out.splitlines() if line.startswith("  FIRST")), end="")
     print("\n=== other workloads (scale-1 sized) ===")
     internal_section("DENSE coincidence (7 identical grids, every union row shared by all)", workload_dense(), args.repeat)
     internal_section("FULLY NON-COINCIDENT (7 interleaved grids)", workload_disjoint(), args.repeat)
@@ -403,7 +587,8 @@ def main() -> None:
             api_section(scale, args.repeat)
         concurrency_section(args.repeat)
     working, peak = process_memory_mb()
-    print(f"\nprocess working set at the end of this run: {working:,.0f} MiB (process peak {peak:,.0f} MiB; includes every fixture this script built, so it bounds, not isolates, the feature's share)")
+    print(f"\nthis (long-running) process's working set at the end: {working:,.0f} MiB, peak {peak:,.0f} MiB -- it holds every fixture built above, so it BOUNDS the feature's share; "
+          f"the per-scale figures from fresh processes above are the isolating ones")
 
 
 if __name__ == "__main__":
