@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Table Page Redesign — Slice S4 implemented locally: per-table time controls (2026-12-06)
+
+[BUILT] Branch `feature/table-s4-time-controls-20261206` on the sanitised baseline `80f0f28` (`uat/dev-table-s3-20261205`). **Nothing pushed, merged or deployed**; DEV still runs the accepted S3 candidate. The owner passed S3 UAT (O-4 closed, practical O-10 acceptance for the tested workload) and approved UAT-001 (vertical gridlines on every data column, separate commit) and a revised toolbar architecture: the workspace keeps only Synchronise; every table has its own From / To / Apply / Reset, Go to Time and (disabled) Export. Per-table Time Range, Reset and Go to Time work in the table's own time basis (absolute in the display timezone, Time-of-Day, elapsed) on additive `table-range` / `table-nearest` endpoints (binary search on the native integer-nanosecond axis). Backend 17,681 passed / 411 skipped / 0 failed; full browser 2,158 passed / 24 skipped / 8 failed (7 known baseline + 1 known intermittent). Record: [TABLE_PAGE_REDESIGN_S4_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_2026-12-06.md); contract: [specification](TABLE_PAGE_DESIGN_SPECIFICATION.md) sections 16–17.
+
+[DECISION] [DEC-221 Amendment 5](DECISIONS.md#amendment-5-2026-12-06-slice-s4--s3-owner-uat-passed-uat-001-approved-table-toolbar-architecture-revised-to-per-table-controls-s4-authorised). S5 and later are **not** authorised; global time controls are superseded and not implemented.
+
+[OPEN] Owner UAT of the new controls and wording; the provisional 240 px minimum with the toolbar; Firefox / Safari; a Docker image build; S5 prerequisites (O-1 collision handling, filter transfer between independent and synchronised tables).
+
 ## Publication-safe Table S0–S3 candidate prepared locally (2026-12-06)
 
 [BUILT] A publication-safe replay of Table Page Redesign S0–S3 (`uat/dev-table-s3-20261205`, based on `origin/main` `930c782`) exists: owner-recording-derived evidence withheld and archived privately, introduced documentation redacted, owner-data specs configured privately. See [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md). Not merged or deployed; publication approved by the owner ([DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default)).

@@ -8,9 +8,20 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-06** — publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-06** — Table Page Redesign Slice S4 implemented locally (first section below); earlier the same day: publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
 
 ---
+
+## Table Page Redesign — Slice S4 (2026-12-06)
+
+[DONE] S4 implemented locally on `feature/table-s4-time-controls-20261206` (worktree beside the publication clone, on `80f0f28`); local, unpushed. Record: [TABLE_PAGE_REDESIGN_S4_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_2026-12-06.md). Verdict COMPLETE WITH CONDITIONS.
+
+[DECISION] Do not begin S5 or publish / deploy without explicit owner approval. Table work descends from the sanitised lineage ([DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default)): the original private S0–S3 stack is archive only.
+
+- What exists: `table-range` / `table-nearest` (`backend/app/services/table_time_service.py`, `schemas/table_time.py`, two routes); `frontend/table-time.js` (per-table state, parsing, requests, popover); range and scroll-to-row in `table-grid.js`; input-text helpers in `table-format.js`; a toolbar per table from `table-workspace.js`; the workspace toolbar reduced to Synchronise.
+- S5 seam: the controls and state are keyed by table identity, so a synchronised group table can reuse them; how independent filters transfer to or from synchronised mode is **not** decided. The time lookup is per recording; a union axis needs O-1's collision handling first.
+- Gotchas: the full browser run overwrites tracked HCG evidence PNGs (restore with `git checkout -- docs/project-memory/evidence`); never edit `frontend/` while a browser run is in progress (the test server serves it live); `PW_PYTHON` must point at the backend venv; a Go to Time that lands outside the range leaves the popover open (tests must not click the toggle again); the S3 header-before-measure ordering was corrected in `wwTpGridRender`.
+- Concurrent work: IC01 and every other worktree were not touched (IC01 still at `1d57d63`).
 
 ## Publication-safe Table S0–S3 candidate (2026-12-06)
 

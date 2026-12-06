@@ -175,6 +175,28 @@ test.describe("per-table toolbar", () => {
     });
   }
 
+  for (const theme of ["light", "dark"]) {
+    test(`the toolbar follows the ${theme} theme tokens, including an applied range and a disabled Export`, async ({ page }) => {
+      await H.openTable(page, [H.SHORT], { width: 1280, height: 700 });
+      await H.activate(page, ["V1", "I1"]);
+      await H.waitLoaded(page);
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await control(page, 0, "from").fill("2026-03-06 10:05:00.124456");
+      await control(page, 0, "to").fill("2026-03-06 10:05:00.130456");
+      await control(page, 0, "apply").click();
+      await expect(H.section(page, 0)).toHaveAttribute("data-time-filter", "applied");
+      const colours = await H.section(page, 0).evaluate((el) => {
+        const css = (node, prop) => getComputedStyle(node)[prop];
+        const input = el.querySelector('[data-role="from"]');
+        const exportButton = el.querySelector('[data-action="export"]');
+        return { inputBorder: css(input, "borderTopColor"), inputText: css(input, "color"), inputBackground: css(input, "backgroundColor"), exportOpacity: css(exportButton, "opacity"), page: css(document.body, "backgroundColor") };
+      });
+      expect(Number(colours.exportOpacity)).toBeLessThan(0.6);                 // disabled reads as inactive in both themes
+      expect(colours.inputText).not.toBe(colours.inputBackground);             // legible
+      await shot(H.section(page, 0), `toolbar-applied-${theme}.png`);
+    });
+  }
+
   test("deactivating the final channel removes the table and its toolbar; reactivating gives a fresh one", async ({ page }) => {
     await H.openTable(page);
     await H.activate(page, ["V1"]);

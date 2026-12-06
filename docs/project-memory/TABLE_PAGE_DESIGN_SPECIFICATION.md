@@ -561,3 +561,52 @@ are shown and their order, the visible window, formatting, scroll position, the 
 - **Future compatibility [DECISION].** The same control hierarchy serves an independent recording table and a future synchronised recording-group table. S4 implements no synchronised group, timestamp union, coincidence resolution, cross-recording merge, synchronisation-state conversion or synchronised export; how independent filters transfer to or from synchronised mode is an S5 decision.
 - **Excluded from Table filtering and navigation [DECISION].** Waveform manual placement offsets, event-relative `t0` and Cursor A.
 
+## 17. S4 time-resolution contract and per-table behaviour [FACT, as built 2026-12-06; parameters marked PROPOSAL are implementation choices]
+
+Additive over section 15. `GET .../sources/{id}/table`, Split View and `POST .../table-window` are not changed (a byte-for-byte test guards the first two). Code:
+`backend/app/services/table_time_service.py`, `backend/app/schemas/table_time.py`, the two routes in `backend/app/api/v1/sources.py`, six additive error codes in `errors.py`;
+`frontend/table-time.js`, the range / scroll additions to `frontend/table-grid.js`, the input-text helpers in `frontend/table-format.js`.
+
+### 17.1 Endpoints
+
+`POST /api/v1/workspaces/{workspace_id}/sources/{source_id}/table-range` — the native rows with `start ≤ timestamp ≤ end` (inclusive).
+`POST .../table-nearest` — the native row nearest a time among a table's current rows. Both are read-only; POST only because the times are a body.
+
+A time is sent **in the table's own basis**, as exact integers (never a floating-point epoch):
+`{"kind":"absolute","epoch_s":<whole UTC seconds>,"frac_ns":0..999999999}` | `{"kind":"time_of_day","time_of_day_ns":0..86399999999999}` | `{"kind":"elapsed","elapsed_ns":<int>}`.
+
+```json
+POST table-range    { "start": <time>, "end": <time>, "expected_time_reference_revision": 0 }
+  -> { "source_id", "time_reference_revision", "kind", "total_row_count",
+       "row_start", "row_end", "row_count", "from_elapsed_ns", "to_elapsed_ns", "first_elapsed_ns", "last_elapsed_ns" }
+POST table-nearest  { "target": <time>, "row_start": 0, "row_end": null, "expected_time_reference_revision": 0 }
+  -> { "source_id", "time_reference_revision", "kind", "total_row_count",
+       "status": "found" | "outside_range" | "no_rows", "row", "elapsed_ns", "requested_elapsed_ns",
+       "coverage_first_elapsed_ns", "coverage_last_elapsed_ns" }
+```
+
+- `[row_start, row_end)` is half-open; `row_end == row_start` is an interval holding no native sample (never an error). `first_elapsed_ns` / `last_elapsed_ns` are the native timestamps of the first and last row inside the interval.
+- `from_elapsed_ns`, `to_elapsed_ns` and `requested_elapsed_ns` are `null` when beyond ±(2^53 − 1) ns (about 104 days): a bound typed in another year resolves exactly on the server (Python integers) but is not echoed as a number a browser would round.
+- `table-nearest` searches rows `[row_start, row_end)` (default: the whole recording). A time before the first or after the last of those rows' timestamps returns `outside_range` and **no row**; an empty interval returns `no_rows`. Inside the coverage the nearest native timestamp wins, an equally near pair resolves to the **earlier** sample, and a timestamp shared by several rows resolves to the first of them.
+
+### 17.2 Native interval resolution
+
+`build_time_info()` (S3) decides the basis, origin, `time_reference_revision` and the recording-wide axis profile, once per recording and revision. If the profile says the integer-nanosecond axis (`round(t × 1e9)`, the same key every shown timestamp uses) is **non-decreasing**, lookups are **binary searches directly on the native time array** — O(log n) per request, no copy and no timestamp array sent to the browser. Safe handling: a non-monotonic axis → 422 `table_time_axis_not_ordered` (never answered from an unsorted array); an axis not representable exactly → the existing 422 `unsupported_time_axis`; duplicate timestamps are allowed (an inclusive range keeps every duplicate, a nearest lookup returns the first).
+
+| Basis | How the time is resolved |
+|---|---|
+| `absolute` | `elapsed = (epoch_s − origin_epoch_s) × 10⁹ + frac_ns − origin_frac_ns`, in Python integers. The browser turns the typed display-timezone wall clock into the instant (shared DEC-122 formatter); no timezone is handled on the server. |
+| `elapsed` | the integer nanoseconds given. |
+| `time_of_day` | the clock repeats every 24 h; the occurrence inside the recording's elapsed extent (range) or inside the table's current coverage (Go to Time) is used. Exactly one → resolved (a recording that crosses midnight keeps its chronology); none → `table_time_outside_coverage` (range) or `outside_range` (Go to Time); several → `table_time_ambiguous`. No calendar date is ever manufactured. |
+
+A time of another basis than the table's is refused (422 `table_time_basis_mismatch`): nothing is reinterpreted. A different `expected_time_reference_revision` is refused (409 `table_time_reference_changed`). Both bounds are required (`invalid_table_time_range`); From later than To is `invalid_table_time_range` and is never swapped; From equal to To selects the samples at exactly that instant.
+
+### 17.3 Per-table state and behaviour (frontend)
+
+- **State** (one object per table id = recording source id, in `table-time.js`; nothing persisted, nothing shared with the Waveform): the From / To drafts; a `dirty` flag; the applied range (the user's exact From / To, the resolved `[rowStart, rowEnd)`, the revision and basis it was resolved under); the Go to Time popover; a feedback message; two request lifecycles (Apply, Go to Time), each with an abort controller and a token. The rows are restricted in `table-grid.js` (`range`), which keeps addressing data by **native** row: logical positions start at 0, but a row's key, its `data-row` attribute, the cache lookup and every request are native.
+- **Initialisation `[PROPOSAL]`**: when the first answer arrives, From and To show the recording's complete native coverage (first and last native timestamp, written with the recording's own fractional digits). Nothing is applied until Apply; the table says `data-time-filter="none"`, and an applied range is shown by an accent border on both boxes and the one-line note.
+- **Apply `[PROPOSAL]`**: validates both texts (calendar date, clock value, at most 9 fractional digits, display-timezone clock changes, From ≤ To where the basis allows the check), sends one request (a newer Apply aborts the older), and on success restricts the grid and returns the view to the **beginning** of the range. The boxes are rewritten to exactly what is in force. An invalid entry or a failed request changes nothing that was applied.
+- **Reset `[PROPOSAL]`**: lifts the restriction of this table only, aborts an Apply in flight, restores the coverage in the boxes and returns to the beginning of the complete recording; channels, column order and table order are untouched.
+- **Go to Time `[PROPOSAL]`**: a small popover under the button (Enter submits, Escape or an outside click closes). On `found` the target row is placed at the top of the viewport (exact below the scroll-scaling threshold; in the scaled geometry the inverse map is corrected pixel by pixel so the row is visible) and highlighted until the user scrolls; the filter, the boxes and every other table are untouched. On `outside_range` the popover stays open with the coverage and the table does not move.
+- **Lifecycle `[PROPOSAL]`**: a table's state lives and dies with its container: it survives channel changes (while a channel remains), sidebar search, expand / collapse and page navigation; the final channel's deactivation removes the table, its state and its in-flight requests, and a recreated table starts with its full range. A changed time reference (`updated`), revision or row count **clears** the range with a visible message (never reinterpreted); a display-timezone-only change redraws the same instants in the new zone and keeps the rows.
+- **Unusable states**: no loaded sample data → controls disabled with a reason; a non-monotonic axis → controls disabled, the data still shown, the reason in the note; Export always disabled until S6.
