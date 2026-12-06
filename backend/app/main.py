@@ -20,6 +20,7 @@ from app.api.v1.measurement_groups import router as measurement_groups_v1_router
 from app.api.v1.measurement_side import router as measurement_side_v1_router
 from app.api.v1.nominal_frequency import router as nominal_frequency_v1_router
 from app.api.v1.rms_display import router as rms_display_v1_router
+from app.api.v1.table_groups import router as table_groups_v1_router
 from app.api.v1.rms_display_openapi import install_rms_display_openapi
 from app.api.v1.oscillation import router as oscillation_v1_router
 from app.api.v1.per_unit import router as per_unit_v1_router
@@ -42,6 +43,7 @@ from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import RmsDisplayRuntime
+from app.services.table_sync_cache import TableSyncRuntime
 from app.services.per_unit_registry import PerUnitRegistry
 from app.services.preparation_session_registry import PreparationSessionRegistry
 from app.services.compliance_alignment_registry import ComplianceAlignmentRegistry
@@ -140,6 +142,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # series, eligibility steps). Memory only; limits from `Settings.rms_display`. Evicted on every source, calculated-channel and
         # workspace deletion (see the delete endpoints). See app.services.rms_series_service's module docstring.
         app.state.rms_display = RmsDisplayRuntime(settings.rms_display, released=settings.rms_display_released)
+        # Table Page Redesign S5a-1: the process-local runtime of the synchronised tables -- the bounded union-index cache and its limits
+        # (`Settings.table_sync`). Memory only and discardable; evicted on source removal, time-reference change, session clear and workspace
+        # reset. A separate budget from the RMS display's. See app.services.table_sync_cache.
+        app.state.table_sync = TableSyncRuntime(settings.table_sync)
         # Compliance Slice 3: a tenth/eleventh sibling in-memory registry
         # pair -- custom Reference Profiles and active Reference Layers.
         # Deliberately independent of every recording/Measurement
@@ -260,6 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(measurement_side_v1_router)
     app.include_router(nominal_frequency_v1_router)
     app.include_router(rms_display_v1_router)
+    app.include_router(table_groups_v1_router)
     app.include_router(synchronization_v1_router)
     app.include_router(event_reconstruction_v1_router)
     app.include_router(preparation_sources_v1_router)
