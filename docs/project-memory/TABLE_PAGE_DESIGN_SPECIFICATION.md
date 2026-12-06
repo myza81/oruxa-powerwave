@@ -40,7 +40,7 @@ multi-recording tables; sidebar-driven column activation; independent Table-page
 - Vertically stacked independent tables; native-timestamp synchronisation; automatic synchronisation grouping.
 - Empty cells for unavailable native samples (never zero, never interpolated).
 - Full available recording duration by default.
-- Toolbar actions: Time Range, Reset, Synchronise, Go to Time, Export.
+- Toolbar actions: Time Range, Reset, Synchronise, Go to Time, Export. **[DECISION, revised 2026-12-06 — [DEC-221 Amendment 5](DECISIONS.md#amendment-5-2026-12-06-slice-s4--s3-owner-uat-passed-uat-001-approved-table-toolbar-architecture-revised-to-per-table-controls-s4-authorised)]** Only Synchronise is a workspace-level control; Time Range (From, To, Apply), Reset, Go to Time and Export belong to each displayed table (section 16). The earlier global arrangement is superseded.
 - Sticky column headers; frozen timestamp column; resizable and reorderable columns.
 - Cell and range copy; read-only data.
 - Full-resolution data access; virtualised rendering; efficient windowed data retrieval.
@@ -464,13 +464,13 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 | O-1 | D4 coincidence criterion — **APPROVED 2026-12-04**: exact integer-ns key, no tolerance. Still open before S5: explicit handling of unsupported precision and timestamp collisions | closed (decision) / OPEN (collision handling) | collision handling before S5 |
 | O-2 | D3 Table grouping policy — **APPROVED 2026-12-04**: consume authoritative workspace-level groups; inactive members contribute nothing | closed | — |
 | O-3 | D9 non-finite display/export tokens — **APPROVED 2026-12-05**: empty / `0` / `NaN` / `Inf` / `-Inf` / `N/A` (§6.5); display done in S3, the same distinctions bind S6 export | closed (decision) | S6 (export) applies it |
-| O-4 | D2 visible digit noise (e.g. `12.700000000000001`) acceptable on screen? — **direction approved 2026-12-05; visual acceptance OPEN, owner UAT with the S3 evidence** | UAT | S3 UAT |
+| O-4 | D2 visible digit noise (e.g. `12.700000000000001`) acceptable on screen? — **direction approved 2026-12-05; ACCEPTED by the owner after S3 UAT, 2026-12-06 (DEC-221 Amendment 5)** | closed | — |
 | O-5 | Time-column text — **APPROVED 2026-12-05** (§6.6): single date once in the header, `HH:mm:ss.fraction`; several dates in the cell; native precision, truncated | closed | — |
 | O-6 | Fate of the existing Canonical Table View UI — **APPROVED 2026-12-04**: progressive replacement; retire only after parity + owner UAT; API/Split View preserved | closed | — (retirement gate: parity + UAT) |
-| O-7 | Time-of-Day groups: may Table synchronise them (engine groups them; date-neutral Go-to-Time)? | ANALYSIS | S4 |
+| O-7 | Time-of-Day groups: may Table synchronise them (engine groups them; date-neutral Go-to-Time)? — **revised 2026-12-06 (DEC-221 Amendment 5): an independent table filters and navigates in its own authoritative time basis (absolute, Time-of-Day, elapsed); the question of synchronising Time-of-Day groups stays with S5** | closed for S4 / OPEN for S5 | S5 |
 | O-8 | External-benchmark governance clarification (non-blocking; see S0 record §10) | — | — |
 | O-9 | Frontend asset organisation and Dockerfile — **APPROVED 2026-12-04** (bounded; implemented in S1). Cache-busting: none added, see the S1 record | closed | — |
-| O-10 | Performance acceptance targets — **provisional S3 targets adopted 2026-12-05** (§8.2); final acceptance OPEN, from the measured results (S3 record, section J) | ANALYSIS | final acceptance after S3 UAT |
+| O-10 | Performance acceptance targets — **provisional S3 targets adopted 2026-12-05** (§8.2); **practical acceptance recorded 2026-12-06 for the owner-tested workload only (not universal certification; DEC-221 Amendment 5)** | closed (practical) | — |
 | O-11 | "Reference button/badge" in the Table sidebar — **CLOSED 2026-12-05** (DEC-221 Amendment 2): omit the Reference badge/button, the placement-offset badge, PU reference status, Phase / Cur A / Cur B and other Waveform-only controls in the Table context; retain everything else (§3.1) | closed | — |
 | O-12 | Sequencing against the unmerged `integration/calculated-channels-ic01` — **CLOSED 2026-12-05** (DEC-221 Amendment 2): continue from `8e27c04` without waiting; IC01 stays isolated and unmodified; intended landing order S0, S1, S2a, then IC01 reconciliation, subject to a fresh assessment and explicit integration approval (nothing integrated) | closed | — |
 
@@ -479,8 +479,7 @@ safely if a stale `table-page.js` meets a newer `index.html`; see the record.
 Phase 0 roadmap retained; adjustments are driven only by verified dependencies — see the S0 record §9 for the reasoning.
 S1 shell (+ Dockerfile, loader, O-6, O-9) **[BUILT locally; interactive owner UAT consolidated with S2b/S3]** → **S2a** shared sidebar adaptation, zero Waveform change **[BUILT locally 2026-12-05, awaiting owner review; O-11 and O-12 closed]** (gate: S0 sidebar
 baseline + HCG specs) → S2b Table-specific selection **[BUILT locally 2026-12-05; accepted with conditions]** → **S3** independent virtualised tables **[BUILT locally 2026-12-05, awaiting owner review and the first interactive UAT]** and
-additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → S4 Time Range /
-Go to Time (D6; O-7) → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard
+additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|calculated` from day one) → **S4 per-table Time Range / Reset / Go to Time and the per-table toolbar (D6; O-7 revised; §16)** → **S5** synchronised tables (**gate O-1, O-2, oracle tests**) → S6 export (gate O-3) → S7 standard
 interactions → S8 calculated channels (additive full-resolution endpoint; channel-level provenance only) → S9 hardening and
 final UAT.
 
@@ -545,3 +544,20 @@ are shown and their order, the visible window, formatting, scroll position, the 
 - `table-grid.js`: fixed 22 px rows `[PROPOSAL]`, two spacer rows and only the rows near the viewport (overscan 8); an exact scroll range up to 8,000,000 px `[PROPOSAL]` (below every browser's
   scroll-height limit, Firefox's being the lowest at about 17.9 million px), above which the scroll position maps linearly onto the row range so the first and the final native row are always
   reachable; no third-party grid, no column virtualisation (not needed in measurement).
+
+## 16. Table toolbar architecture and S4 time controls [DECISION, 2026-12-06 — DEC-221 Amendment 5; the implementation details are recorded in the S4 record]
+
+**Governing principle [DECISION].** Every displayed table owns its own controls, regardless of whether it represents an individual recording or a future synchronised recording group. This supersedes every earlier proposal for global Table time filtering and global Go to Time navigation; the superseded global controls are not implemented.
+
+| Level | Controls | State |
+|---|---|---|
+| Workspace | Synchronise | present, disabled until S5 |
+| Individual table | From, To, Apply, Reset, Go to Time, Export | From / To / Apply / Reset / Go to Time active in S4; Export present, disabled until S6 |
+
+- **Placement [DECISION].** A compact toolbar row directly under the table's recording-identification header (recording or substation name, trigger timestamp, channel count), inside that table's top panel and outside the virtualised sample region. From, To, Apply and Reset towards the left; Go to Time and Export towards the right; a single row at sufficiently wide viewports; a responsive wrap without clipping and without workspace-level horizontal scrolling at narrower widths. Existing control styles, spacing, typography and theme tokens; no cards, decorative panels or settings screens. With no displayed table there is no table toolbar; the workspace-level Synchronise control keeps its existing region. No Waveform / Table workspace toggle.
+- **Independence [DECISION].** Every operation affects only the table whose control was used: filtering, resetting, Go to Time and an invalid input never touch another table. Nothing propagates between independent recording tables automatically.
+- **Time basis [DECISION, O-7 revised].** A table uses its own authoritative basis: verified absolute (display-timezone calendar date and time, fractional seconds, cross-midnight), authoritative Time-of-Day (no manufactured date; native chronology preserved; a repeated clock time is reported as ambiguous, never guessed), or elapsed seconds (also used where an absolute clock is unverified). No time-reference selector; the basis is identified in the table's own controls.
+- **Semantics [DECISION].** Inclusive native interval `From ≤ timestamp ≤ To`; no interpolation, synthetic rows, boundary substitution, downsampling or resampling; both bounds required; From > To rejected and never swapped; an invalid input never replaces a previously valid applied range; a range with no native sample keeps the table and its toolbar and shows a no-samples state; Reset restores the complete native duration of that table only; Go to Time navigates to the nearest native sample, the earlier of two equally near samples, within the table's current filter, never alters the filter, and leaves the position unchanged with a clear message when the time is outside the displayed range.
+- **Future compatibility [DECISION].** The same control hierarchy serves an independent recording table and a future synchronised recording-group table. S4 implements no synchronised group, timestamp union, coincidence resolution, cross-recording merge, synchronisation-state conversion or synchronised export; how independent filters transfer to or from synchronised mode is an S5 decision.
+- **Excluded from Table filtering and navigation [DECISION].** Waveform manual placement offsets, event-relative `t0` and Cursor A.
+
