@@ -150,16 +150,17 @@ def test_shared_sidebar_renderer_and_waveform_sidebar_contract_are_not_touched()
         assert forbidden not in boundary
 
 
-def test_page_markup_has_exactly_the_approved_toolbar_controls_all_disabled() -> None:
+def test_workspace_toolbar_carries_only_synchronise_all_other_controls_are_per_table() -> None:
+    # S4 (owner decision, DEC-221 Amendment 5) supersedes the S1 seven-control global toolbar: only Synchronise stays at workspace level, disabled
+    # until S5; From / To / Apply / Reset / Go to Time / Export belong to each table (table-time.js) and no global copy remains.
     html = _index()
     toolbar = html[html.index('<div class="ww-toolbar" id="wwTpToolbar"') : html.index('<div id="wwTpWorkspace"')]
     ids = re.findall(r'<(?:input|button)[^>]*\bid="(wwTp[A-Za-z]+)"', toolbar)
-    assert ids == [
-        "wwTpFromInput", "wwTpToInput", "wwTpApplyRangeBtn", "wwTpResetRangeBtn",
-        "wwTpSynchroniseBtn", "wwTpGoToTimeBtn", "wwTpExportBtn",
-    ]
+    assert ids == ["wwTpSynchroniseBtn"]
     controls = re.findall(r"<(?:input|button)[^>]*>", toolbar)
-    assert len(controls) == 7 and all(re.search(r"\bdisabled>$", c) for c in controls)
+    assert len(controls) == 1 and re.search(r"\bdisabled>$", controls[0])
+    for superseded in ("wwTpFromInput", "wwTpToInput", "wwTpApplyRangeBtn", "wwTpResetRangeBtn", "wwTpGoToTimeBtn", "wwTpExportBtn", "ww-tp-time-input"):
+        assert superseded not in html, f"superseded global control is still present: {superseded}"
     for excluded in ("<select", "zoom", "cursor", "annotation", "reference", 'type="number"', "precision", "height", "Import"):
         assert excluded.lower() not in toolbar.lower(), f"excluded control family present: {excluded}"
     # the page has no heading and no panel chrome

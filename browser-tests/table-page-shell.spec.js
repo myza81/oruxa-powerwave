@@ -309,29 +309,26 @@ test.describe("standalone page registration, navigation and lifecycle", () => {
 });
 
 test.describe("toolbar structure and sidebar boundary", () => {
-  test("the compact toolbar has exactly the approved controls, in order, all unavailable for now", async ({ page }) => {
+  test("the workspace toolbar carries only Synchronise, disabled until S5 (S4 moved every other control into each table)", async ({ page }) => {
+    // S4 (owner decision, DEC-221 Amendment 5) supersedes the S1 seven-control global toolbar: From / To / Apply / Reset / Go to Time / Export
+    // belong to each displayed table (table-s4-toolbar.spec.js); only Synchronise stays at workspace level.
     await openTablePage(page);
     const items = await page.locator("#wwTpToolbar").locator("input, button").evaluateAll((els) => els.map((el) => ({
       id: el.id, tag: el.tagName.toLowerCase(), label: el.getAttribute("aria-label") || el.textContent.trim(), disabled: el.disabled,
     })));
-    expect(items).toEqual([
-      { id: "wwTpFromInput", tag: "input", label: "From timestamp", disabled: true },
-      { id: "wwTpToInput", tag: "input", label: "To timestamp", disabled: true },
-      { id: "wwTpApplyRangeBtn", tag: "button", label: "Apply", disabled: true },
-      { id: "wwTpResetRangeBtn", tag: "button", label: "Reset", disabled: true },
-      { id: "wwTpSynchroniseBtn", tag: "button", label: "Synchronise", disabled: true },
-      { id: "wwTpGoToTimeBtn", tag: "button", label: "Go to Time", disabled: true },
-      { id: "wwTpExportBtn", tag: "button", label: "Export", disabled: true },
-    ]);
-    // disabled controls read as inactive (not the global accent-coloured disabled button)
-    const bg = await page.locator("#wwTpExportBtn").evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(items).toEqual([{ id: "wwTpSynchroniseBtn", tag: "button", label: "Synchronise", disabled: true }]);
+    // a disabled control reads as inactive (not the global accent-coloured disabled button)
+    const bg = await page.locator("#wwTpSynchroniseBtn").evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(bg).toBe("rgba(0, 0, 0, 0)");
     // compact: a single row, and none of the excluded controls
     const box = await page.locator("#wwTpToolbar").boundingBox();
     expect(box.height).toBeLessThan(60);
     await expect(page.locator("#pageTable select, #pageTable [role=combobox], #pageTable input[type=number]")).toHaveCount(0);
+    // none of the superseded global controls, and no table toolbar while no table is displayed
+    for (const id of ["wwTpFromInput", "wwTpToInput", "wwTpApplyRangeBtn", "wwTpResetRangeBtn", "wwTpGoToTimeBtn", "wwTpExportBtn"]) await expect(page.locator("#" + id)).toHaveCount(0);
+    await expect(page.locator(".ww-tp-table-toolbar")).toHaveCount(0);
     // no clicks do anything
-    await page.locator("#wwTpExportBtn").click({ force: true });
+    await page.locator("#wwTpSynchroniseBtn").click({ force: true });
     await expect(page.locator("#wwTpWorkspace")).toHaveAttribute("data-table-count", "0");
   });
 

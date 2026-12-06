@@ -49,22 +49,9 @@
     min-height: 0;
 }
 
-/* ---- Toolbar: compact, existing .ww-toolbar surface; Table-specific control sizing only. ---- */
+/* ---- Workspace toolbar: compact, existing .ww-toolbar surface. Since S4 it carries ONLY Synchronise (owner decision, DEC-221 Amendment 5);
+   every table has its own time controls (the per-table toolbar below). ---- */
 #wwTpToolbar { flex: 0 0 auto; align-items: center; gap: 6px; }
-#wwTpToolbar .ww-tp-range { display: flex; align-items: center; gap: 6px; min-width: 0; }
-#wwTpToolbar .ww-tp-time-input {
-    width: 190px;
-    min-width: 0;
-    height: 32px;
-    box-sizing: border-box;
-    padding: 0 8px;
-    background: var(--hover-tint);
-    border: 1px solid var(--panel-border);
-    border-radius: 6px;
-    color: var(--text);
-    font-size: 11px;
-}
-#wwTpToolbar .ww-tp-time-input:disabled { opacity: .42; cursor: not-allowed; }
 #wwTpToolbar button {
     display: inline-flex; align-items: center; justify-content: center;
     height: 32px; padding: 0 10px; flex: 0 0 auto;
@@ -72,8 +59,7 @@
     color: var(--text-dim); background: transparent; font-size: 11px; font-weight: 550; white-space: nowrap;
 }
 #wwTpToolbar button:hover:not(:disabled) { color: var(--text); background: var(--hover-tint); }
-#wwTpToolbar button:focus-visible,
-#wwTpToolbar .ww-tp-time-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#wwTpToolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The global `button:disabled` paints the accent colour; a not-yet-available control must read as inactive instead. */
 #wwTpToolbar button:disabled {
     opacity: .42; color: var(--text-dim); background: transparent; border-color: var(--panel-border); cursor: not-allowed;
@@ -203,8 +189,76 @@
 .ww-tp-grid td.ww-tp-cell--time.ww-tp-cell--loading::after { margin-left: 0; width: 70%; }
 .ww-tp-spacer td, .ww-tp-spacer { padding: 0; border: 0; height: 0; line-height: 0; }
 .ww-tp-spacer td { display: table-cell; }
+/* The row Go to Time landed on: a tint over the cells (the inset shadow keeps the frozen cell opaque) and an accent bar on its left edge. */
+.ww-tp-grid tr.ww-tp-row--target td { box-shadow: inset 0 0 0 100vmax var(--hover-tint); }
+.ww-tp-grid tr.ww-tp-row--target td:first-child { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 100vmax var(--hover-tint); }
 .ww-tp-row--empty td { padding: 14px 10px; color: var(--text-dim); font-family: inherit; text-align: left; height: auto; }
 
+/* ---- Per-table time controls (S4): a compact row directly under the table's identification header, outside the scrolling sample region, so it
+   stays put while the grid scrolls and moves with its table. From / To / Apply / Reset on the left, Go to Time / Export on the right; on a narrow
+   table the row wraps instead of clipping. Existing control styling and tokens only. ---- */
+.ww-tp-table-toolbar {
+    flex: 0 0 auto;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--panel-border);
+    font-size: 11px;
+}
+.ww-tp-table-toolbar .ww-tp-range { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.ww-tp-toolbar-spacer { flex: 1 1 8px; min-width: 0; }
+.ww-tp-time-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; min-width: 0; }
+.ww-tp-time-label { color: var(--text-dim); font-weight: 550; white-space: nowrap; }
+.ww-tp-time-input {
+    width: calc(26ch + 18px);
+    max-width: 100%;
+    min-width: 0;
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    background: var(--hover-tint);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11px;
+}
+.ww-tp-table[data-time-kind="absolute"] .ww-tp-time-input { width: calc(29ch + 18px); }
+.ww-tp-table[data-time-kind="time_of_day"] .ww-tp-time-input { width: calc(18ch + 18px); }
+.ww-tp-table[data-time-kind="elapsed"] .ww-tp-time-input { width: calc(20ch + 18px); }
+.ww-tp-time-input:disabled { opacity: .42; cursor: not-allowed; }
+.ww-tp-time-input[data-applied="true"] { border-color: var(--accent); }
+.ww-tp-time-input[aria-invalid="true"] { border-color: var(--error); }
+.ww-tp-table-toolbar button, .ww-tp-goto button {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 26px; padding: 0 10px; flex: 0 0 auto;
+    border: 1px solid var(--panel-border); border-radius: 6px; box-shadow: none;
+    color: var(--text-dim); background: transparent; font-size: 11px; font-weight: 550; white-space: nowrap;
+}
+.ww-tp-table-toolbar button:hover:not(:disabled), .ww-tp-goto button:hover:not(:disabled) { color: var(--text); background: var(--hover-tint); }
+.ww-tp-table-toolbar button:focus-visible, .ww-tp-goto button:focus-visible, .ww-tp-time-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The global `button:disabled` paints the accent colour; a not-yet-available control must read as inactive instead. */
+.ww-tp-table-toolbar button:disabled { opacity: .42; color: var(--text-dim); background: transparent; border-color: var(--panel-border); cursor: not-allowed; }
+.ww-tp-time-basis { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); cursor: default; }
+/* Go to Time: a small popover under the button, only while open (no permanent toolbar clutter). */
+.ww-tp-goto-wrap { position: relative; display: inline-flex; }
+.ww-tp-goto {
+    position: absolute; top: calc(100% + 4px); right: 0; z-index: 8;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    min-width: 260px; max-width: min(460px, 80vw); box-sizing: border-box; padding: 8px;
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px; box-shadow: 0 4px 14px var(--overlay-backdrop);
+}
+.ww-tp-goto[hidden] { display: none; }
+.ww-tp-goto-error { flex: 1 1 100%; margin: 0; color: var(--error); font-size: 11px; overflow-wrap: anywhere; }
+.ww-tp-goto-error[hidden] { display: none; }
+/* One line of feedback for this table only (an applied range, an invalid input, a no-samples or unavailable state). */
+.ww-tp-table-note { flex: 0 0 auto; padding: 3px 10px; border-bottom: 1px solid var(--panel-border); font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere; }
+.ww-tp-table-note[hidden] { display: none; }
+.ww-tp-table-note[data-kind="filter"] { color: var(--text); }
+.ww-tp-table-note[data-kind="error"] { color: var(--error); }
 /* ---- Responsive drawer (DEC-031): the application's one mechanism, not a Table-specific design. ----
    These are the rules index.html's `@media (max-width: 900px)` block gives #workspaceRow / #wwErSidebar, written for this page's
    own ids: the sidebar becomes an overlay drawer inside #pageTable (absolute, not fixed, so the Global Header's height never

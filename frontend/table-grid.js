@@ -19,6 +19,12 @@
 //
 // Requests: after a render the window (plus a prefetch margin) is handed to wwTpDataEnsure(), throttled while scrolling so a drag
 // cannot queue requests; the data layer replaces pending work and aborts what the window no longer needs.
+//
+// Time range (Slice S4). A table may be restricted to a native row interval [start, end) (wwTpGridSetRange, called by table-time.js after the
+// backend resolved a time range to rows). The grid then exposes LOGICAL positions 0 .. end - start - 1 to the scroll geometry, but every row it
+// draws and every window it asks the data layer for is identified by its NATIVE row index (start + position): the data layer's cache, requests and
+// chunks are untouched, so a filter change refetches nothing that is already cached and a row is never mistaken for another recording's or
+// another position's. wwTpGridScrollToRow() puts a native row at the top of the viewport (Go to Time) in either scroll geometry.
 
 const WW_TP_GRID_ROW_HEIGHT = 22;
 const WW_TP_GRID_OVERSCAN_ROWS = 8;
@@ -49,11 +55,14 @@ function wwTpGridAttach(section, tableId) {
         metaSeen: null, timeColumnCh: 0, version: -1,
         observer: null, unsubscribe: null,
         scaled: false, virtualHeight: 0, want: null,
+        range: null,            // null = every native row; otherwise { start, end } (end exclusive) -- S4 time range
+        targetRow: null, targetEl: null,   // the native row Go to Time landed on (a subtle highlight until the user scrolls)
     };
     grid.topSpacer = wwTpGridSpacer("top");
     grid.bottomSpacer = wwTpGridSpacer("bottom");
     grid.tbody.replaceChildren(grid.topSpacer, grid.bottomSpacer);
     scroll.addEventListener("scroll", () => wwTpGridQueue(grid, false), { passive: true });
+    for (const type of ["wheel", "keydown", "touchstart"]) scroll.addEventListener(type, () => wwTpGridClearTarget(grid), { passive: true });
     section.addEventListener("click", (event) => {
         if (event.target.closest && event.target.closest(".ww-tp-retry")) {
             wwTpDataClearErrors(tableId);
@@ -179,12 +188,13 @@ function wwTpGridOnData(grid, event) {
 function wwTpGridMeasure(grid) {
     const headerHeight = grid.headerRow.offsetHeight;
     const viewport = Math.max(0, grid.scroll.clientHeight - headerHeight);
-    const total = wwTpDataTotal(grid.tableId);
+    const recordingTotal = wwTpDataTotal(grid.tableId);
+    const total = grid.range ? grid.range.end - grid.range.start : recordingTotal;   // the rows THIS table shows (all of them, or its time range)
     const visibleRows = Math.max(1, Math.ceil(viewport / WW_TP_GRID_ROW_HEIGHT));
     const rowCount = total === null ? visibleRows : total;      // before the total is known the viewport is filled with placeholders
     const bodyHeight = rowCount * WW_TP_GRID_ROW_HEIGHT;
     const scaled = bodyHeight > WW_TP_GRID_MAX_SCROLL_PX;
-    return { total, rowCount, headerHeight, viewport, visibleRows, bodyHeight, scaled, virtualHeight: scaled ? WW_TP_GRID_MAX_SCROLL_PX : bodyHeight };
+    return { total, recordingTotal, base: grid.range ? grid.range.start : 0, rowCount, headerHeight, viewport, visibleRows, bodyHeight, scaled, virtualHeight: scaled ? WW_TP_GRID_MAX_SCROLL_PX : bodyHeight };
 }
 
 // The first row at the top of the viewport, from the scroll position.
@@ -198,11 +208,13 @@ function wwTpGridTopRow(grid, m) {
 
 function wwTpGridRender(grid) {
     if (grid.detached || !grid.section.isConnected) return;
+    // The Timestamp header (its date / zone line) is brought up to date BEFORE the viewport is measured: its height is part of what the viewport
+    // is computed from, so a render never works from the height the header had before the first answer arrived (S4: with the per-table toolbar
+    // above the grid, that stale height surfaced as one extra rendered row in a table that received its first answer last).
+    wwTpGridUpdateTimeHeader(grid, wwTpDataMeta(grid.tableId));
     const m = wwTpGridMeasure(grid);
     if (grid.scroll.clientHeight === 0) { grid.visible = false; return; }
     grid.visible = true;
-    const meta = wwTpDataMeta(grid.tableId);
-    wwTpGridUpdateTimeHeader(grid, meta);
     grid.scaled = m.scaled;
     grid.virtualHeight = m.virtualHeight;
 
@@ -228,12 +240,15 @@ function wwTpGridRender(grid) {
     // new column has even been planned).
     const empty = m.total === 0;
     const waiting = m.total === null || wwTpDataIsLoading(grid.tableId) || grid.tbody.querySelector(".ww-tp-cell--loading") !== null;
-    grid.section.setAttribute("data-row-count", m.total === null ? "" : String(m.total));
+    grid.section.setAttribute("data-row-count", m.recordingTotal === null ? "" : String(m.recordingTotal));   // the recording's native rows
+    grid.section.setAttribute("data-shown-row-count", m.total === null ? "" : String(m.total));              // the rows this table shows (a time range narrows it)
+    wwTpGridMarkTarget(grid, m);
     grid.section.setAttribute("data-state", empty ? "empty" : wwTpDataHasErrors(grid.tableId) ? "error" : waiting ? "loading" : "ready");
     wwTpGridUpdateStatus(grid, m);
 
     // Hand the window (plus a prefetch margin) to the data layer: at once for a first draw, a change of columns or a jump; throttled while scrolling.
-    grid.want = { start: Math.max(0, top - WW_TP_GRID_PREFETCH_ROWS), end: top + m.visibleRows + WW_TP_GRID_PREFETCH_ROWS };
+    // the window is asked for in NATIVE rows (the cache and the requests never know about the range)
+    grid.want = { start: m.base + Math.max(0, top - WW_TP_GRID_PREFETCH_ROWS), end: m.base + Math.min(m.rowCount, top + m.visibleRows + WW_TP_GRID_PREFETCH_ROWS) };
     if (grid.ensureDue) {
         grid.ensureDue = false;
         if (grid.ensureTimer) { clearTimeout(grid.ensureTimer); grid.ensureTimer = null; }
@@ -259,7 +274,7 @@ function wwTpGridSetSpacer(tr, height) {
 
 function wwTpGridSyncRows(grid, start, end, m) {
     const count = grid.columns.length;
-    // an empty recording: one explanatory row instead of rows
+    // an empty recording (or a time range that holds no native sample): one explanatory row instead of rows
     if (m.total === 0) {
         for (const tr of grid.rows.values()) tr.remove();
         grid.rows.clear();
@@ -280,7 +295,7 @@ function wwTpGridSyncRows(grid, start, end, m) {
     const createRow = (index) => {
         const tr = document.createElement("tr");
         tr.className = "ww-tp-row";
-        tr.setAttribute("data-row", String(index));
+        tr.setAttribute("data-row", String(m.base + index));   // the NATIVE row index, whatever the table's time range
         grid.rows.set(index, tr);
         return tr;
     };
@@ -313,8 +328,9 @@ function wwTpGridSyncRows(grid, start, end, m) {
     for (let index = start; index <= end; index += 1) {
         const tr = grid.rows.get(index);
         if (tr.__sig === signature) continue;
-        const chunk = Math.floor(index / WW_TP_DATA_CHUNK_ROWS);
-        const within = index - chunk * WW_TP_DATA_CHUNK_ROWS;
+        const native = m.base + index;
+        const chunk = Math.floor(native / WW_TP_DATA_CHUNK_ROWS);
+        const within = native - chunk * WW_TP_DATA_CHUNK_ROWS;
         const stamps = formatter ? wwTpDataTimeline(grid.tableId, chunk) : undefined;
         let html = stamps && stamps[within] !== undefined
             ? '<td class="ww-tp-cell ww-tp-cell--time">' + formatter.format(stamps[within]) + "</td>"
@@ -347,10 +363,11 @@ function wwTpGridEmptyRow(grid, show) {
         row = document.createElement("tr");
         row.className = "ww-tp-row--empty";
         const td = document.createElement("td");
-        td.textContent = "This recording has no samples.";
         row.appendChild(td);
         grid.bottomSpacer.before(row);
     }
+    const text = grid.range ? "No native samples in the selected time range." : "This recording has no samples.";
+    if (row.firstElementChild.textContent !== text) row.firstElementChild.textContent = text;
     row.firstElementChild.setAttribute("colspan", String(grid.columns.length + 1));
 }
 
@@ -408,5 +425,81 @@ function wwTpGridState(tableId) {
         renderedRows: grid.rows.size, first: grid.first, last: grid.last, scaled: grid.scaled, virtualHeight: grid.virtualHeight,
         columns: grid.columns.length, rowHeight: WW_TP_GRID_ROW_HEIGHT, visible: grid.visible,
         total: wwTpDataTotal(tableId),
+        range: grid.range ? { start: grid.range.start, end: grid.range.end } : null,
+        shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(tableId),
+        targetRow: grid.targetRow,
     };
+}
+
+// ---- Time range and navigation (Slice S4) --------------------------------------------------------------------------------------------------
+// Restrict the table to native rows [start, end), or lift the restriction (null). The rows drawn so far belong to the old interval's positions,
+// so they go; the view returns to the beginning of the (new) interval -- a deterministic position after Apply and Reset. Only THIS table's grid
+// changes: another table's range, rows, scroll position and requests are not touched.
+function wwTpGridSetRange(tableId, range) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return false;
+    const next = range ? { start: range.start, end: range.end } : null;
+    const same = (!next && !grid.range) || (next && grid.range && next.start === grid.range.start && next.end === grid.range.end);
+    grid.range = next;
+    wwTpGridClearTarget(grid);
+    for (const tr of grid.rows.values()) tr.remove();
+    grid.rows.clear();
+    grid.first = 0;
+    grid.last = -1;
+    grid.version = -1;
+    grid.scroll.scrollTop = 0;
+    wwTpGridQueue(grid, true);
+    return !same;
+}
+
+function wwTpGridRange(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    return grid && grid.range ? { start: grid.range.start, end: grid.range.end } : null;
+}
+
+// Scroll so that native row `nativeRow` (inside the table's current rows) is at the top of the viewport where the geometry allows, and highlight it.
+// Exact in the unscaled geometry (one pixel is one pixel); in the scaled geometry the inverse of the linear map is used and then corrected pixel by
+// pixel, because a rounded scroll position could land one row off -- the target must end up visible. Returns true when the row is in the viewport.
+function wwTpGridScrollToRow(tableId, nativeRow) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return false;
+    const m = wwTpGridMeasure(grid);
+    const position = nativeRow - m.base;
+    if (m.total === null || position < 0 || position >= m.rowCount) return false;
+    const maxScroll = Math.max(0, m.virtualHeight - m.viewport);
+    let top;
+    if (!m.scaled) {
+        top = position * WW_TP_GRID_ROW_HEIGHT;
+    } else {
+        const span = Math.max(1, m.rowCount - m.visibleRows);
+        top = Math.min(1, Math.max(0, position / span)) * maxScroll;
+    }
+    grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, Math.round(top)));
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        const first = wwTpGridTopRow(grid, m);
+        if (first === position || (position > m.rowCount - m.visibleRows && first <= position)) break;   // at the top, or as near the top as the end allows
+        const step = first > position ? -1 : 1;
+        const before = grid.scroll.scrollTop;
+        grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, before + step));
+        if (grid.scroll.scrollTop === before) break;
+    }
+    grid.targetRow = nativeRow;
+    wwTpGridQueue(grid, true);
+    const first = wwTpGridTopRow(grid, m);
+    return position >= first && position < first + m.visibleRows;
+}
+
+function wwTpGridClearTarget(grid) {
+    if (grid.targetRow === null && !grid.targetEl) return;
+    grid.targetRow = null;
+    if (grid.targetEl) { grid.targetEl.classList.remove("ww-tp-row--target"); grid.targetEl = null; }
+}
+
+// Keep the highlight on the target row's element while that row is rendered (rows are created and removed as the window moves).
+function wwTpGridMarkTarget(grid, m) {
+    const el = grid.targetRow !== null ? grid.rows.get(grid.targetRow - m.base) || null : null;
+    if (el === grid.targetEl) return;
+    if (grid.targetEl) grid.targetEl.classList.remove("ww-tp-row--target");
+    if (el) el.classList.add("ww-tp-row--target");
+    grid.targetEl = el;
 }

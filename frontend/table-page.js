@@ -55,6 +55,7 @@ function wwTpSyncLayoutState() {
 function wwTpOnPageEntered() {
     wwTp.entered = true;
     wwTpSyncLayoutState();
+    if (typeof wwTpTimeRefreshAll === "function") wwTpTimeRefreshAll();   // the display timezone may have changed while the page was away
 }
 
 // The development-stage "Table (preview)" entry of the Main Sidebar Menu (Table Page Redesign S1, owner decision O-6). It is

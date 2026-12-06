@@ -12,6 +12,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field
 
+from app.services.table_data_service import MAX_EXACT_NS
 from app.services.table_time_service import NS_PER_DAY, TableNearestResult, TableRangeResult, TableTimeSpec
 
 # calendar years 1..9999: wide enough for any recording instant, narrow enough that an entry is never an arbitrary huge integer
@@ -37,6 +38,12 @@ class ElapsedIn(BaseModel):
 
 
 TableTimeIn = Annotated[Union[AbsoluteTimeIn, TimeOfDayIn, ElapsedIn], Field(discriminator="kind")]
+
+
+def _exact(value: int | None) -> int | None:
+    """An elapsed-nanosecond value a JavaScript client holds exactly (|v| <= 2**53 - 1, about 104 days), else None. A bound typed far outside the
+    recording (a different year) resolves correctly on the server in Python integers, but is not echoed as a number a browser would round."""
+    return value if value is not None and abs(value) <= MAX_EXACT_NS else None
 
 
 def to_spec(value: AbsoluteTimeIn | TimeOfDayIn | ElapsedIn | None) -> TableTimeSpec | None:
@@ -75,8 +82,8 @@ class TableRangeOut(_TableTimeBasisOut):
     row_start: int
     row_end: int
     row_count: int
-    from_elapsed_ns: int
-    to_elapsed_ns: int
+    from_elapsed_ns: int | None = None      # the resolved bounds; None when beyond what a JavaScript number holds exactly (see _exact)
+    to_elapsed_ns: int | None = None
     first_elapsed_ns: int | None = None
     last_elapsed_ns: int | None = None
 
@@ -85,7 +92,7 @@ class TableRangeOut(_TableTimeBasisOut):
         return cls(
             source_id=result.source_id, time_reference_revision=result.time.time_reference_revision, kind=result.time.kind,
             total_row_count=result.total_row_count, row_start=result.row_start, row_end=result.row_end,
-            row_count=result.row_end - result.row_start, from_elapsed_ns=result.from_elapsed_ns, to_elapsed_ns=result.to_elapsed_ns,
+            row_count=result.row_end - result.row_start, from_elapsed_ns=_exact(result.from_elapsed_ns), to_elapsed_ns=_exact(result.to_elapsed_ns),
             first_elapsed_ns=result.first_elapsed_ns, last_elapsed_ns=result.last_elapsed_ns,
         )
 
@@ -103,6 +110,6 @@ class TableNearestOut(_TableTimeBasisOut):
         return cls(
             source_id=result.source_id, time_reference_revision=result.time.time_reference_revision, kind=result.time.kind,
             total_row_count=result.total_row_count, status=result.status, row=result.row, elapsed_ns=result.elapsed_ns,
-            requested_elapsed_ns=result.requested_elapsed_ns, coverage_first_elapsed_ns=result.coverage_first_elapsed_ns,
+            requested_elapsed_ns=_exact(result.requested_elapsed_ns), coverage_first_elapsed_ns=result.coverage_first_elapsed_ns,
             coverage_last_elapsed_ns=result.coverage_last_elapsed_ns,
         )

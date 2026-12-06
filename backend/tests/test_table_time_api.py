@@ -72,6 +72,18 @@ class TestTableRangeEndpoint:
         before = client.post(_base(source_id) + "/table-range", json={"start": _absolute(time, -9 * NS), "end": _absolute(time, -8 * NS)}).json()
         assert before["row_count"] == 0
 
+    def test_a_bound_far_outside_the_recording_resolves_exactly_but_is_not_echoed_as_an_inexact_number(self, client, comtrade_fixtures_dir):
+        source_id = _upload(client, comtrade_fixtures_dir)
+        time, axis = _axis(client, source_id)
+        far_past = {"kind": "absolute", "epoch_s": 631152000, "frac_ns": 1}                       # 1990: ~1.1e18 ns before the recording
+        response = client.post(_base(source_id) + "/table-range", json={"start": far_past, "end": _absolute(time, axis[9])})
+        body = response.json()
+        assert response.status_code == 200
+        assert (body["row_start"], body["row_end"]) == (0, 10)                                    # still exact: the bound is below the first sample
+        assert body["from_elapsed_ns"] is None and body["to_elapsed_ns"] == axis[9]               # the unsafe number is withheld, the safe one kept
+        outside = client.post(_base(source_id) + "/table-nearest", json={"target": far_past}).json()
+        assert outside["status"] == "outside_range" and outside["requested_elapsed_ns"] is None
+
     def test_invalid_inputs_get_explicit_errors(self, client, comtrade_fixtures_dir):
         source_id = _upload(client, comtrade_fixtures_dir)
         time, axis = _axis(client, source_id)

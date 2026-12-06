@@ -160,3 +160,67 @@ function wwTpFmtBuildTimeline(meta, zone) {
             : "Seconds since the recording's own start; the recording carries no clock reference",
     };
 }
+
+// ---- Time controls (Table Page Redesign, Slice S4) -------------------------------------------------------------------------------------------
+// Editable text of a native instant, and the label of the table's own time basis, for the per-table From / To / Go to Time inputs. The text is
+// written so that table-time.js parses it back to the SAME integer nanoseconds: the whole date and clock (an absolute instant always carries its
+// date here, even where the rows omit it), and as many fractional digits as the value needs -- never fewer than the digits that write every native
+// timestamp of the recording exactly -- so nothing is rounded on the way into an input.
+
+// The fewest fractional digits (at least `floorDigits`, at most 9) that write `fractionNs` exactly.
+function wwTpFmtExactDigits(fractionNs, floorDigits) {
+    for (let digits = Math.max(0, floorDigits | 0); digits < 9; digits += 1) {
+        if (fractionNs % Math.pow(10, 9 - digits) === 0) return digits;
+    }
+    return 9;
+}
+
+function wwTpFmtNativeDigits(meta) {
+    return Math.max(0, Math.min(9, meta.fraction_digits_exact | 0));
+}
+
+// elapsedNs: an integer offset from the recording's own origin (any integer a JavaScript number holds exactly, also outside the recording).
+function wwTpFmtInputText(meta, elapsedNs) {
+    const floor = wwTpFmtNativeDigits(meta);
+    if (meta.kind === "absolute") {
+        const parts = wwTpFmtAbsoluteParts(meta, elapsedNs);
+        const wall = wwTpFmtWallClock(parts.epochSeconds);
+        return wall.date + " " + wall.clock + wwTpFmtFraction(parts.fractionNs, wwTpFmtExactDigits(parts.fractionNs, floor));
+    }
+    if (meta.kind === "time_of_day") {
+        const total = meta.origin_time_of_day_ns + elapsedNs;
+        const wrapped = ((total % WW_TP_FMT_NS_PER_DAY) + WW_TP_FMT_NS_PER_DAY) % WW_TP_FMT_NS_PER_DAY;
+        const seconds = Math.floor(wrapped / WW_TP_FMT_NS_PER_SECOND);
+        const fractionNs = wrapped - seconds * WW_TP_FMT_NS_PER_SECOND;
+        const clock = wwTpFmtPad(Math.floor(seconds / 3600), 2) + ":" + wwTpFmtPad(Math.floor(seconds / 60) % 60, 2) + ":" + wwTpFmtPad(seconds % 60, 2);
+        return clock + wwTpFmtFraction(fractionNs, wwTpFmtExactDigits(fractionNs, floor));
+    }
+    const magnitude = Math.abs(elapsedNs);
+    const seconds = Math.floor(magnitude / WW_TP_FMT_NS_PER_SECOND);
+    const fractionNs = magnitude - seconds * WW_TP_FMT_NS_PER_SECOND;
+    return (elapsedNs < 0 ? "-" : "") + seconds + wwTpFmtFraction(fractionNs, wwTpFmtExactDigits(fractionNs, floor));
+}
+
+// The table's own time basis, as the controls name it. `zone` is the display timezone for an absolute basis (DEC-122), otherwise null.
+function wwTpFmtBasis(meta) {
+    if (meta.kind === "absolute") {
+        const zone = wwDisplayTimezone();
+        return {
+            kind: "absolute", zone, label: zone, placeholder: "YYYY-MM-DD HH:mm:ss.ffffff",
+            title: "Calendar date and time of day in " + zone + " (the display timezone). Fractional seconds to the nanosecond are accepted.",
+        };
+    }
+    if (meta.kind === "time_of_day") {
+        return {
+            kind: "time_of_day", zone: null, label: "Time of day", placeholder: "HH:mm:ss.ffffff",
+            title: "Clock time of day. This recording carries no calendar date, so none is entered or shown; a time that falls after midnight is entered as the clock reads.",
+        };
+    }
+    const unverified = meta.elapsed_reason === "clock_unverified";
+    return {
+        kind: "elapsed", zone: null, label: unverified ? "Elapsed (s) · clock unverified" : "Elapsed (s)", placeholder: "seconds, e.g. 0.125",
+        title: unverified
+            ? "Seconds since the recording's own start. The recorder clock's time basis is unverified, so no absolute time is used."
+            : "Seconds since the recording's own start; the recording carries no clock reference.",
+    };
+}

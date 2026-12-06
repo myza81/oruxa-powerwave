@@ -10,6 +10,11 @@
 // (wwTpGridSetColumns) and detaches it when the container goes. It performs no request and formats no value itself. Column resizing,
 // reordering, copying, time filtering, synchronisation and export are later slices.
 //
+// Per-table time controls (Slice S4): each container carries its OWN toolbar (From, To, Apply, Reset, Go to Time, Export) directly under its
+// identification header, built by table-time.js (wwTpTimeToolbarHtml) and given its state, listeners and request lifecycle there
+// (wwTpTimeAttach / wwTpTimeDetach). The toolbar is outside the virtualised sample region, so it stays put while the grid scrolls and moves with
+// its table when the outer workspace scrolls. The workspace-level toolbar keeps only Synchronise.
+//
 // Layout: every container is a direct `section.ww-tp-table` child of #wwTpWorkspace, which is exactly what S1's adaptive layout counts
 // (data-table-count, kept by table-page.js): zero tables show the empty state, one fills the workspace, two share it equally, three or
 // more scroll in the workspace. Nothing here measures or sets a height. Only containers this file created (marked data-ww-tp-managed)
@@ -53,6 +58,7 @@ function wwTpWsCreateTable(tableId) {
     section.innerHTML =
         '<header class="ww-tp-table-head"><span class="ww-tp-table-title"></span><span class="ww-tp-table-status" role="status" aria-live="polite"></span>' +
         '<span class="ww-tp-table-count"></span></header>' +
+        wwTpTimeToolbarHtml() +
         '<div class="ww-tp-table-scroll" tabindex="0" role="region"><table class="ww-tp-grid">' +
         '<colgroup></colgroup>' +
         '<thead><tr><th scope="col" class="ww-tp-col ww-tp-col--time" data-column="timestamp"><span class="ww-tp-col-name">Timestamp</span>' +
@@ -117,6 +123,8 @@ function wwTpWsReconcileTable(section, table, recording) {
     titleEl.textContent = heading;
     titleEl.title = recording ? recording.fullTitle : "";
     section.setAttribute("aria-label", heading + " table");
+    const toolbar = section.querySelector(".ww-tp-table-toolbar");
+    if (toolbar) toolbar.setAttribute("aria-label", heading + " time controls");
     section.querySelector(".ww-tp-table-scroll").setAttribute("aria-label", heading + " sample data");
     section.querySelector(".ww-tp-table-count").textContent = headers.length + (headers.length === 1 ? " channel" : " channels");
     section.setAttribute("data-column-count", String(headers.length));
@@ -178,6 +186,7 @@ function wwTpWsRender() {
     for (const [id, section] of existing) {
         if (wanted.has(id)) continue;
         wwTpGridDetach(id);
+        wwTpTimeDetach(id);
         section.remove();
     }
 
@@ -187,6 +196,7 @@ function wwTpWsRender() {
         if (!section) {
             section = wwTpWsCreateTable(table.id);
             wwTpGridAttach(section, table.id);
+            wwTpTimeAttach(section, table.id);
         }
         wwTpWsReconcileTable(section, table, recordings.get(table.id) || null);
         sections.push(section);

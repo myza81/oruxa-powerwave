@@ -49,6 +49,8 @@ async function openTable(page, items = [SHORT], viewport = WIDE) {
   for (const item of items) await upload(page, item);
   await page.locator("#mainNavTablePageBtn").click();
   await expect(page.locator("#pageTable")).toBeVisible();
+  // below the shared 900 px breakpoint the channel sidebar is an overlay drawer (DEC-031); open it so its rows can be used
+  if (viewport.width <= 900) await page.evaluate(() => document.getElementById("pageTable").classList.add("shell-sidebar-open"));
   await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
 }
 

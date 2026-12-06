@@ -29,6 +29,10 @@ COPY table-format.js /usr/share/nginx/html/table-format.js
 COPY table-data.js /usr/share/nginx/html/table-data.js
 COPY table-grid.js /usr/share/nginx/html/table-grid.js
 
+# Table time controls (Table Page Redesign S4): the per-table From / To / Apply / Reset and Go to Time. Loaded by index.html before
+# table-workspace.js, which builds every table's toolbar from it; without it DEV / PROD would 404 and no table could be created.
+COPY table-time.js /usr/share/nginx/html/table-time.js
+
 # Single-channel waveform preview (isolated from the main app) and its
 # vendored, no-build-step Plotly.js bundle -- see frontend/vendor/README.md.
 COPY waveform-prototype.html /usr/share/nginx/html/waveform-prototype.html

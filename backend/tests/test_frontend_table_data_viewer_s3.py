@@ -102,7 +102,7 @@ def test_grid_is_a_bounded_virtualisation_with_no_third_party_grid_and_a_safe_sc
     # it touches only the container it was attached to, and releases its observers and subscription on detach
     assert "observer.disconnect()" in code and "grid.unsubscribe()" in code and "wwTpDataRelease(tableId)" in code
     # rows are keyed by native row index
-    assert 'setAttribute("data-row", String(index))' in code
+    assert 'setAttribute("data-row", String(m.base + index))' in code      # S4: a time range shifts the position, never the native identity
 
 
 def test_workspace_script_hands_the_grid_its_columns_and_moves_only_tables_that_are_out_of_place() -> None:
