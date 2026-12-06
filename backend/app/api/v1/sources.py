@@ -39,6 +39,7 @@ from app.schemas.per_unit import PerUnitResolutionOut
 from app.schemas.source import ErrorOut, SourceChannelsOut, SourceSummaryOut, TimeReferenceUpdateRequest
 from app.schemas.table import SourceTableOut
 from app.schemas.table_data import TableWindowOut, TableWindowRequest
+from app.schemas.table_time import TableNearestOut, TableNearestRequest, TableRangeOut, TableRangeRequest, to_spec
 from app.schemas.waveform import WaveformRangeOut
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
 from app.services.calculated_channel_service import remove_calculated_channels_for_source
@@ -69,6 +70,7 @@ from app.services.per_unit_service import delete_source_per_unit_config
 from app.services.synchronization_registry import SynchronizationRegistry
 from app.services.synchronization_service import remove_source_alignment, rebase_time_reference_state
 from app.services.table_data_service import TableSignalRequest, fetch_table_window
+from app.services.table_time_service import resolve_table_nearest, resolve_table_range
 from app.services.table_service import TABLE_DEFAULT_LIMIT, TABLE_MAX_LIMIT, fetch_table_rows
 from app.services.voltage_group_config_registry import VoltageGroupConfigRegistry
 from app.services.waveform_service import (
@@ -108,6 +110,13 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "duplicate_table_channel": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "unsupported_table_signal": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "unsupported_time_axis": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    # Table Page Redesign S4 (additive codes; no existing code's status changed).
+    "invalid_table_time_range": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "table_time_basis_mismatch": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "table_time_reference_changed": status.HTTP_409_CONFLICT,
+    "table_time_axis_not_ordered": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "table_time_ambiguous": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "table_time_outside_coverage": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "internal_error": status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
@@ -504,6 +513,52 @@ def get_source_table_window(
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
     return TableWindowOut.from_result(result)
+
+
+@router.post("/{source_id}/table-range", response_model=TableRangeOut)
+def get_source_table_range(
+    workspace_id: str,
+    source_id: str,
+    body: TableRangeRequest,
+    registry: WorkspaceRegistry = Depends(get_workspace_registry),
+) -> TableRangeOut:
+    """Table time range (Table Page Redesign S4): the native rows of THIS recording with `From <= timestamp <= To`, as the row interval
+    `[row_start, row_end)`, resolved by binary search on the native time axis in the table's own time basis (absolute, Time-of-Day or elapsed).
+    Inclusive; no interpolation, synthetic row or boundary substitution; both bounds required; From later than To is refused, never swapped.
+    POST only because the bounds are a body; nothing is created, stored or changed. Additive: `table-window` and `GET .../table` are unchanged.
+    """
+    workspace_id = _validate_workspace_id(workspace_id)
+    active = _get_or_404(registry, workspace_id, source_id)
+    try:
+        result = resolve_table_range(
+            active, start=to_spec(body.start), end=to_spec(body.end), expected_time_reference_revision=body.expected_time_reference_revision,
+        )
+    except ImportServiceError as exc:
+        raise _http_error(exc) from exc
+    return TableRangeOut.from_result(result)
+
+
+@router.post("/{source_id}/table-nearest", response_model=TableNearestOut)
+def get_source_table_nearest(
+    workspace_id: str,
+    source_id: str,
+    body: TableNearestRequest,
+    registry: WorkspaceRegistry = Depends(get_workspace_registry),
+) -> TableNearestOut:
+    """Table Go to Time (Table Page Redesign S4): the native row of THIS recording nearest a time, within the table's current rows
+    `[row_start, row_end)`. A time outside those rows' coverage returns `outside_range` and no row. An equally near pair resolves to the earlier
+    sample. A navigation position only -- it never changes a value, a filter or another table. Additive and read-only.
+    """
+    workspace_id = _validate_workspace_id(workspace_id)
+    active = _get_or_404(registry, workspace_id, source_id)
+    try:
+        result = resolve_table_nearest(
+            active, target=to_spec(body.target), row_start=body.row_start, row_end=body.row_end,
+            expected_time_reference_revision=body.expected_time_reference_revision,
+        )
+    except ImportServiceError as exc:
+        raise _http_error(exc) from exc
+    return TableNearestOut.from_result(result)
 
 
 @router.get("/{source_id}/waveform", response_model=WaveformRangeOut)

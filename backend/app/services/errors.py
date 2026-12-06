@@ -1467,3 +1467,77 @@ class UnsupportedTimeAxisError(ImportServiceError):
     """The recording's native time axis cannot be carried exactly (non-finite, or beyond the exactly representable integer-nanosecond range)."""
 
     code = "unsupported_time_axis"
+
+
+# Table Page Redesign S4 (per-table time range and Go to Time). Additive codes; no existing code is changed.
+class InvalidTableTimeRangeError(ImportServiceError):
+    """A time range is incomplete (From or To missing) or From is later than To. The values are never swapped or corrected."""
+
+    code = "invalid_table_time_range"
+
+
+class TableTimeBasisMismatchError(ImportServiceError):
+    """A time was given in a different basis (absolute / Time-of-Day / elapsed) than the table's own authoritative time basis."""
+
+    code = "table_time_basis_mismatch"
+
+
+class TableTimeReferenceChangedError(ImportServiceError):
+    """The recording's time reference (clock interpretation) changed after the time was entered; the entry is stale."""
+
+    code = "table_time_reference_changed"
+
+
+class TableTimeAxisNotOrderedError(ImportServiceError):
+    """The recording's native timestamps are not in non-decreasing order, so a binary-search lookup would not be reliable."""
+
+    code = "table_time_axis_not_ordered"
+
+
+class TableTimeAmbiguousError(ImportServiceError):
+    """A Time-of-Day clock value occurs more than once in the recording, so the intended occurrence cannot be determined."""
+
+    code = "table_time_ambiguous"
+
+
+class TableTimeOutsideCoverageError(ImportServiceError):
+    """A Time-of-Day clock value does not occur anywhere within the recording's native time coverage."""
+
+    code = "table_time_outside_coverage"
+
+
+# Table Page Redesign S4 (per-table time range and Go to Time). Additive codes; no existing code is changed.
+class InvalidTableTimeRangeError(ImportServiceError):
+    """A time range is incomplete (From or To missing) or From is later than To. The values are never swapped or corrected."""
+
+    code = "invalid_table_time_range"
+
+
+class TableTimeBasisMismatchError(ImportServiceError):
+    """A time was given in a different basis (absolute / Time-of-Day / elapsed) than the table's own authoritative time basis."""
+
+    code = "table_time_basis_mismatch"
+
+
+class TableTimeReferenceChangedError(ImportServiceError):
+    """The recording's time reference (clock interpretation) changed after the time was entered; the entry is stale."""
+
+    code = "table_time_reference_changed"
+
+
+class TableTimeAxisNotOrderedError(ImportServiceError):
+    """The recording's native timestamps are not in non-decreasing order, so a binary-search lookup would not be reliable."""
+
+    code = "table_time_axis_not_ordered"
+
+
+class TableTimeAmbiguousError(ImportServiceError):
+    """A Time-of-Day clock value occurs more than once in the recording, so the intended occurrence cannot be determined."""
+
+    code = "table_time_ambiguous"
+
+
+class TableTimeOutsideCoverageError(ImportServiceError):
+    """A Time-of-Day clock value does not occur anywhere within the recording's native time coverage."""
+
+    code = "table_time_outside_coverage"
