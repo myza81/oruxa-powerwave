@@ -542,4 +542,5 @@ function wwTpTimeSync(state, options) {
 // Re-draw every table's controls (the page was entered; the display timezone may have changed meanwhile).
 function wwTpTimeRefreshAll() {
     for (const state of wwTpTimeStates.values()) wwTpTimeSync(state);
+    if (typeof wwTpGridRefreshAll === "function") wwTpGridRefreshAll();   // and the grids' Timestamp header and rows, which are written in the same zone
 }

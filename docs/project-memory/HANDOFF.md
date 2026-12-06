@@ -18,7 +18,7 @@ Last updated: **2026-12-06** — Table Page Redesign Slice S4 implemented locall
 
 [DECISION] Publishing UAT-002 or starting S5 needs explicit owner approval. IC03 Calculated Channels and the paused Timestamp Display Standardisation work are untouched; no shared timestamp authority was modified.
 
-- Open item for approval: Timestamp header stale after a display-timezone change (`table-grid.js:376`); proposed fix in the record, section C.
+- [DONE] UAT-003: Timestamp header stale after a display-timezone change fixed (together with the rows and the missing render trigger); record [TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md); separate local commit, unpushed. Publishing the tip also publishes the S5 plan commit that precedes it.
 - Gotchas: with the default ports held by other sessions, run Playwright as `PW_BACKEND_PORT=8200 PW_FRONTEND_PORT=8102 CORS_ORIGINS="http://127.0.0.1:8102,http://localhost:8102"` -- without `CORS_ORIGINS` every upload hangs and each test times out at 30 s; do not wrap the run in `timeout` (it truncates the report).
 - [NEXT] S5 plan ready for owner decisions: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md).
 

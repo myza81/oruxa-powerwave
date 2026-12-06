@@ -15,7 +15,9 @@
 
 [DONE] Implemented and verified locally on `feature/table-s4-uat-cosmetic-01-20261206` (from `4db7cd9`); focused S4 browser set 79 passed, S4 backend guards 75 passed. Record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md). Nothing pushed, merged or deployed; DEV runs `4db7cd9` (without UAT-002).
 
-[OPEN] The Timestamp header does not refresh when the display timezone changes (pre-existing; reported with a one-comparison fix, awaiting owner approval). Next slice: S5 synchronised tables, planned but **not authorised**: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md); its gates (O-1 collision and precision handling, filter transfer, Time-of-Day synchronisation, oracle fixture) are open.
+[DONE] UAT-003 (owner-authorised 2026-12-06, [DEC-221 Amendment 7](DECISIONS.md#amendment-7-2026-12-06-slice-s4-uat-003--the-timestamp-header-and-rows-follow-the-display-timezone)): the Timestamp header and the rows already drawn follow the display timezone (three gaps in `table-grid.js` rendering invalidation, not one); record [TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md); local, unpushed; DEV still runs `4db7cd9`.
+
+[OPEN] Next slice: S5 synchronised tables, planned but **not authorised**: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md); its gates (O-1 collision and precision handling, filter transfer, Time-of-Day synchronisation, oracle fixture) are open.
 
 ## Table Page Redesign — Slice S4 implemented locally: per-table time controls (2026-12-06)
 

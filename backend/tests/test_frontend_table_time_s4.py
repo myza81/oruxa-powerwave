@@ -121,3 +121,15 @@ def test_the_toolbar_carries_no_duplicate_timezone_label_beside_reset() -> None:
     assert "ww-tp-time-basis" not in TIME_JS.read_text(encoding="utf-8")
     assert "ww-tp-time-basis" not in TABLE_CSS.read_text(encoding="utf-8")
     assert 'data-role="basis"' not in TIME_JS.read_text(encoding="utf-8")
+
+
+def test_the_timestamp_header_and_rows_follow_the_shared_display_timezone_without_a_second_authority() -> None:
+    """UAT-003: the grid redraws its Timestamp header and rows when the (shared) timezone changes; it reads no zone itself."""
+    code = _code(GRID_JS)
+    # the early return is keyed on the metadata AND on the timeline object, which wwTpFmtTimeline() rebuilds whenever the zone changes
+    assert "meta === grid.metaSeen && timeline === grid.timelineSeen" in code
+    # rows drawn from a previous timeline are rewritten: the row signature carries the timeline generation
+    assert re.search(r'const signature = grid\.columnsSig \+ "\|" \+ wwTpDataVersion\(grid\.tableId\) \+ "\|" \+ grid\.timeGen;', code)
+    assert "function wwTpGridRefreshAll()" in code and "wwTpGridRefreshAll()" in TIME_JS.read_text(encoding="utf-8")
+    # the grid has no timezone rule of its own and does not call the authority
+    assert "wwDisplayTimezone" not in code and "Intl.DateTimeFormat" not in code and "timeZone" not in code

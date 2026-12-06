@@ -565,7 +565,8 @@ test.describe("the display timezone and the time reference", () => {
     await expect(input(page, "from")).toHaveValue("2026-03-06 02:05:00." + shortClock(100).split(".")[1]);   // the same instant, 8 hours earlier on the clock
     expect(await shown(page)).toBe("101");
     expect((await state(page)).applied).toMatchObject({ rowStart: 100, rowEnd: 201 });
-    // (the Timestamp header is not asserted here: it keeps the zone it was drawn in until the metadata changes -- a pre-existing S3 behaviour, reported separately)
+    await expect(H.section(page).locator('thead th[data-column="timestamp"] .ww-tp-col-sub')).toHaveText("2026-03-06 · UTC");   // UAT-003: the header follows the zone, as the boxes do
+    expect(await row(page, 100)).toMatchObject({ time: "02:05:00." + shortClock(100).split(".")[1] });                           // ... and so do the rows on screen
     await expect(H.section(page).locator(".ww-tp-table-toolbar .ww-tp-time-basis, [data-role=\"basis\"]")).toHaveCount(0);
   });
 

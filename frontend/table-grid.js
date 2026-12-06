@@ -52,7 +52,7 @@ function wwTpGridAttach(section, tableId) {
         first: 0, last: -1,     // rendered rows (inclusive)
         visible: false,
         renderQueued: false, ensureTimer: null, ensureDue: false,
-        metaSeen: null, timeColumnCh: 0, version: -1,
+        metaSeen: null, timelineSeen: null, timeGen: 0, timeColumnCh: 0, version: -1,
         observer: null, unsubscribe: null,
         scaled: false, virtualHeight: 0, want: null,
         range: null,            // null = every native row; otherwise { start, end } (end exclusive) -- S4 time range
@@ -158,6 +158,12 @@ function wwTpGridQueue(grid, immediate) {
         grid.renderQueued = false;
         if (!grid.detached) wwTpGridRender(grid);
     });
+}
+
+// The display timezone may have changed (the page was entered again, or the shared refresh hook ran): every grid redraws its time presentation.
+// The shared timezone authority has no change notification, so this is the grid's only way to learn of one; it asks nothing of that authority.
+function wwTpGridRefreshAll() {
+    for (const grid of wwTpGrids.values()) wwTpGridQueue(grid, false);
 }
 
 function wwTpGridOnResize(grid) {
@@ -314,7 +320,7 @@ function wwTpGridSyncRows(grid, start, end, m) {
 
     const meta = wwTpDataMeta(grid.tableId);
     const formatter = meta ? wwTpFmtTimeline(meta) : null;
-    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.tableId);
+    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.tableId) + "|" + grid.timeGen;
     const lookups = new Map();   // "column|chunk" -> the cached chunk (or the failure), looked up once per render
     const chunkOf = (colId, chunk) => {
         const key = colId + "|" + chunk;
@@ -373,8 +379,11 @@ function wwTpGridEmptyRow(grid, show) {
 
 // The Timestamp header: the date and zone (or the time basis) under the word, and the column's width from the longest timestamp.
 function wwTpGridUpdateTimeHeader(grid, meta) {
-    if (meta === grid.metaSeen) return;
+    const timeline = meta ? wwTpFmtTimeline(meta) : null;
+    if (meta === grid.metaSeen && timeline === grid.timelineSeen) return;
     grid.metaSeen = meta;
+    grid.timelineSeen = timeline;
+    grid.timeGen += 1;   // rows drawn from the previous timeline are written in its zone: the row signature carries this, so they are redrawn
     const th = grid.headerRow.querySelector('[data-column="timestamp"]');
     if (!th) return;
     const sub = th.querySelector(".ww-tp-col-sub");
@@ -383,7 +392,6 @@ function wwTpGridUpdateTimeHeader(grid, meta) {
         th.removeAttribute("title");
         return;
     }
-    const timeline = wwTpFmtTimeline(meta);
     if (sub) sub.textContent = timeline.headerSub;
     th.title = timeline.headerTitle;
     th.setAttribute("data-time-kind", timeline.kind);

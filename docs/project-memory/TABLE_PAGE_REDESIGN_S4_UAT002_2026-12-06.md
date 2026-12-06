@@ -34,6 +34,9 @@ Go to Time popover keeps its `Time (…)` label: those are different surfaces an
 
 ## C. Finding reported, not changed (change governance)
 
+> **Resolved 2026-12-06 by UAT-003** ([TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT003_2026-12-06.md)). Verification found the stale header was one of
+> three gaps (the rows and the missing render trigger too); the text below is the original report and is kept unchanged.
+
 **Issue.** After the display timezone changes while a Table page exists, the Timestamp header keeps the zone it was first drawn in.
 **Evidence.** `wwTpGridUpdateTimeHeader` returns early when the metadata object is unchanged (`table-grid.js:376`, `if (meta === grid.metaSeen) return;`); the
 header text comes from `wwTpFmtTimeline(meta).headerSub`, which is zone-dependent. A browser test that set `POWERWAVE_CONFIG.displayTimezone = "UTC"` and
