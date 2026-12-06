@@ -301,3 +301,37 @@ class TestResourceLimits:
             retained, peak = _estimates(evaluation, client.app.state.table_sync.limits)
             timeline = read_timeline(evaluation, client.app.state.table_sync)
             assert timeline.index_bytes <= retained and peak > retained
+
+
+class TestTheSharedAxisProfileCacheUnderThreads:
+    def test_many_threads_evaluating_more_groups_than_the_s3_profile_cache_holds_never_fail(self, tmp_path):
+        """The S3 profile cache holds 64 recordings and prunes by iterating its dict; 40 groups of 2 recordings (80 profiles) evaluated by 8 threads forces
+        constant pruning. The synchronised path serialises its own calls, so no thread may ever see the dictionary change size under it."""
+        from app.services.table_data_service import _PROFILE_CACHE_MAX
+        assert _PROFILE_CACHE_MAX == 64
+        with TestClient(create_app(make_settings(tmp_path))) as client:
+            registry = client.app.state.workspace_registry
+            for g in range(40):
+                registry.add(make_active(f"A{g}", grid(g * 10**5, 200), workspace_id=WS))
+                registry.add(make_active(f"B{g}", grid(g * 10**5 + 100, 200), workspace_id=WS))
+            limits, errors = client.app.state.table_sync.limits, []
+
+            def worker(seed):
+                import random
+                rng = random.Random(seed)
+                for _ in range(40):
+                    g = rng.randrange(40)
+                    try:
+                        assert evaluate(WS, f"A{g}", [f"A{g}", f"B{g}"], registry, limits).status == "eligible"
+                    except BaseException as exc:             # noqa: BLE001 - collected and asserted below
+                        errors.append(repr(exc))
+            import sys
+            interval = sys.getswitchinterval()
+            sys.setswitchinterval(1e-6)                      # make a thread switch inside the S3 cache's pruning loop likely (without the lock this fails at once)
+            try:
+                threads = [threading.Thread(target=worker, args=(s,)) for s in range(8)]
+                [t.start() for t in threads]
+                [t.join(180) for t in threads]
+            finally:
+                sys.setswitchinterval(interval)
+            assert errors == []

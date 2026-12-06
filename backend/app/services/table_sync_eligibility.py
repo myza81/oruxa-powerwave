@@ -31,6 +31,7 @@ timezone is not in any token (it changes no key).
 from __future__ import annotations
 
 import hashlib
+import threading
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -217,6 +218,19 @@ def _make_tokens(session: str, group: TimeGroup, kind: str, members: dict[str, M
 
 # ---- the evaluation ------------------------------------------------------------------------------------------------------------------------
 
+#: `table_data_service.build_time_info` keeps its per-recording axis profiles in a plain module-level dict that it prunes by iterating it; that is not safe
+#: when several request threads call it at once (a "dictionary changed size during iteration" is possible), and the synchronised path calls it for every
+#: member of a group on every request. The S3 service is not changed here (change governance); this module serialises ITS OWN calls. A cached profile is a dict
+#: hit, so the lock is held for microseconds; only the first profile of a recording (one pass over its time axis) holds it longer. The independent S3
+#: endpoint keeps its own, pre-existing behaviour (reported as a limitation in the S5a-1 record).
+_PROFILE_LOCK = threading.Lock()
+
+
+def _time_info(active: ActiveSource) -> TableTimeInfo:
+    with _PROFILE_LOCK:
+        return build_time_info(active)
+
+
 
 def _origin_pair(active: ActiveSource) -> tuple[str, int | None, int | None, int | None, int | None]:
     """(kind, origin_ns, epoch_s, frac_ns, time_of_day_ns), decided by the S3 rule `table_data_service._time_origin` -- never a second rule."""
@@ -285,7 +299,7 @@ def _gate_timing(group: TimeGroup, kind: str, members: dict[str, MemberFacts]) -
             refusals.append(Refusal(REFUSAL_TIMING_COVERAGE, GATE_TIMING, sid, "The recording has no usable time origin."))
         elif not facts.participating:
             try:
-                facts.info = build_time_info(facts.active)
+                facts.info = _time_info(facts.active)
             except UnsupportedTimeAxisError as exc:
                 facts.axis_error = exc.message
                 refusals.append(Refusal(REFUSAL_TIMING_COVERAGE, GATE_TIMING, sid,
@@ -301,7 +315,7 @@ def _gate_integrity(participant_ids: tuple[str, ...], members: dict[str, MemberF
         if facts.kind == "elapsed" or facts.origin_ns is None:
             continue                                                        # already refused by Gate 1 (no usable origin / mixed basis)
         try:
-            info = build_time_info(facts.active)
+            info = _time_info(facts.active)
         except UnsupportedTimeAxisError as exc:
             facts.axis_error = exc.message
             refusals.append(Refusal(REFUSAL_UNSUPPORTED_AXIS, GATE_INTEGRITY, sid, exc.message))
