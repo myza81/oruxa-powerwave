@@ -9,6 +9,10 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Table Page Redesign — Slice S5a-0 in progress: S5 decisions recorded, validation foundation being built (2026-12-06)
+
+[DECISION] The owner approved the S5 governing principles and policies (shared Waveform / Table timestamp authority; Policy C for duplicate keys; Option A canonical precision; authority-based eligibility; invalid / fallback timestamps never authoritative; independent per-mode state; Time-of-Day groups eligible; elapsed-only independent) and authorised S5a-0 only: [DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised). Branch `feature/table-s5a0-readiness-20261206` (worktree `oruxa-powerwave-table-s5a0`) from the corrected S4 lineage `84477d3`. Nothing production, pushed, merged or deployed; S5a-1 needs separate authorisation.
+
 ## Table Page Redesign — Slice S4 closed with conditions; UAT-002 applied locally (2026-12-06)
 
 [DECISION] The owner passed S4 UAT (including Time Range and Go to Time) and approved UAT-002: the redundant timezone label beside Reset in every table's Time Range toolbar is removed; the Timestamp column header keeps the zone ([DEC-221 Amendment 6](DECISIONS.md#amendment-6-2026-12-06-slice-s4-closure--s4-owner-uat-passed-uat-002-approved-redundant-timezone-label-removed-from-the-per-table-toolbar)). No further dedicated owner UAT is required for it.

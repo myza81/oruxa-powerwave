@@ -1,6 +1,6 @@
 # Table Page Redesign — Slice S5 Implementation Plan (synchronised tables)
 
-Date: 2026-12-06. Status: **`[PROPOSAL]` — a plan only; no S5 code exists and S5 is not authorised.** Prepared after the S4 closure
+Date: 2026-12-06. Status: **`[PROPOSAL]` — a plan only; no S5 code exists and S5 is not authorised.** **S5a-0 update (section 9): the owner has approved the governing principles and policies below; the historical proposal text is kept, and superseded parts are marked.** Prepared after the S4 closure
 ([TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md)). Governing decisions:
 [DEC-221](DECISIONS.md#dec-221--table-page-redesign-governing-decisions-d1d10-standalone-table-page-numerical-display-grouping-timestamp-calculated-channel-missing-value-and-sidebar-reuse-rules)
 and its Amendments 1 and 5, [DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default).
@@ -32,7 +32,7 @@ Waveform, the IC01 integration.
 
 | # | Prerequisite | Mode | State |
 |---|---|---|---|
-| P-1 | **O-1 collision handling.** Duplicate keys inside one recording: the starting `[PROPOSAL]` is that duplicates keep their own rows in native order, never merged, never discarded. Unsupported precision: the importer truncates 7–9 fractional digits of the absolute start to µs, so sub-µs coincidence *across recordings* is not physically supported; the plan proposes a visible note, not a different key. | ANALYSIS | open |
+| P-1 | **[SUPERSEDED by P-1A–P-1D, section 9]** **O-1 collision handling.** Duplicate keys inside one recording: the starting `[PROPOSAL]` is that duplicates keep their own rows in native order, never merged, never discarded. Unsupported precision: the importer truncates 7–9 fractional digits of the absolute start to µs, so sub-µs coincidence *across recordings* is not physically supported; the plan proposes a visible note, not a different key. | ANALYSIS | open |
 | P-2 | **Filter transfer.** How a per-table Time Range applied to independent tables behaves when Synchronise is turned on and off (carry the union interval? clear? keep per recording and restore on off?). Not decided in S4 (section 16). | COMPARISON | open |
 | P-3 | **O-7 for synchronisation.** May Time-of-Day groups be synchronised (the engine groups them in their own date-neutral bucket; a midnight crossing needs a native-chronology key)? S4 settled only the independent case. | ANALYSIS | open |
 | P-4 | **Property tests against an exact rational oracle** (section 6.2: generators exist in the S0 diagnostics script) and a pinned multi-recorder fixture. The owner event is private (DEC-222), so the fixture must be synthetic with the same coincidence structure. | evidence | not built |
@@ -45,6 +45,8 @@ COMTRADE only (digits 7–9 of the start are truncated, `comtrade.py:349`). BEN'
 are µs. The proposed key is the existing S3/S4 composition, not a new representation, and cannot be carried as one JavaScript number. Duplicate keys arise
 from source timestamp resolution coarser than the sample interval (e.g. CSV millisecond stamps), not from integer rounding. Section 3 is otherwise
 unchanged until the owner has reviewed that assessment.
+
+> **Section 3 is historical.** P-1 (collisions, precision, provenance, fallback timestamps), P-2, P-3 and P-5 were decided on 2026-12-06 ([DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised)); the current state of every prerequisite is the table in section 9. P-4 (validation foundation) is built by S5a-0.
 
 ## 4. Design outline
 
@@ -103,3 +105,20 @@ The Table workstream stays on its sanitised lineage. S5 would branch from the ac
 **Not ready to implement; ready for owner decisions.** What the owner needs to decide to unblock S5a: P-1 (collision handling and the precision
 note), P-2 (filter transfer; a side-by-side comparison of the options is the next deliverable if wanted), P-3 (Time-of-Day synchronisation), and
 authorise S5a.
+
+## 9. S5a-0 update (2026-12-06) — owner-approved decisions and current state of the prerequisites
+
+Governing record: [DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised). Evidence and design proposals: [TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md). Sections 1–8 above are the original proposal and are kept for traceability; where they disagree with this section, this section governs.
+
+| # | Prerequisite | Original state | Current state |
+|---|---|---|---|
+| P-1A | Duplicate keys | open (proposal: separate rows) | **`[DECISION]` Policy C** — refuse the affected group, preserve every native sample, other groups unaffected |
+| P-1B | Canonical precision | open | **`[DECISION]` Option A** — keep the existing S3 / S4 canonical model; no precision enhancement; tooltip approved for a later frontend slice |
+| P-1C | Provenance and reconstruction | not in the plan | **`[DECISION]`** eligibility follows timestamp-axis authority, not format; the read-only assessment is delivered (S5a-0 record) |
+| P-1D | Invalid / fallback timestamps | not in the plan | **`[DECISION]`** never authoritative; assessment delivered; a metadata enhancement is **`[OPEN]`** |
+| P-2 | Filter transfer | open (comparison) | **`[DECISION]`** independent per-mode interaction state; transition contract documented, not implemented |
+| P-3 | Time-of-Day synchronisation | open | **`[DECISION]`** eligible under the existing grouping; dates unverified; key assessment delivered |
+| P-4 | Oracle and fixture | not built | **built by S5a-0** (Oracle A, Oracle B, fixtures A–J, seeded properties, synthetic multi-recorder fixture) |
+| P-5 | Elapsed-only members | proposed: none | **`[DECISION]`** independent |
+
+Sub-slice gates (section 5) are unchanged in structure: S5a-1 (production union engine and window endpoint, compared against the S5a-0 oracle) needs **separate owner authorisation**; its entry criteria are listed in the S5a-0 record. Section 4's backend outline stands as a proposal subject to the S5a-0 architecture comparison (union index, transport, identity and lifecycle contract), which the owner has not yet approved.

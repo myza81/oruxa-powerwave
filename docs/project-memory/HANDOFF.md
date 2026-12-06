@@ -12,6 +12,12 @@ Last updated: **2026-12-06** — Table Page Redesign Slice S4 implemented locall
 
 ---
 
+## Table Page Redesign — S5a-0 (2026-12-06, local)
+
+[DONE] Owner decisions for S5 recorded in DEC-221 Amendment 8 and the S5 plan (section 9). [NEXT] oracle, fixtures and readiness assessment (this branch); then stop for owner review before S5a-1.
+
+---
+
 ## Table Page Redesign — S4 closure and UAT-002 (2026-12-06)
 
 [DONE] Owner S4 UAT passed; UAT-002 (toolbar timezone label removed, header kept) implemented locally on `feature/table-s4-uat-cosmetic-01-20261206` and verified (focused browser 79 passed; backend guards 75 passed). Record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md). Local, unpushed; DEV unchanged.

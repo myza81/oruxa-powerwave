@@ -226,6 +226,8 @@ physically supported by the stored data, and recorder clock accuracy (typically 
 aligns *recorded timestamps*; it does not claim physical simultaneity. The recommendation does not create precision; it
 carries exactly what the stored values say.
 
+**[DECISION, 2026-12-06 — DEC-221 Amendment 8]** The `[OPEN]` collision / precision item above is decided: Policy C (refuse the group that contains a duplicate or non-monotonic participating axis, preserve every native sample), the existing canonical timestamp model is kept (Option A), and eligibility follows timestamp-axis authority (provenance, fallback and invalid timestamps). The `[PROPOSAL]` "duplicates stay on their own rows" is superseded. Oracle and fixtures: S5a-0, [TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md).
+
 *Required before S5 is approved:* property tests against an exact rational oracle (generators in the S0 script), and the
 real multi-recorder event as a pinned fixture.
 
