@@ -149,6 +149,7 @@ class Evaluation:
     origin_frac_ns: int | None
     origin_time_of_day_ns: int | None
     notes: list[str] = field(default_factory=list)
+    epoch: int | None = None                   # the cache epoch the caller read BEFORE reading the workspace (None: read when the index is acquired)
 
     @property
     def eligible(self) -> bool:

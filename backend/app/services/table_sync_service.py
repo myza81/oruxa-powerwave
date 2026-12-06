@@ -162,10 +162,16 @@ def row_id_for(kind: str, origin_ns: int, key_ns: int) -> str:
 # ---- evaluation entry points -----------------------------------------------------------------------------------------------------------------
 
 
-def evaluate(workspace_id: str, group_id: str, participant_ids: list[str], registry: WorkspaceRegistry, limits: TableSyncLimits) -> Evaluation:
+def evaluate(
+    workspace_id: str, group_id: str, participant_ids: list[str], registry: WorkspaceRegistry, limits: TableSyncLimits, *, epoch: int | None = None,
+) -> Evaluation:
+    """`epoch` is the cache epoch read BEFORE this call (`TableSyncCache.epoch`): the evaluation carries it so that an index is never built from a workspace
+    state older than a removal / reset / re-interpretation that happened in between."""
     group, actives = resolve_group(workspace_id, group_id, registry)
     declared = validate_participants(group, participant_ids, limits)
-    return evaluate_group(workspace_id, group, actives, declared)
+    evaluation = evaluate_group(workspace_id, group, actives, declared)
+    evaluation.epoch = epoch
+    return evaluation
 
 
 def check_revision(evaluation: Evaluation, expected_revision: str | None) -> None:
@@ -217,7 +223,8 @@ def acquire_index(evaluation: Evaluation, runtime: TableSyncRuntime) -> Lease:
         index = UnionIndex([_relative_keys(evaluation, sid) for sid in participants])
         return index, index.nbytes
 
-    return runtime.cache.acquire(key, frames=frames, source_ids=frozenset(participants), retained_estimate=retained, peak_estimate=peak, build=build)
+    return runtime.cache.acquire(key, frames=frames, source_ids=frozenset(participants), retained_estimate=retained, peak_estimate=peak, build=build,
+                                 epoch=evaluation.epoch)
 
 
 def _group_time_info(evaluation: Evaluation, rows: int, key_min: int, key_max: int, digits: int) -> TableTimeInfo:

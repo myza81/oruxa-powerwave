@@ -102,7 +102,8 @@ def _http_error(exc: ImportServiceError) -> HTTPException:
 
 
 def _evaluation(workspace_id: str, group_id: str, participant_ids: list[str], registry: WorkspaceRegistry, runtime: TableSyncRuntime) -> Evaluation:
-    return evaluate(workspace_id, group_id, participant_ids, registry, runtime.limits)
+    epoch = runtime.cache.epoch(workspace_id)                      # read BEFORE the workspace is: a later removal / reset makes this request stale, never an index of removed data
+    return evaluate(workspace_id, group_id, participant_ids, registry, runtime.limits, epoch=epoch)
 
 
 @router.post("/eligibility", response_model=EligibilityOut)

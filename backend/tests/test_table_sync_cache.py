@@ -42,6 +42,11 @@ def get(cache, k, frames, *, nbytes=MIB, retained=None, peak=MIB, sources=("A", 
                          build=built)
 
 
+def get_with_epoch(cache, k, frames, epoch, *, nbytes=MIB, peak=MIB, sources=("A", "B"), build=None):
+    built = build or (lambda: (object(), nbytes))
+    return cache.acquire(k, frames=tuple(frames), source_ids=frozenset(sources), retained_estimate=nbytes, peak_estimate=peak, build=built, epoch=epoch)
+
+
 class TestHitsMissesAndIdentity:
     def test_a_second_request_for_the_same_revision_is_a_hit_on_the_same_object(self):
         cache, frames = TableSyncCache(limits()), (Frame(), Frame())
@@ -415,3 +420,62 @@ class TestRuntimeAndStress:
         assert errors == [] and peak_seen[0] <= 6 * MIB
         assert stats["building_bytes"] == 0 and stats["builds_running"] == 0 and stats["orphan_bytes"] == 0 and stats["retained_bytes"] <= 6 * MIB
         assert sum(stats["workspace_bytes"].values()) == stats["retained_bytes"]
+
+
+class TestARequestThatReadTheWorkspaceBeforeAnEvictionNeverInsertsAfterIt:
+    def test_an_acquire_with_a_stale_epoch_is_refused_and_builds_nothing(self):
+        cache, calls = TableSyncCache(limits()), []
+        epoch = cache.epoch("w")                                    # the request read the workspace at this epoch ...
+        cache.evict_source("w", "A")                                # ... then a source was removed
+        with pytest.raises(TableGroupRevisionChangedError):
+            get_with_epoch(cache, key(), (Frame(),), epoch, build=lambda: calls.append(1) or (object(), MIB))
+        stats = cache.stats()
+        assert calls == [] and stats["entries"] == 0 and stats["retained_bytes"] == 0 and stats["stale_refusals"] == 1 and stats["builds_running"] == 0
+
+    def test_a_workspace_reset_between_the_read_and_the_acquire_is_refused_too(self):
+        cache = TableSyncCache(limits())
+        epoch = cache.epoch("w")
+        cache.evict_workspace("w")
+        with pytest.raises(TableGroupRevisionChangedError):
+            get_with_epoch(cache, key(), (Frame(),), epoch)
+        assert cache.stats()["entries"] == 0
+
+    def test_a_request_that_read_after_the_eviction_is_served_normally(self):
+        cache = TableSyncCache(limits())
+        cache.evict_source("w", "A")
+        with get_with_epoch(cache, key(), (Frame(),), cache.epoch("w")) as lease:
+            assert lease.state == "built"
+
+    def test_a_waiter_whose_epoch_moved_while_it_waited_is_refused_instead_of_becoming_the_builder(self):
+        cache, frames = TableSyncCache(limits(queue_timeout_s=5)), (Frame(),)
+        started, proceed, outcome = threading.Event(), threading.Event(), []
+
+        def slow():
+            started.set()
+            proceed.wait(5)
+            return object(), MIB
+
+        def builder():
+            try:
+                get_with_epoch(cache, key(), frames, cache.epoch("w"), build=slow).release()
+            except TableGroupRevisionChangedError:
+                outcome.append("builder stale")
+
+        def waiter():
+            epoch = cache.epoch("w")
+            try:
+                get_with_epoch(cache, key(), frames, epoch).release()
+                outcome.append("waiter served")
+            except TableGroupRevisionChangedError:
+                outcome.append("waiter stale")
+        t1 = threading.Thread(target=builder)
+        t1.start()
+        assert started.wait(5)
+        t2 = threading.Thread(target=waiter)
+        t2.start()
+        time.sleep(0.2)
+        cache.evict_source("w", "A")
+        proceed.set()
+        t1.join(10)
+        t2.join(10)
+        assert sorted(outcome) == ["builder stale", "waiter stale"] and cache.stats()["entries"] == 0

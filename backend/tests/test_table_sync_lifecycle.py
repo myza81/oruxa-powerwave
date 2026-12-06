@@ -335,3 +335,44 @@ class TestTheSharedAxisProfileCacheUnderThreads:
             finally:
                 sys.setswitchinterval(interval)
             assert errors == []
+
+
+class TestStaleRequestsAreNeverResurrected:
+    """A request that read the group, then a source removal / reset / re-interpretation happened, then the request reached the cache."""
+
+    def evaluation(self, client, ids=("A", "B")):
+        runtime = client.app.state.table_sync
+        epoch = runtime.cache.epoch(WS)                                            # the router reads this before the workspace
+        return evaluate(WS, "A", list(ids), client.app.state.workspace_registry, runtime.limits, epoch=epoch), runtime
+
+    def test_an_index_is_never_built_after_the_source_it_would_use_was_removed(self, trio):
+        evaluation, runtime = self.evaluation(trio)
+        assert trio.delete(f"/api/v1/workspaces/{WS}/sources/B").status_code == 204
+        with pytest.raises(Exception) as caught:
+            acquire_index(evaluation, runtime)
+        assert getattr(caught.value, "code", None) == "table_group_revision_changed"
+        stats = runtime.stats()
+        assert stats["entries"] == 0 and stats["retained_bytes"] == 0 and stats["builds"] == 0 and stats["builds_running"] == 0
+
+    def test_nothing_survives_a_workspace_reset_for_a_request_that_read_before_it(self, trio):
+        evaluation, runtime = self.evaluation(trio)
+        assert trio.delete(f"/api/v1/workspaces/{WS}").status_code == 204
+        with pytest.raises(Exception) as caught:
+            read_timeline(evaluation, runtime)
+        assert getattr(caught.value, "code", None) == "table_group_revision_changed" and runtime.stats()["entries"] == 0
+
+    def test_a_reinterpretation_between_the_read_and_the_acquire_is_refused(self, client):
+        add(client, "A", grid(0, 10))
+        client.app.state.workspace_registry.add(unknown_basis("T", grid(5, 10)))
+        assert client.put(f"/api/v1/workspaces/{WS}/sources/T/time-reference", json={"offset_minutes": 0}).status_code == 200
+        runtime = client.app.state.table_sync
+        evaluation = evaluate(WS, "A", ["A", "T"], client.app.state.workspace_registry, runtime.limits, epoch=runtime.cache.epoch(WS))
+        assert client.put(f"/api/v1/workspaces/{WS}/sources/T/time-reference", json={"offset_minutes": 60}).status_code == 200
+        with pytest.raises(Exception) as caught:
+            acquire_index(evaluation, runtime)
+        assert getattr(caught.value, "code", None) == "table_group_revision_changed" and runtime.stats()["entries"] == 0
+
+    def test_a_fresh_request_after_the_removal_is_served_from_the_new_state(self, trio):
+        trio.delete(f"/api/v1/workspaces/{WS}/sources/C")
+        out = elig(trio, "A", ["A", "B"]).json()
+        assert out["status"] == "eligible" and "C" not in out["group"]["member_ids"] and trio.app.state.table_sync.stats()["entries"] == 1

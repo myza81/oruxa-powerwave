@@ -108,7 +108,7 @@ class TableSyncCache:
         self._builds_running = 0
         self._counters = {
             "hits": 0, "misses": 0, "builds": 0, "build_failures": 0, "single_flight_waits": 0, "late_discards": 0,
-            "lru_evictions": 0, "slot_evictions": 0, "lifecycle_evictions": 0, "stale_drops": 0, "orphaned_evictions": 0,
+            "lru_evictions": 0, "slot_evictions": 0, "lifecycle_evictions": 0, "stale_drops": 0, "orphaned_evictions": 0, "stale_refusals": 0,
             "resource_refusals": 0, "busy_refusals": 0, "peak_cached_bytes": 0, "peak_building_bytes": 0, "last_build_ms": 0.0,
         }
 
@@ -122,20 +122,33 @@ class TableSyncCache:
     def _bump(self, workspace_id: str) -> None:
         self._epochs[workspace_id] = next(self._counter)
 
+    def epoch(self, workspace_id: str) -> int:
+        """The workspace's current epoch. A request reads it BEFORE it looks at the workspace (the group, its recordings), and `acquire` refuses to build or
+        insert for a request whose epoch has moved: a source removal, reset or time-reference change that happened after the request read the workspace
+        can then never be followed by an index built from the removed or reinterpreted recording."""
+        with self._cond:
+            return self._epoch(workspace_id)
+
     # ---- acquiring an entry ---------------------------------------------------------------------------------------------------------
 
     def acquire(
         self, key: tuple, *, frames: tuple, source_ids: frozenset, retained_estimate: int, peak_estimate: int,
-        build: Callable[[], tuple[Any, int]],
+        build: Callable[[], tuple[Any, int]], epoch: int | None = None,
     ) -> Lease:
         """A lease on the entry for `key`, built by `build()` -> (index, retained_bytes) when it is not cached.
 
         `retained_estimate` and `peak_estimate` are the admission figures (never an underestimate): the largest the entry can retain and the
-        most the build holds at once. `frames` are the arrays the request holds; the entry must have been built from those very objects."""
+        most the build holds at once. `frames` are the arrays the request holds; the entry must have been built from those very objects.
+        `epoch` is the workspace epoch the request read before it looked at the workspace (see `epoch()`); None reads it now."""
         workspace_id = key[0]
         deadline = self._clock() + self.limits.queue_timeout_s
         with self._cond:
+            request_epoch = self._epoch(workspace_id) if epoch is None else epoch
             while True:
+                if self._epoch(workspace_id) != request_epoch:
+                    self._counters["stale_refusals"] += 1
+                    raise TableGroupRevisionChangedError(
+                        "The recordings of this group changed after the request read them; read the group again.")
                 entry = self._entries.get(key)
                 if entry is not None:
                     if all(ref() is frame for ref, frame in zip(entry.frame_refs, frames)) and len(entry.frame_refs) == len(frames):
@@ -186,7 +199,6 @@ class TableSyncCache:
             self._builds_running += 1
             self._building += peak_estimate
             self._counters["peak_building_bytes"] = max(self._counters["peak_building_bytes"], self._building)
-            epoch = self._epoch(workspace_id)
         started = self._clock()
         try:
             index, nbytes = build()
@@ -200,7 +212,7 @@ class TableSyncCache:
                           frame_refs=tuple(weakref.ref(f) for f in frames), build_ms=build_ms)
         with self._cond:
             try:
-                if self._epoch(workspace_id) != epoch:
+                if self._epoch(workspace_id) != request_epoch:
                     self._counters["late_discards"] += 1
                     raise TableGroupRevisionChangedError(
                         "The recordings of this group changed while its synchronised table was being prepared; read the group again.")
