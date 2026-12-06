@@ -177,6 +177,9 @@
     height: var(--ww-tp-row-height);
     padding: 0 10px;
     border-bottom: 1px solid var(--panel-border);
+    /* UAT-001: a vertical gridline on the right of EVERY data cell, the last column included, matching the header's own right border and
+       the Timestamp column's boundary (same token, same 1 px; no doubled line because only right and bottom edges are drawn). */
+    border-right: 1px solid var(--panel-border);
     font-family: ui-monospace, "SF Mono", Consolas, monospace;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
@@ -187,7 +190,7 @@
     color: var(--text);
 }
 .ww-tp-grid td.ww-tp-cell--num, .ww-tp-grid td.ww-tp-cell--invalid, .ww-tp-grid td.ww-tp-cell--unavailable, .ww-tp-grid td.ww-tp-cell--error { text-align: right; }
-.ww-tp-grid td.ww-tp-cell--time { position: sticky; left: 0; z-index: 2; background: var(--panel); border-right: 1px solid var(--panel-border); text-align: left; }
+.ww-tp-grid td.ww-tp-cell--time { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; }
 .ww-tp-grid th.ww-tp-col--time { position: sticky; left: 0; }
 /* The three kinds of "no ordinary number" stay visibly different: an invalid value is shown, in a muted warning colour; a missing sample is empty;
    a placeholder is a faint bar that carries no text, so it can never be mistaken for a value. */
