@@ -9,6 +9,12 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Table Page Redesign — Slice S5a-1 in progress: production backend synchronisation engine (2026-12-06)
+
+[DECISION] The owner approved U-1 to U-8 and the identity / lifecycle and transport contracts and authorised S5a-1, the backend only ([DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slice-s5a-1--u-1-to-u-8-approved-the-identity--lifecycle-and-transport-contracts-approved-s5a-1-production-backend-synchronisation-engine-authorised)). The S5b frontend is not authorised.
+
+[OPEN] S5a-1 is being implemented on `feature/table-s5a1-sync-engine-20261206` (from the S5a-0 tip); nothing is pushed, merged or deployed, and DEV is unchanged. This entry is replaced by the S5a-1 record when the slice reports.
+
 ## Table Page Redesign — Slice S5a-0 complete locally: engineering readiness and validation foundation (2026-12-06)
 
 [DECISION] The owner approved the S5 governing principles and policies and authorised S5a-0 only ([DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised)).

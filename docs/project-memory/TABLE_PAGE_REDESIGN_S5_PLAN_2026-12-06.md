@@ -122,3 +122,20 @@ Governing record: [DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slic
 | P-5 | Elapsed-only members | proposed: none | **`[DECISION]`** independent |
 
 Sub-slice gates (section 5) are unchanged in structure: S5a-1 (production union engine and window endpoint, compared against the S5a-0 oracle) needs **separate owner authorisation**; its entry criteria are listed in the S5a-0 record. Section 4's backend outline stands as a proposal subject to the S5a-0 architecture comparison (union index, transport, identity and lifecycle contract), which the owner has not yet approved.
+
+## 10. S5a-1 update (2026-12-06) — U-1 to U-8 approved; S5a-1 authorised
+
+Governing record: [DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slice-s5a-1--u-1-to-u-8-approved-the-identity--lifecycle-and-transport-contracts-approved-s5a-1-production-backend-synchronisation-engine-authorised). Every `[OPEN]` item of section 9 and of the S5a-0 record is now decided:
+
+| # | Item | State |
+|---|---|---|
+| U-1 | Inactive bridge with a non-authoritative anchor | **`[DECISION]`** two-gate eligibility; refuse the whole group; no member removed, no replacement group |
+| U-2 | BEN5K interim rule | **`[DECISION]`** validate the retained raw trigger bytes with the existing BEN decoding; refuse invalid / missing; no 1970 blacklist |
+| U-3 | Excel numeric dates | **`[DECISION]`** eligible; millisecond resolution never presented as finer |
+| U-4 | Union architecture | **`[DECISION]`** O3 in production, O1 as a test reference, bounded cache, no dense value matrix |
+| U-5 | Interaction state | **`[DECISION]`** contract fixed; implemented in S5b |
+| U-6 | Transport | **`[DECISION]`** unchanged S3 / S4 transport; refuse groups beyond the safe integer range |
+| U-7 | Importer metadata enhancements | **`[DECISION]`** separate future workstream; interim guards replaceable |
+| U-8 | Presentation wording | **`[DECISION]`** approved; implemented in S5b |
+
+Sub-slice status: **S5a-0 done; S5a-1 (backend engine) authorised and in progress; S5b (frontend) not authorised.** S5a-1 delivers the backend only: eligibility, the O3 union index, the bounded cache, window / range / nearest services and additive endpoints; no frontend change. The sub-slice entry for S5b is the owner's acceptance of the S5a-1 report.

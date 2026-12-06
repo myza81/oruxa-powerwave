@@ -228,6 +228,8 @@ carries exactly what the stored values say.
 
 **[DECISION, 2026-12-06 — DEC-221 Amendment 8]** The `[OPEN]` collision / precision item above is decided: Policy C (refuse the group that contains a duplicate or non-monotonic participating axis, preserve every native sample), the existing canonical timestamp model is kept (Option A), and eligibility follows timestamp-axis authority (provenance, fallback and invalid timestamps). The `[PROPOSAL]` "duplicates stay on their own rows" is superseded. Oracle and fixtures: S5a-0, [TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md).
 
+**[DECISION, 2026-12-06 — DEC-221 Amendment 9]** The synchronised-table open items are decided: two-gate eligibility (authoritative group timing for every member including inactive ones; native sample integrity for participants only), the production union is the implicit O3 index (no dense value matrix), the S3 / S4 split-origin signed relative-nanosecond transport is kept and a group beyond the safe-integer range is refused, and the approved presentation wording is reserved for the S5b frontend. The backend contract delivered by S5a-1 is recorded in TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md.
+
 *Required before S5 is approved:* property tests against an exact rational oracle (generators in the S0 script), and the
 real multi-recorder event as a pinned fixture.
 
