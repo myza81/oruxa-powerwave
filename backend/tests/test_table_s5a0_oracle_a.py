@@ -158,6 +158,20 @@ class TestCsvTimeOfDayAndExcelModels:
         assert seconds_from_midnight(values[0]) == spec.retained().anchor_seconds
         assert production_keys(active_for(spec.retained())) == spec.keys()
 
+    def test_the_time_of_day_key_recovers_every_sampled_microsecond_exactly(self):
+        """anchor (float seconds from midnight) -> integer ns, and elapsed (float difference) -> integer ns: no sampled clock reading is off by even 1 ns."""
+        import random
+        rng = random.Random(20261206)
+        clocks = [0, 1, 999_999, 43_200_000_000, 86_399_999_999] + [rng.randrange(86_400_000_000) for _ in range(40_000)]
+        for clock in clocks:
+            assert canonical.time_of_day_origin_ns(oracle_a._seconds_from_midnight(clock)) == clock * 1000
+        for _ in range(20_000):
+            first = rng.randrange(0, 80_000_000_000)
+            later = first + rng.randrange(0, 5_000_000_000)                            # up to 5000 s later, whole microseconds
+            anchor = oracle_a._seconds_from_midnight(first)
+            elapsed = oracle_a._seconds_from_midnight(later) - anchor
+            assert canonical.time_of_day_key(anchor, elapsed) == later * 1000
+
     def test_a_non_rollover_backward_step_stays_negative(self):
         spec = TimeOfDaySpec("t", (86_398_500_000, 86_399_500_000, 3_000_000))
         assert spec.retained().elapsed[2] < 0                                  # never reinterpreted as a rollover; S4 refuses such an axis

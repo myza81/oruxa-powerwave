@@ -9,9 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — Slice S5a-0 in progress: S5 decisions recorded, validation foundation being built (2026-12-06)
+## Table Page Redesign — Slice S5a-0 complete locally: engineering readiness and validation foundation (2026-12-06)
 
-[DECISION] The owner approved the S5 governing principles and policies (shared Waveform / Table timestamp authority; Policy C for duplicate keys; Option A canonical precision; authority-based eligibility; invalid / fallback timestamps never authoritative; independent per-mode state; Time-of-Day groups eligible; elapsed-only independent) and authorised S5a-0 only: [DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised). Branch `feature/table-s5a0-readiness-20261206` (worktree `oruxa-powerwave-table-s5a0`) from the corrected S4 lineage `84477d3`. Nothing production, pushed, merged or deployed; S5a-1 needs separate authorisation.
+[DECISION] The owner approved the S5 governing principles and policies and authorised S5a-0 only ([DEC-221 Amendment 8](DECISIONS.md#amendment-8-2026-12-06-slice-s5a-0--s5-governing-principles-and-policies-approved-s5a-0-engineering-readiness-and-independent-validation-foundation-authorised)).
+
+[DONE] Branch `feature/table-s5a0-readiness-20261206` (from the corrected S4 lineage `84477d3`): independent Oracle A (source truth) and Oracle B (canonical synchronisation truth), deterministic fixtures A–J, seeded property tests with mutation checks, a pinned synthetic seven-recorder benchmark fixture, the importer provenance and fallback-timestamp assessment, a time-of-day key assessment, a proposed identity and lifecycle contract, a transport contract and a measured union-architecture comparison, and the reconstructed DEC-222 confidentiality scan. 588 new tests pass (23 skips by design); 693 existing timestamp, Time Group, Table and importer tests pass. **No production code changed.** Record: [TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md). Nothing pushed, merged or deployed.
+
+[OPEN] Verdict READY WITH CONDITIONS for S5a-1, which is **not authorised**: owner decisions U-1 (inactive bridge with a non-authoritative anchor), U-2 (BEN5K interim eligibility), U-3 (Excel numeric-date resolution), U-4 (union architecture) and U-6 (group spanning more than 104 days), and approval of the identity / lifecycle and transport contracts.
 
 ## Table Page Redesign — Slice S4 closed with conditions; UAT-002 applied locally (2026-12-06)
 

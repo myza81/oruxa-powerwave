@@ -1,0 +1,244 @@
+"""Pre-publication confidentiality scan (DEC-222; checklist items 1 and 4 of docs/project-memory/PUBLICATION_CONFIDENTIALITY.md).
+
+Scans EVERYTHING a push of a commit range would send: every commit message and every line each commit ADDS (so every file version, not only the
+final tree; a later deletion does not hide anything), and lists added binary files for the provenance review the checklist requires. It reports
+WHERE (commit, file, line, rule) and HOW MANY -- it NEVER prints the matched text, so the scan output is itself safe to keep and to paste.
+
+Two sources of rules:
+
+* built in, generic: local user / drive paths, e-mail addresses, private network addresses, credential shapes (token prefixes, private-key armor),
+  and common cloud-storage path fragments;
+* PRIVATE, read at run time and never committed or printed: a deny-list of owner identifiers (recorder / substation / circuit / event identifiers,
+  file stems, organisational names, local user names). Supply it with `--denylist FILE` (one term per line, `#` comments), with
+  `--reference-config FILE` (the private `table_reference_recordings.json`: its `stem` and `label` values are used), or by pointing the environment
+  variable PUBLICATION_SCAN_DENYLIST at a file. The scan refuses to run when it was given no private source unless `--no-private` is passed (so a
+  forgotten deny-list is a visible decision, not a silent pass).
+
+Usage (from the repository root):
+
+    python scripts/publication_confidentiality_scan.py --range origin/main..HEAD --denylist <private file>
+    python scripts/publication_confidentiality_scan.py --self-test
+
+`--baseline REV` implements checklist item 6 (newly introduced exposure versus information already reachable through the public history): a private
+term that already occurs in the tree of REV is reported once, as "already public in the baseline", and is not a finding; only a term ABSENT from the
+baseline that appears in newly added text is a finding. Generic rules are never baselined. The scanner's own source file is exempt from the generic rules only (it contains the patterns and synthetic self-test strings).
+
+Exit status 0: no findings; 1: findings; 2: usage or environment error. Matching is case-insensitive for deny-list terms and respects word
+boundaries only for terms of four characters or fewer (short identifiers must not match inside ordinary words).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+GENERIC_RULES: dict[str, re.Pattern[str]] = {
+    "windows-user-profile-path": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"']+", re.I),
+    "unix-home-path": re.compile(r"(?:/Users|/home)/[A-Za-z0-9._-]+/", re.I),
+    "drive-absolute-path": re.compile(r"\b[A-Za-z]:\\[A-Za-z0-9 _.-]{2,}\\"),
+    "cloud-storage-path": re.compile(r"OneDrive\s*-|SharePoint|Dropbox|Google Drive", re.I),
+    "email-address": re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
+    "private-network-address": re.compile(r"\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"),
+    "github-token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
+    "aws-access-key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    "private-key-armor": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "credential-assignment": re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*[\"']?[^\s\"',]{6,}"),
+}
+
+# strings that look like a rule hit but are the public, intended form (kept narrow and named)
+# The scanner necessarily contains its own rule patterns and synthetic self-test strings; its GENERIC findings are exempt (the private deny-list still applies).
+SELF_PATH = "scripts/publication_confidentiality_scan.py"
+ALLOWED_EMAIL_SUFFIXES = ("noreply@anthropic.com", "@example.com", "@example.org")
+BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".xlsx", ".xls", ".dat", ".cfg", ".ben", ".zip", ".woff", ".woff2", ".ico", ".mp4"}
+
+
+def git(*args: str) -> str:
+    result = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} failed: {result.stderr.strip()[:200]}")
+    return result.stdout
+
+
+def load_denylist(paths: list[str], reference_configs: list[str]) -> list[str]:
+    terms: list[str] = []
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                terms.append(line)
+    for path in reference_configs:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        for entry in (data.get("recordings") or {}).values():
+            for key in ("stem", "label"):
+                value = entry.get(key)
+                if isinstance(value, str) and value.strip() and not value.startswith("<"):
+                    terms.append(value.strip())
+    seen, unique = set(), []
+    for term in terms:
+        if term.lower() not in seen:
+            seen.add(term.lower())
+            unique.append(term)
+    return unique
+
+
+def terms_present_in_tree(terms: list[str], revision: str) -> set[int]:
+    """Indices (0-based) of the terms that occur anywhere in the text files of the tree of `revision` (case-insensitive substring), by streaming
+    `git archive` once instead of running one search per term."""
+    import tarfile
+    lowered = [t.lower() for t in terms]
+    present: set[int] = set()
+    archive = subprocess.Popen(["git", "archive", "--format=tar", revision], stdout=subprocess.PIPE)
+    try:
+        with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+            for member in tar:
+                if not member.isfile() or member.size > 20_000_000:
+                    continue
+                data = tar.extractfile(member).read()
+                if bytes(1) in data[:8192]:
+                    continue
+                text = data.decode("utf-8", errors="ignore").lower()
+                for index, term in enumerate(lowered):
+                    if index not in present and term in text:
+                        present.add(index)
+    finally:
+        archive.stdout.close()
+        archive.wait()
+    return present
+
+
+def compile_denylist(terms: list[str]) -> list[tuple[int, re.Pattern[str]]]:
+    compiled = []
+    for index, term in enumerate(terms):
+        body = re.escape(term)
+        pattern = rf"\b{body}\b" if len(term) <= 4 else body
+        compiled.append((index, re.compile(pattern, re.I)))
+    return compiled
+
+
+def scan_text(text: str, deny: list[tuple[int, re.Pattern[str]]], *, generic: bool = True) -> Counter:
+    hits: Counter = Counter()
+    for rule, pattern in (GENERIC_RULES.items() if generic else ()):
+        for match in pattern.finditer(text):
+            if rule == "email-address" and match.group(0).lower().endswith(ALLOWED_EMAIL_SUFFIXES):
+                continue
+            hits[rule] += 1
+    for index, pattern in deny:
+        if pattern.search(text):
+            hits[f"deny-list-term-{index + 1}"] += 1            # the INDEX, never the term
+    return hits
+
+
+def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]]) -> tuple[list[str], list[str], int]:
+    findings: list[str] = []
+    binaries: list[str] = []
+    commits = git("rev-list", "--reverse", commit_range).split()
+    for sha in commits:
+        message = git("show", "-s", "--format=%B", sha)
+        for rule, n in scan_text(message, deny).items():
+            findings.append(f"{sha[:8]} <commit message> {rule} x{n}")
+        names = git("diff-tree", "--no-commit-id", "--name-status", "-r", "--root", sha).splitlines()
+        for entry in names:
+            status, _, name = entry.partition("\t")
+            if status[:1] in "AM":
+                for rule, n in scan_text(name, deny).items():
+                    findings.append(f"{sha[:8]} <file name {name}> {rule} x{n}")
+                if Path(name).suffix.lower() in BINARY_SUFFIXES:
+                    binaries.append(f"{sha[:8]} {status} {name}")
+        patch = git("show", "--format=", "-U0", "--no-color", sha)
+        current = ""
+        line_no = 0
+        for raw in patch.splitlines():
+            if raw.startswith("+++ b/"):
+                current = raw[6:]
+            elif raw.startswith("@@"):
+                m = re.search(r"\+(\d+)", raw)
+                line_no = int(m.group(1)) - 1 if m else 0
+            elif raw.startswith("+") and not raw.startswith("+++"):
+                line_no += 1
+                for rule, n in scan_text(raw[1:], deny, generic=current != SELF_PATH).items():
+                    findings.append(f"{sha[:8]} {current}:{line_no} {rule} x{n}")
+    return findings, binaries, len(commits)
+
+
+def self_test() -> int:
+    deny = compile_denylist(["ZZ", "SYNTHETICSTEM"])
+    cases = {
+        "windows-user-profile-path": "see C:\\Users\\someone\\Desktop\\x",
+        "drive-absolute-path": "D:\\Some Folder\\sub\\file",
+        "email-address": "mail a.person@company.org now",
+        "private-network-address": "host 10.1.2.3 here",
+        "github-token": "token ghp_" + "a" * 36,
+        "private-key-armor": "-----BEGIN RSA PRIVATE KEY-----",
+        "credential-assignment": "password = hunter2hunter2",
+        "deny-list-term-2": "uses synthetic" + "stem in a name",
+        "deny-list-term-1": "the ZZ recorder",
+    }
+    failed = []
+    for expected, text in cases.items():
+        if expected not in scan_text(text, deny):
+            failed.append(expected)
+    clean = scan_text("Co-Authored-By: Claude <noreply@anthropic.com> and the word buzz and relative paths backend/tests/x.py", deny)
+    if clean:
+        failed.append(f"false positive: {sorted(clean)}")
+    if failed:
+        print("self-test FAILED:", failed)
+        return 1
+    print(f"self-test passed: {len(cases)} detection cases and one clean case")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--range", dest="commit_range")
+    parser.add_argument("--denylist", action="append", default=[])
+    parser.add_argument("--reference-config", action="append", default=[])
+    parser.add_argument("--no-private", action="store_true")
+    parser.add_argument("--baseline", help="revision whose tree is already public; private terms found there are reported separately, not as findings")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    if not args.commit_range:
+        parser.error("--range is required (for example origin/main..HEAD)")
+    env_list = os.environ.get("PUBLICATION_SCAN_DENYLIST")
+    if env_list:
+        args.denylist.append(env_list)
+    if not (args.denylist or args.reference_config or args.no_private):
+        print("no private deny-list supplied: pass --denylist / --reference-config (or PUBLICATION_SCAN_DENYLIST), or --no-private to scan generic rules only", file=sys.stderr)
+        return 2
+    terms = load_denylist(args.denylist, args.reference_config)
+    deny = compile_denylist(terms)
+    findings, binaries, commits = scan_range(args.commit_range, deny)
+    already_public: Counter = Counter()
+    if args.baseline and terms:
+        public = {f"deny-list-term-{i + 1}" for i in terms_present_in_tree(terms, args.baseline)}
+        kept = []
+        for line in findings:
+            rule = line.split()[2] if "<" not in line.split(None, 2)[1][:1] else line.split()[-2]
+            tail = line.rsplit(" ", 2)
+            rule = tail[-2]
+            if rule in public:
+                already_public[rule] += 1
+            else:
+                kept.append(line)
+        findings = kept
+    print(f"range {args.commit_range}: {commits} commits scanned; {len(terms)} private deny-list terms (not shown); generic rules {len(GENERIC_RULES)}")
+    if args.baseline:
+        print(f"already public in baseline {args.baseline} (not findings): {len(already_public)} distinct private terms, {sum(already_public.values())} occurrences in new lines")
+    for line in findings:
+        print("FINDING", line)
+    print(f"binary files added or modified (review their provenance and metadata): {len(binaries)}")
+    for line in binaries:
+        print("BINARY", line)
+    print(f"result: {'FINDINGS' if findings else 'no findings'} ({len(findings)})")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

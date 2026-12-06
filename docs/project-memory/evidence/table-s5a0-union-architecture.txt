@@ -1,0 +1,56 @@
+Table S5a-0 union-architecture comparison (DIAGNOSTIC PROTOTYPES, synthetic fixture)
+environment: Windows 11 AMD64, python 3.12.10, numpy 2.4.6, 14 logical CPUs, single process, warm file cache; timings are medians of 5 runs
+seed=20261206 members=7 native_rows=228976 union_rows=223883 coincident_rows=5093 missing_cells(1 column each)=1338205
+
+=== scale 1: 7 recordings, 228,976 native rows, 223,883 union rows, 5,093 shared keys ===
+member key arrays (exist already as the recordings' own time axes, int64): 1.8 MB
+O1 dense     build     183.3 ms   resident      8.06 MB   build peak (python-tracked)       9.0 MB
+O2 sparse    build      16.3 ms   resident      0.92 MB   build peak (python-tracked)      13.0 MB
+O3 implicit  build      31.7 ms   resident      0.09 MB   build peak (python-tracked)       4.3 MB
+window of 200 union rows, median ms (all three agree row for row):
+  first window (rows 0..200)         O1    0.001   O2    0.754   O3    1.450
+  middle window                      O1    0.001   O2    0.520   O3    1.099
+  distant window (last 200 rows)     O1    0.001   O2    0.447   O3    0.661
+  random-access window O1:    0.001 ms
+  random-access window O2:    0.491 ms
+  random-access window O3:    0.891 ms
+
+=== scale 10: 7 recordings, 2,289,760 native rows, 2,238,830 union rows, 50,930 shared keys ===
+member key arrays (exist already as the recordings' own time axes, int64): 18.3 MB
+O1 dense     build    2799.4 ms   resident     80.60 MB   build peak (python-tracked)      80.8 MB
+O2 sparse    build     139.2 ms   resident      9.16 MB   build peak (python-tracked)     130.1 MB
+O3 implicit  build     281.1 ms   resident      0.87 MB   build peak (python-tracked)      42.8 MB
+window of 200 union rows, median ms (all three agree row for row):
+  first window (rows 0..200)         O1    0.001   O2    4.553   O3    1.042
+  middle window                      O1    0.001   O2    4.283   O3    0.728
+  distant window (last 200 rows)     O1    0.001   O2    5.918   O3    0.691
+  random-access window O1:    0.001 ms
+  random-access window O2:    4.920 ms
+  random-access window O3:    0.919 ms
+
+=== scale 30: 7 recordings, 6,869,280 native rows, 6,716,490 union rows, 152,790 shared keys ===
+member key arrays (exist already as the recordings' own time axes, int64): 55.0 MB
+O1 dense     build    8869.8 ms   resident    241.79 MB   build peak (python-tracked)     242.5 MB
+O2 sparse    build     443.3 ms   resident     27.48 MB   build peak (python-tracked)     390.3 MB
+O3 implicit  build     823.5 ms   resident      2.60 MB   build peak (python-tracked)     128.4 MB
+window of 200 union rows, median ms (all three agree row for row):
+  first window (rows 0..200)         O1    0.001   O2   14.778   O3    1.046
+  middle window                      O1    0.001   O2   14.704   O3    0.768
+  distant window (last 200 rows)     O1    0.001   O2   13.093   O3    0.811
+  random-access window O1:    0.002 ms
+  random-access window O2:   13.259 ms
+  random-access window O3:    1.021 ms
+
+=== membership change: a seventh recording joins a six-recording group (scale 1) ===
+  full rebuild O1 dense       148.0 ms
+  full rebuild O2 sparse        9.7 ms
+  O3 implicit: new shared keys only (6 pairwise intersections with the new member)        3.6 ms
+  adding a channel of an already participating recording: no union work in any option (the union depends on timestamps only)
+
+=== resident-memory projection (formula, not measurement) ===
+  O1 = U*8 + M*U*4   O2 = sum(N_m)*4   O3 = C*(8+8+1);  M recordings, U union rows, C shared keys; the fixture's shared-key ratio (5,093 of 228,976 rows)
+  fixture                    union      223,883  O1        8.1 MB   O2       0.9 MB   O3     0.09 MB
+  10x                        union    2,238,830  O1       80.6 MB   O2       9.2 MB   O3     0.87 MB
+  100x                       union   22,388,300  O1      806.0 MB   O2      91.6 MB   O3     8.66 MB
+  fixture, 4 groups cached   union      223,883  O1       32.2 MB   O2       3.7 MB   O3     0.35 MB
+  100x, 4 groups cached      union   22,388,300  O1     3223.9 MB   O2     366.4 MB   O3    34.63 MB
