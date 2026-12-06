@@ -12,6 +12,16 @@ Last updated: **2026-12-06** — Table Page Redesign Slice S4 implemented locall
 
 ---
 
+## Table Page Redesign — S4 closure and UAT-002 (2026-12-06)
+
+[DONE] Owner S4 UAT passed; UAT-002 (toolbar timezone label removed, header kept) implemented locally on `feature/table-s4-uat-cosmetic-01-20261206` and verified (focused browser 79 passed; backend guards 75 passed). Record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md). Local, unpushed; DEV unchanged.
+
+[DECISION] Publishing UAT-002 or starting S5 needs explicit owner approval. IC03 Calculated Channels and the paused Timestamp Display Standardisation work are untouched; no shared timestamp authority was modified.
+
+- Open item for approval: Timestamp header stale after a display-timezone change (`table-grid.js:376`); proposed fix in the record, section C.
+- Gotchas: with the default ports held by other sessions, run Playwright as `PW_BACKEND_PORT=8200 PW_FRONTEND_PORT=8102 CORS_ORIGINS="http://127.0.0.1:8102,http://localhost:8102"` -- without `CORS_ORIGINS` every upload hangs and each test times out at 30 s; do not wrap the run in `timeout` (it truncates the report).
+- [NEXT] S5 plan ready for owner decisions: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md).
+
 ## Table Page Redesign — Slice S4 (2026-12-06)
 
 [DONE] S4 implemented locally on `feature/table-s4-time-controls-20261206` (worktree beside the publication clone, on `80f0f28`); local, unpushed. Record: [TABLE_PAGE_REDESIGN_S4_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_2026-12-06.md). Verdict COMPLETE WITH CONDITIONS.

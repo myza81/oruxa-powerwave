@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Table Page Redesign — Slice S4 closed with conditions; UAT-002 applied locally (2026-12-06)
+
+[DECISION] The owner passed S4 UAT (including Time Range and Go to Time) and approved UAT-002: the redundant timezone label beside Reset in every table's Time Range toolbar is removed; the Timestamp column header keeps the zone ([DEC-221 Amendment 6](DECISIONS.md#amendment-6-2026-12-06-slice-s4-closure--s4-owner-uat-passed-uat-002-approved-redundant-timezone-label-removed-from-the-per-table-toolbar)). No further dedicated owner UAT is required for it.
+
+[DONE] Implemented and verified locally on `feature/table-s4-uat-cosmetic-01-20261206` (from `4db7cd9`); focused S4 browser set 79 passed, S4 backend guards 75 passed. Record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md). Nothing pushed, merged or deployed; DEV runs `4db7cd9` (without UAT-002).
+
+[OPEN] The Timestamp header does not refresh when the display timezone changes (pre-existing; reported with a one-comparison fix, awaiting owner approval). Next slice: S5 synchronised tables, planned but **not authorised**: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md); its gates (O-1 collision and precision handling, filter transfer, Time-of-Day synchronisation, oracle fixture) are open.
+
 ## Table Page Redesign — Slice S4 implemented locally: per-table time controls (2026-12-06)
 
 [BUILT] Branch `feature/table-s4-time-controls-20261206` on the sanitised baseline `80f0f28` (`uat/dev-table-s3-20261205`). **Nothing pushed, merged or deployed**; DEV still runs the accepted S3 candidate. The owner passed S3 UAT (O-4 closed, practical O-10 acceptance for the tested workload) and approved UAT-001 (vertical gridlines on every data column, separate commit) and a revised toolbar architecture: the workspace keeps only Synchronise; every table has its own From / To / Apply / Reset, Go to Time and (disabled) Export. Per-table Time Range, Reset and Go to Time work in the table's own time basis (absolute in the display timezone, Time-of-Day, elapsed) on additive `table-range` / `table-nearest` endpoints (binary search on the native integer-nanosecond axis). Backend 17,681 passed / 411 skipped / 0 failed; full browser 2,158 passed / 24 skipped / 8 failed (7 known baseline + 1 known intermittent). Record: [TABLE_PAGE_REDESIGN_S4_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_2026-12-06.md); contract: [specification](TABLE_PAGE_DESIGN_SPECIFICATION.md) sections 16–17.

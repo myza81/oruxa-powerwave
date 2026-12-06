@@ -114,3 +114,10 @@ def test_the_backend_service_is_additive_and_stays_off_the_protected_legacy_tabl
     # the endpoints read; none of them writes a recording
     source = SERVICE.read_text(encoding="utf-8")
     assert not re.search(r"\.waveform_data\s*(\[[^\]]*\]\s*)?=[^=]|\.loc\[|\.iloc\[[^\]]*\]\s*=", source)
+
+
+def test_the_toolbar_carries_no_duplicate_timezone_label_beside_reset() -> None:
+    """UAT-002: the time basis (zone, Time of day, Elapsed) is stated once, under the Timestamp column header, not again in the toolbar."""
+    assert "ww-tp-time-basis" not in TIME_JS.read_text(encoding="utf-8")
+    assert "ww-tp-time-basis" not in TABLE_CSS.read_text(encoding="utf-8")
+    assert 'data-role="basis"' not in TIME_JS.read_text(encoding="utf-8")

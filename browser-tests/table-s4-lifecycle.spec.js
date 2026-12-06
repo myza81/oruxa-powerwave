@@ -79,7 +79,8 @@ const rowAt = (page, native, index = 0) => H.section(page, index).evaluate((el, 
 test.describe("elapsed-only and unverified-clock tables", () => {
   test("take elapsed seconds, name their basis, and filter and navigate in it", async ({ page }) => {
     const { errors } = await open(page, { kind: "elapsed", total: 1000, digits: 4 });
-    await expect(H.section(page).locator('[data-role="basis"]')).toHaveText("Elapsed (s) · clock unverified");
+    await expect(H.section(page).locator('thead th[data-column="timestamp"] .ww-tp-col-sub')).toHaveText("Elapsed (s) · clock unverified");   // named once, under the Timestamp header
+    await expect(H.section(page).locator(".ww-tp-table-toolbar .ww-tp-time-basis, [data-role=\"basis\"]")).toHaveCount(0);
     await expect(input(page, "from")).toHaveAttribute("placeholder", "seconds, e.g. 0.125");
     await expect(input(page, "from")).toHaveValue("0.0000");                         // every box carries the recording's own digit count
     await expect(input(page, "to")).toHaveValue("0.1998");                           // row 999 * 200 us
@@ -113,7 +114,8 @@ test.describe("Time-of-Day tables", () => {
 
   test("show the clock without a date and filter across midnight in native chronology", async ({ page }) => {
     await open(page, TOD);
-    await expect(H.section(page).locator('[data-role="basis"]')).toHaveText("Time of day");
+    await expect(H.section(page).locator('thead th[data-column="timestamp"] .ww-tp-col-sub')).toContainText("Time of day");
+    await expect(H.section(page).locator(".ww-tp-table-toolbar .ww-tp-time-basis, [data-role=\"basis\"]")).toHaveCount(0);
     await expect(input(page, "from")).toHaveValue("23:59:50.0");
     await expect(input(page, "to")).toHaveValue("00:00:09.9");
     await expect(input(page, "from")).toHaveAttribute("placeholder", "HH:mm:ss.ffffff");

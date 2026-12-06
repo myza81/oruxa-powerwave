@@ -146,7 +146,6 @@ function wwTpTimeToolbarHtml() {
         '<input type="text" class="ww-tp-time-input" data-role="to" autocomplete="off" spellcheck="false" disabled></label>' +
         '<button type="button" data-action="apply" disabled>Apply</button>' +
         '<button type="button" data-action="reset" disabled>Reset</button>' +
-        '<span class="ww-tp-time-basis" data-role="basis"></span>' +
         '</div>' +
         '<span class="ww-tp-toolbar-spacer"></span>' +
         '<div class="ww-tp-goto-wrap">' +
@@ -170,7 +169,7 @@ function wwTpTimeNewState(tableId, section) {
     return {
         tableId, section, live: true,
         refs: {
-            from: ref("from"), to: ref("to"), basis: ref("basis"), note: ref("note"), gotoInput: ref("goto-input"), gotoLabel: ref("goto-label"),
+            from: ref("from"), to: ref("to"), note: ref("note"), gotoInput: ref("goto-input"), gotoLabel: ref("goto-label"),
             gotoError: ref("goto-error"), popover: section.querySelector(".ww-tp-goto"),
             apply: section.querySelector('[data-action="apply"]'), reset: section.querySelector('[data-action="reset"]'),
             goto: section.querySelector('[data-action="goto"]'), export: section.querySelector('[data-action="export"]'),
@@ -506,8 +505,6 @@ function wwTpTimeSync(state, options) {
     state.section.setAttribute("data-time-kind", meta ? meta.kind : "");
     state.section.setAttribute("data-time-filter", state.applied ? "applied" : "none");
     state.section.setAttribute("data-time-state", !meta ? "waiting" : usable ? "ready" : "unavailable");
-    refs.basis.textContent = basis ? basis.label : "";
-    refs.basis.title = basis ? basis.title : "";
     refs.gotoLabel.textContent = basis ? "Time (" + basis.label + ")" : "Time";
 
     for (const role of ["from", "to"]) {

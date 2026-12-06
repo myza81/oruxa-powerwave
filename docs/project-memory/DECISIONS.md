@@ -30143,6 +30143,18 @@ Remaining open decisions: O-1 collision and unsupported-precision handling befor
 
 Record: [TABLE_PAGE_REDESIGN_S4_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_2026-12-06.md); [TABLE_PAGE_DESIGN_SPECIFICATION.md](TABLE_PAGE_DESIGN_SPECIFICATION.md) section 16. Related: DEC-122, DEC-220 Amendment 1, DEC-221 Amendments 1–4, DEC-222.
 
+### Amendment 6 (2026-12-06, Slice S4 closure) — S4 owner UAT passed; UAT-002 approved (redundant timezone label removed from the per-table toolbar)
+
+Source: owner instruction "Table — Final UAT Acceptance and Minor Cosmetic Refinement" (2026-12-06). Historical records (DEC-221, Amendments 1–5) are preserved unchanged; this amendment supersedes only what it names.
+
+- **`[DECISION]` S4 owner UAT verdict: PASS**, including the per-table Time Range and Go to Time functionality. No additional dedicated owner UAT is required for UAT-002 provided the focused verification passes.
+- **`[DECISION]` UAT-002 — presentation-only.** The time-basis label (the display timezone for an absolute table; `Time of day` or `Elapsed (s)` for the others) beside the Reset button of each table's Time Range toolbar is removed in every table regardless of the number of selected channels or recordings. The principle: no redundant metadata within one card. The basis stays stated once, under the Timestamp column header (unchanged). Unchanged: timestamp interpretation and conversion, the shared timestamp presentation authority, the header metadata, Time Range, Apply, Reset, Go to Time, sample selection and navigation, layout and scrolling, every engineering value.
+- **`[FACT]` as implemented** (record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md)): the `ww-tp-time-basis` element, its two writes in `table-time.js` and its CSS rule are removed; the From / To / Go to Time input `aria-label`s and the Go to Time popover label still name the basis, which are different surfaces and were not part of the instruction.
+- **`[OPEN]` found during verification, reported not changed:** the Timestamp header keeps the zone it was drawn in after a display-timezone change (`table-grid.js` `wwTpGridUpdateTimeHeader` returns early while the metadata object is unchanged). It predates UAT-002 and was previously masked by the toolbar label. Proposed fix: key the early return on the metadata and the display timezone. Awaiting owner approval (the header was excluded from this change). See the record, section C.
+- **`[OPEN]`** (unchanged by this amendment): O-1 collision and unsupported-precision handling before S5; filter transfer between independent and synchronised tables; O-7 for synchronising Time-of-Day groups; Firefox / Safari; the provisional 240 px minimum table height. The next slice, S5, is planned but **not authorised**: [TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md).
+
+Record: [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md). Related: DEC-122, DEC-220 Amendment 1, DEC-221 Amendment 5, DEC-222.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.

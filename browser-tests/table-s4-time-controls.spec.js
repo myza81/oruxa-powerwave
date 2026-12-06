@@ -92,8 +92,9 @@ test.describe("the initial state of a table", () => {
     await expect(button(page, "reset")).toBeDisabled();
     await expect(note(page)).toBeHidden();
     expect((await state(page)).applied).toBeNull();
-    // the time basis is named in the controls
-    await expect(H.section(page).locator('[data-role="basis"]')).toHaveText("Asia/Kuala_Lumpur");
+    // UAT-002: the timezone is stated once, under the Timestamp header; the toolbar carries no duplicate label beside Reset
+    await expect(H.section(page).locator(".ww-tp-table-toolbar .ww-tp-time-basis, [data-role=\"basis\"]")).toHaveCount(0);
+    await expect(H.section(page).locator('thead th[data-column="timestamp"] .ww-tp-col-sub')).toContainText("Asia/Kuala_Lumpur");
     await expect(input(page, "from")).toHaveAttribute("placeholder", "YYYY-MM-DD HH:mm:ss.ffffff");
     await shot(H.section(page), "time-initial-absolute.png");
   });
@@ -564,7 +565,8 @@ test.describe("the display timezone and the time reference", () => {
     await expect(input(page, "from")).toHaveValue("2026-03-06 02:05:00." + shortClock(100).split(".")[1]);   // the same instant, 8 hours earlier on the clock
     expect(await shown(page)).toBe("101");
     expect((await state(page)).applied).toMatchObject({ rowStart: 100, rowEnd: 201 });
-    await expect(H.section(page).locator('[data-role="basis"]')).toHaveText("UTC");
+    // (the Timestamp header is not asserted here: it keeps the zone it was drawn in until the metadata changes -- a pre-existing S3 behaviour, reported separately)
+    await expect(H.section(page).locator(".ww-tp-table-toolbar .ww-tp-time-basis, [data-role=\"basis\"]")).toHaveCount(0);
   });
 
   test("a changed time reference clears the range explicitly; it is not reinterpreted", async ({ page }) => {

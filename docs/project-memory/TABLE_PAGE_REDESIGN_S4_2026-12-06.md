@@ -6,7 +6,7 @@ sanitised publication lineage `uat/dev-table-s3-20261205` @ `80f0f282404ab22405b
 [DEC-222](DECISIONS.md#dec-222--publication-confidentiality-owner-recordings-and-recording-derived-evidence-are-private-by-default).
 Contract: [TABLE_PAGE_DESIGN_SPECIFICATION.md](TABLE_PAGE_DESIGN_SPECIFICATION.md) sections 15, 16 and 17.
 
-**Status:** implemented locally and committed on the branch; nothing pushed, merged or deployed (DEV still runs the accepted S3 candidate). Verdict: section S.
+**Status:** implemented locally and committed on the branch; nothing pushed, merged or deployed (DEV still runs the accepted S3 candidate). Verdict: section S. **Later the same day:** published as `4db7cd9` and deployed to DEV; the owner passed UAT and approved UAT-002 — see [TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md](TABLE_PAGE_REDESIGN_S4_UAT002_2026-12-06.md).
 
 ## A. Repository readiness
 
