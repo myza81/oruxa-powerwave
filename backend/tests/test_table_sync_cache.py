@@ -180,6 +180,47 @@ class TestSingleFlight:
         stats = cache.stats()
         assert stats["builds"] == 1 and stats["single_flight_waits"] >= 1 and stats["builds_running"] == 0 and stats["building_bytes"] == 0
 
+    def test_requests_for_one_key_that_wait_for_a_build_slot_still_build_it_once(self):
+        # the slot is held by another group's slow build; four requests for the SAME key queue for it. They must share one build, not start four.
+        cache = TableSyncCache(limits(max_builds=1, transient_budget_mb=64, queue_timeout_s=10))
+        started, release, builds, states = threading.Event(), threading.Event(), [], []
+
+        def slow():
+            started.set()
+            assert release.wait(10)
+            return object(), MIB
+
+        holder = threading.Thread(target=lambda: get(cache, key(group="holder"), (Frame(),), build=slow).release())
+        holder.start()
+        assert started.wait(5)
+        frames = (Frame(),)
+
+        def worker():
+            with get(cache, key(group="shared"), frames, build=lambda: builds.append(1) or (object(), MIB)) as lease:
+                states.append(lease.state)
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        [t.start() for t in threads]
+        time.sleep(0.3)
+        release.set()
+        [t.join(10) for t in threads]
+        holder.join(10)
+        assert len(builds) == 1 and sorted(states) == ["built", "hit", "hit", "hit"]
+        assert cache.stats()["builds"] == 2 and cache.stats()["slot_evictions"] == 0
+
+    def test_a_builder_that_gives_up_waiting_lets_the_next_request_try_instead_of_wedging_the_key(self):
+        cache = TableSyncCache(limits(max_builds=1, transient_budget_mb=64, queue_timeout_s=0.2))
+        started, release = threading.Event(), threading.Event()
+        holder = threading.Thread(target=lambda: get(cache, key(group="holder"), (Frame(),), build=lambda: (started.set(), release.wait(10), (object(), MIB))[2]).release())
+        holder.start()
+        assert started.wait(5)
+        with pytest.raises(TableSyncBusyError):
+            get(cache, key(group="k"), (Frame(),))
+        release.set()
+        holder.join(10)
+        with get(cache, key(group="k"), (Frame(),)) as lease:
+            assert lease.state == "built"
+        assert cache.stats()["builds_running"] == 0
+
     def test_a_deterministic_refusal_reaches_every_waiter_without_rebuilding(self):
         cache, frames = TableSyncCache(limits(queue_timeout_s=5)), (Frame(),)
         gate, outcomes, builds = threading.Event(), [], []

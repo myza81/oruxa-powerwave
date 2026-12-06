@@ -34,7 +34,6 @@ from typing import Any, Callable
 
 from app.config import TableSyncLimits
 from app.services.errors import (
-    ImportServiceError,
     TableGroupRevisionChangedError,
     TableSyncBusyError,
     TableSyncResourceLimitError,
@@ -157,25 +156,33 @@ class TableSyncCache:
                         raise TableSyncBusyError("The synchronised table is still being prepared for another request. Try again shortly.",
                                                  retry_after_s=_RETRY_AFTER_S)
                     self._cond.wait(remaining)
-                if flight.error is not None and isinstance(flight.error, ImportServiceError):
-                    raise flight.error
-            # we are the builder: admission, then the reservation of the transient memory
+                if isinstance(flight.error, TableSyncResourceLimitError):
+                    raise flight.error                       # deterministic: the same inputs would be refused again
+            # we are the builder. The flight is registered BEFORE any wait (a wait releases the lock), so another request for the same key
+            # waits for this one instead of starting a second build of the same index.
             self._counters["misses"] += 1
-            self._admit(retained_estimate)
-            while self._builds_running >= self.limits.max_builds or self._building + self._orphan + peak_estimate > self.limits.transient_budget_bytes:
-                if peak_estimate > self.limits.transient_budget_bytes:
-                    self._counters["resource_refusals"] += 1
-                    raise TableSyncResourceLimitError(
-                        f"Preparing this synchronised table needs about {peak_estimate // (1024 * 1024)} MiB of working memory; "
-                        f"the limit is {self.limits.transient_budget_mb} MiB.")
-                remaining = deadline - self._clock()
-                if remaining <= 0:
-                    self._counters["busy_refusals"] += 1
-                    raise TableSyncBusyError("The synchronised-table working memory is in use by other requests. Try again shortly.",
-                                             retry_after_s=_RETRY_AFTER_S)
-                self._cond.wait(remaining)
             flight = _Flight()
             self._flights[key] = flight
+            try:
+                self._admit(retained_estimate)
+                while self._builds_running >= self.limits.max_builds or self._building + self._orphan + peak_estimate > self.limits.transient_budget_bytes:
+                    if peak_estimate > self.limits.transient_budget_bytes:
+                        self._counters["resource_refusals"] += 1
+                        raise TableSyncResourceLimitError(
+                            f"Preparing this synchronised table needs about {peak_estimate // (1024 * 1024)} MiB of working memory; "
+                            f"the limit is {self.limits.transient_budget_mb} MiB.")
+                    remaining = deadline - self._clock()
+                    if remaining <= 0:
+                        self._counters["busy_refusals"] += 1
+                        raise TableSyncBusyError("The synchronised-table working memory is in use by other requests. Try again shortly.",
+                                                 retry_after_s=_RETRY_AFTER_S)
+                    self._cond.wait(remaining)
+            except BaseException as exc:
+                flight.done = True
+                flight.error = exc
+                self._flights.pop(key, None)
+                self._cond.notify_all()
+                raise
             self._builds_running += 1
             self._building += peak_estimate
             self._counters["peak_building_bytes"] = max(self._counters["peak_building_bytes"], self._building)
