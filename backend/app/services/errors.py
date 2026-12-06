@@ -1541,3 +1541,56 @@ class TableTimeOutsideCoverageError(ImportServiceError):
     """A Time-of-Day clock value does not occur anywhere within the recording's native time coverage."""
 
     code = "table_time_outside_coverage"
+
+# Table Page Redesign S5a-1 (synchronised tables, backend). Additive codes; no existing code is changed.
+class TableGroupNotFoundError(ImportServiceError):
+    """The requested Time Group does not exist in this workspace (it may have changed or been removed)."""
+
+    code = "table_group_not_found"
+
+
+class TableGroupParticipantInvalidError(ImportServiceError):
+    """A declared participant is not a member of the Time Group, is declared twice, has no active channel, or the declared set is too large."""
+
+    code = "table_group_participant_invalid"
+
+
+class TableGroupNotSynchronisableError(ImportServiceError):
+    """The group cannot be shown as one synchronised table: the engineering refusals (stable codes, each naming its recording) are carried
+    in `refusals`. Nothing is partially synchronised; every recording stays available as an independent table."""
+
+    code = "table_group_not_synchronisable"
+
+    def __init__(self, message: str, *, status: str, refusals: tuple = (), tokens: dict | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+        self.refusals = tuple(refusals)
+        self.tokens = tokens
+
+
+class TableGroupRevisionChangedError(ImportServiceError):
+    """The group's membership, participants or timing changed after the caller read them; `tokens` are the CURRENT ones."""
+
+    code = "table_group_revision_changed"
+
+    def __init__(self, message: str, *, tokens: dict | None = None) -> None:
+        super().__init__(message)
+        self.tokens = tokens
+
+
+class TableSyncResourceLimitError(ImportServiceError):
+    """The union index of this group cannot be built or retained within the configured limits (owner decision: refuse, never allocate
+    without bound). Nothing was built; every recording stays available as an independent table."""
+
+    code = "table_sync_resource_limit"
+
+
+class TableSyncBusyError(ImportServiceError):
+    """The synchronised-table resources are momentarily in use by other requests (build slot or transient memory within the queue timeout).
+    Nothing was built or cached; the caller may retry after `retry_after_s` seconds."""
+
+    code = "table_sync_busy"
+
+    def __init__(self, message: str, *, retry_after_s: int = 5) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s

@@ -129,6 +129,87 @@ def load_rms_display_limits(env: Mapping[str, str]) -> RmsDisplayLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class TableSyncLimits:
+    """Table Page Redesign S5a-1: the resource limits of the process-local synchronised-table union-index cache.
+
+    A SEPARATE budget from the RMS display's (the two features have different sizes, lifetimes and failure modes, and one must not be able
+    to starve the other), built on the same patterns: byte-capped LRU, per-workspace quota, leases, late-discard epochs and an admission
+    estimate that errs high. The defaults are the S5a-1 INITIAL DEV values, justified by measurement in the S5a-1 record: the DEV VPS has
+    2 vCPU and about 3.8 GiB with no swap and no container limits while hosting other applications, and the RMS display already reserves
+    up to 128 MiB of cache plus 256 MiB of transient memory, so the synchronised tables ask for a smaller share. They are neither
+    permanent engineering limits nor approved production sizing.
+
+    What is retained per entry: one int64 key array per participating recording (8 bytes per native row) plus the coincidence index
+    (18 bytes per key shared by two or more recordings). What is transient while an entry is built: see `build_bytes_per_row`.
+    """
+
+    cache_mb: int = 64
+    workspace_quota_percent: int = 50
+    max_entry_mb: int = 32
+    transient_budget_mb: int = 128
+    max_builds: int = 1
+    max_participants: int = 64
+    queue_timeout_s: float = 10.0
+    #: Admission estimate (bytes per participating native row) of the TRANSIENT memory of building one entry. Measured on the S5a-1
+    #: benchmark and its scaled variants (see the S5a-1 record), plus a margin of about 25%.
+    build_bytes_per_row: int = 64
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            if getattr(self, name) <= 0:
+                raise ConfigurationError(f"Table sync limit {name} must be positive (got {getattr(self, name)!r})")
+        if self.workspace_quota_percent > 100:
+            raise ConfigurationError("Table sync workspace quota must be at most 100 percent")
+        if self.max_entry_bytes > self.workspace_quota_bytes:
+            raise ConfigurationError("Table sync largest cacheable entry must fit in one workspace's cache quota")
+        if self.max_entry_bytes > self.cache_bytes:
+            raise ConfigurationError("Table sync largest cacheable entry must fit in the cache")
+
+    @property
+    def cache_bytes(self) -> int:
+        return self.cache_mb * 1024 * 1024
+
+    @property
+    def workspace_quota_bytes(self) -> int:
+        return self.cache_bytes * self.workspace_quota_percent // 100
+
+    @property
+    def max_entry_bytes(self) -> int:
+        return self.max_entry_mb * 1024 * 1024
+
+    @property
+    def transient_budget_bytes(self) -> int:
+        return self.transient_budget_mb * 1024 * 1024
+
+
+#: Environment variable -> TableSyncLimits field. All optional.
+TABLE_SYNC_ENV_FIELDS = {
+    "TABLE_SYNC_CACHE_MB": ("cache_mb", int),
+    "TABLE_SYNC_WORKSPACE_QUOTA_PERCENT": ("workspace_quota_percent", int),
+    "TABLE_SYNC_MAX_ENTRY_MB": ("max_entry_mb", int),
+    "TABLE_SYNC_TRANSIENT_BUDGET_MB": ("transient_budget_mb", int),
+    "TABLE_SYNC_MAX_BUILDS": ("max_builds", int),
+    "TABLE_SYNC_MAX_PARTICIPANTS": ("max_participants", int),
+    "TABLE_SYNC_QUEUE_TIMEOUT_S": ("queue_timeout_s", float),
+    "TABLE_SYNC_BUILD_BYTES_PER_ROW": ("build_bytes_per_row", int),
+}
+
+
+def load_table_sync_limits(env: Mapping[str, str]) -> TableSyncLimits:
+    """The synchronised-table limits from the environment; anything not stated keeps the initial DEV value."""
+    values = {}
+    for name, (field_name, kind) in TABLE_SYNC_ENV_FIELDS.items():
+        raw = env.get(name, "").strip()
+        if not raw:
+            continue
+        try:
+            values[field_name] = kind(raw)
+        except ValueError:
+            raise ConfigurationError(f"{name} must be a number (got {raw!r})") from None
+    return TableSyncLimits(**values)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     environment: str
     storage_type: str
@@ -169,6 +250,8 @@ class Settings:
     # RMS Waveform Toggle R3: the owner has approved PRODUCTION sizing of those limits (RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED=1). False
     # by default; only consulted when ENVIRONMENT=production. Never frontend-controlled.
     rms_display_production_approved: bool = False
+    # Table Page Redesign S5a-1: the synchronised-table union-index cache limits (initial DEV values by default).
+    table_sync: TableSyncLimits = field(default_factory=TableSyncLimits)
 
     @property
     def rms_display_released(self) -> bool:
@@ -326,5 +409,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ben5k_experimental_enabled=ben5k_experimental_enabled,
         nominal_frequency_manual_override_enabled=nominal_frequency_manual_override_enabled,
         rms_display=load_rms_display_limits(env),
+        table_sync=load_table_sync_limits(env),
         rms_display_production_approved=env.get("RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED", "").strip().lower() in ("1", "true", "yes"),
     )
