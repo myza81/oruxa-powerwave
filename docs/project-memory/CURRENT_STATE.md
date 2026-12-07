@@ -9,11 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — Slice S5a-1 in progress: production backend synchronisation engine (2026-12-06)
+## Table Page Redesign — Slice S5a-1 complete locally: production backend synchronisation engine (2026-12-06)
 
-[DECISION] The owner approved U-1 to U-8 and the identity / lifecycle and transport contracts and authorised S5a-1, the backend only ([DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slice-s5a-1--u-1-to-u-8-approved-the-identity--lifecycle-and-transport-contracts-approved-s5a-1-production-backend-synchronisation-engine-authorised)). The S5b frontend is not authorised.
+[DECISION] The owner approved U-1 to U-8 and the identity / lifecycle and transport contracts and authorised S5a-1, the backend only ([DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slice-s5a-1--u-1-to-u-8-approved-the-identity--lifecycle-and-transport-contracts-approved-s5a-1-production-backend-synchronisation-engine-authorised)).
 
-[OPEN] S5a-1 is being implemented on `feature/table-s5a1-sync-engine-20261206` (from the S5a-0 tip); nothing is pushed, merged or deployed, and DEV is unchanged. This entry is replaced by the S5a-1 record when the slice reports.
+[DONE] Branch `feature/table-s5a1-sync-engine-20261206` (from the S5a-0 tip `080201c`): the two-gate eligibility service with interim provenance guards (BEN5K trigger bytes validated with the BEN decoder; CSV / Excel never trusting the `reconstructed` flag alone), the production O3 union index, a bounded revision-aware cache with its own `TABLE_SYNC_*` limits, and four additive endpoints `POST /api/v1/workspaces/{workspace_id}/table-groups/{group_id}/{eligibility,window,range,nearest}`. The group is the authoritative Time Group (never re-derived); keys are the S3 / S4 canonical keys; transport is the S3 / S4 shape (group origin plus signed relative nanoseconds). 1,037 new tests; production versus Oracle B and the O1 reference: zero unexplained discrepancies; nine mutation checks prove the comparison can fail. Record: [TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md) (API contract, identity and revision contract, cache configuration, error vocabulary, measurements, limitations, S5b contract). **Nothing pushed, merged or deployed; DEV unchanged (still `4db7cd9`).**
+
+[OPEN] Owner confirmations (record section 15): readings C-1 to C-8 of the approved decisions, production sizing and a release gate for the cache limits, and approval of a fix of the pre-existing S3 axis-profile cache race (change-governance report, section 15.3). **S5b (the frontend) is not authorised** and S5 is not complete; S6–S9 are untouched.
 
 ## Table Page Redesign — Slice S5a-0 complete locally: engineering readiness and validation foundation (2026-12-06)
 

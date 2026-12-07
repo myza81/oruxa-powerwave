@@ -138,4 +138,4 @@ Governing record: [DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slic
 | U-7 | Importer metadata enhancements | **`[DECISION]`** separate future workstream; interim guards replaceable |
 | U-8 | Presentation wording | **`[DECISION]`** approved; implemented in S5b |
 
-Sub-slice status: **S5a-0 done; S5a-1 (backend engine) authorised and in progress; S5b (frontend) not authorised.** S5a-1 delivers the backend only: eligibility, the O3 union index, the bounded cache, window / range / nearest services and additive endpoints; no frontend change. The sub-slice entry for S5b is the owner's acceptance of the S5a-1 report.
+Sub-slice status: **S5a-0 done; S5a-1 (backend engine) implemented and validated locally (record: [TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md)); S5b (frontend) not authorised.** S5a-1 delivers the backend only: eligibility, the O3 union index, the bounded cache, window / range / nearest services and additive endpoints; no frontend change. The sub-slice entry for S5b is the owner's acceptance of the S5a-1 report.
