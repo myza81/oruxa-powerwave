@@ -137,6 +137,21 @@ class TestTheTransportLimitIsEnforcedWithoutShiftingAnything:
         refused = self.group(client, "past-limit", self.LIMIT_US, [0, self.LIMIT - self.LIMIT_US + 1])
         assert refused["status"] == "refused" and ("group_span_exceeds_transport", "B") in self.refusals(refused)
 
+    def test_the_bound_is_symmetric_a_negative_relative_key_beyond_it_is_refused_too(self, client):
+        """Keys BEFORE the group origin (a recording whose samples precede its own start) are bounded by the same absolute value. A millisecond margin is used on
+        either side because a float64 time axis cannot carry a single nanosecond at about 9e15 ns."""
+        def negative_group(workspace, depth_ns):
+            registry = client.app.state.workspace_registry
+            registry.add(make_active("A", [BASE, BASE + MS], workspace_id=workspace))
+            registry.add(make_active("B", [BASE - depth_ns, BASE + MS], workspace_id=workspace, origin_key=BASE + 1000))
+            out = client.post(f"/api/v1/workspaces/{workspace}/table-groups/A/eligibility", json=body("A", "B"))
+            assert out.status_code == 200, out.text
+            return out.json()
+        inside = negative_group("neg-in", self.LIMIT - MS)
+        assert inside["status"] == "eligible" and inside["timeline"]["key_min_ns"] < 0 and abs(inside["timeline"]["key_min_ns"]) <= self.LIMIT
+        outside = negative_group("neg-out", self.LIMIT + MS)
+        assert outside["status"] == "refused" and ("group_span_exceeds_transport", "B") in self.refusals(outside)
+
     def test_the_limit_leaves_room_for_the_origin_part_the_frontend_formatter_adds(self, client):
         accepted = self.group(client, "exact", self.LIMIT_US, [0])
         key = accepted["timeline"]["key_max_ns"]
