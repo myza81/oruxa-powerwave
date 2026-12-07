@@ -108,6 +108,7 @@ function wwTpGridSetDataId(tableId, dataId, columns) {
     grid.version = -1;
     grid.metaSeen = null;
     grid.timelineSeen = null;
+    grid.lastAnchor = null;
     grid.columnsSig = "";                         // the columns are re-declared for the new store by the caller
     wwTpGridClearTarget(grid);
     if (columns) wwTpGridSetColumns(tableId, columns);
@@ -260,6 +261,13 @@ function wwTpGridRender(grid) {
     grid.virtualHeight = m.virtualHeight;
 
     const top = wwTpGridTopRow(grid, m);
+    if (m.total) {                                          // remember the topmost visible sample's own timestamp (see wwTpGridAnchor)
+        const nativeTop = m.base + top;
+        const topChunk = Math.floor(nativeTop / WW_TP_DATA_CHUNK_ROWS);
+        const topStamps = wwTpDataTimeline(grid.dataId, topChunk);
+        const topNs = topStamps ? topStamps[nativeTop - topChunk * WW_TP_DATA_CHUNK_ROWS] : undefined;
+        if (topNs !== undefined) grid.lastAnchor = { row: nativeTop, elapsedNs: topNs, dataId: grid.dataId };
+    }
     let start = Math.max(0, top - WW_TP_GRID_OVERSCAN_ROWS);
     const end = Math.min(m.rowCount - 1, top + m.visibleRows + WW_TP_GRID_OVERSCAN_ROWS);
 
@@ -279,6 +287,13 @@ function wwTpGridRender(grid) {
         grid.pendingScroll = null;
         grid.scroll.scrollTop = pending.top;
         grid.scroll.scrollLeft = pending.left;
+        wwTpGridQueue(grid, true);
+        return;
+    }
+    if (grid.pendingRow && m.total !== null) {             // a requested row waiting for the first layout: scroll to it now, then draw the rows for it
+        const pending = grid.pendingRow;
+        grid.pendingRow = null;
+        wwTpGridScrollToRow(grid.tableId, pending.row, pending.options);
         wwTpGridQueue(grid, true);
         return;
     }
@@ -492,6 +507,8 @@ function wwTpGridSetRange(tableId, range) {
     const next = range ? { start: range.start, end: range.end } : null;
     const same = (!next && !grid.range) || (next && grid.range && next.start === grid.range.start && next.end === grid.range.end);
     grid.range = next;
+    grid.pendingRow = null;
+    grid.lastAnchor = null;
     wwTpGridClearTarget(grid);
     for (const tr of grid.rows.values()) tr.remove();
     grid.rows.clear();
@@ -514,6 +531,9 @@ function wwTpGridRange(tableId) {
 function wwTpGridScrollToRow(tableId, nativeRow, options) {
     const grid = wwTpGrids.get(tableId);
     if (!grid) return false;
+    // A table that has not been laid out yet (a synchronised table created in this very pass, a hidden one) cannot scroll: the row is kept and the scroll is made by
+    // the render that lays it out (its spacers give the scroll area its height), so a restored anchor is never silently lost.
+    if (!grid.visible) { grid.pendingRow = { row: nativeRow, options }; wwTpGridQueue(grid, true); return false; }
     const m = wwTpGridMeasure(grid);
     const position = nativeRow - m.base;
     if (m.total === null || position < 0 || position >= m.rowCount) return false;
@@ -545,6 +565,9 @@ function wwTpGridScrollToRow(tableId, nativeRow, options) {
 function wwTpGridAnchor(tableId) {
     const grid = wwTpGrids.get(tableId);
     if (!grid) return null;
+    // A table that is not laid out (the Table page was left, e.g. to upload a recording) has lost its scroll position with its box, so the anchor is the one
+    // last seen while the table WAS laid out (kept by every render), never "the first row".
+    if (!grid.visible || grid.scroll.clientHeight === 0) return grid.lastAnchor && grid.lastAnchor.dataId === grid.dataId ? { row: grid.lastAnchor.row, elapsedNs: grid.lastAnchor.elapsedNs } : null;
     const m = wwTpGridMeasure(grid);
     if (m.total === null || m.total === 0) return null;
     const native = m.base + wwTpGridTopRow(grid, m);

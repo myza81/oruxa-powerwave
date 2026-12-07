@@ -164,6 +164,8 @@ function wwTpSyncNewController(groupId, lineage) {
         message: "", refusals: [], retryAt: 0, recoveredGen: -1,
         updating: false,           // a previous ready revision stays displayed (labelled) while the next one is prepared -- only for a participant ADDITION (D7)
         readyMembers: [],          // the authoritative membership the displayed revision was prepared under
+        groupsAtReady: null,       // every recording's authoritative group when the displayed revision became ready (to recognise a merge or a split later)
+        noRetain: false,           // the group merged or split: its interaction state is not carried to the next revision
         timer: null, op: null, queued: false,
     };
 }
@@ -182,6 +184,11 @@ function wwTpSyncAdoptLineage(groupId, members) {
         if (entry.members.some((id) => mine.has(id))) overlapping.push(entry);
     }
     if (overlapping.length === 1) {
+        // A MERGE: when the state was kept, the recordings of this group belonged to more than one authoritative group (whether or not each was
+        // synchronised) -- they are one group now, and nothing is inherited.
+        const prior = new Set();
+        for (const id of members) if (overlapping[0].groups.has(id)) prior.add(overlapping[0].groups.get(id));
+        if (prior.size > 1) return "L" + (++wwTpSync.lineageSeq);
         const old = new Set(overlapping[0].members);
         let split = false;
         for (const other of wwTpSyncAllGroups()) if (other.groupId !== groupId && other.members.some((id) => old.has(id))) split = true;
@@ -196,9 +203,14 @@ function wwTpSyncAllGroups() {
 
 // Keep the live synchronised table's state before its prepared revision goes away (a participant change, Unsynchronise, a group evolution).
 function wwTpSyncCaptureState(ctl) {
-    if (!ctl.ready || !ctl.lineage) return;
+    if (!ctl.ready || !ctl.lineage || ctl.noRetain) return;
     const snapshot = wwTpTimeCaptureForRetention("sync:" + ctl.groupId);
-    if (snapshot) wwTpSync.retained.set(ctl.lineage, { lineage: ctl.lineage, groupId: ctl.groupId, members: ctl.members.slice(), snapshot });
+    if (snapshot) {
+        // `groups`: every recording's authoritative group WHEN THE REVISION BECAME READY (not now: by the time the state is captured the groups have already
+        // changed), so a merge or split is recognised even if it happens while nothing is synchronised
+        const groups = ctl.groupsAtReady || new Map(typeof ww === "undefined" ? [] : ww.timeGroupBySourceId);
+        wwTpSync.retained.set(ctl.lineage, { lineage: ctl.lineage, groupId: ctl.groupId, members: ctl.members.slice(), snapshot, groups });
+    }
 }
 
 // A retained state whose recordings are all gone can never be continued: forget it.
@@ -232,7 +244,16 @@ function wwTpSyncReconcile(options) {
     for (const [groupId, participants] of wanted) {
         let ctl = wwTpSync.controllers.get(groupId);
         if (!ctl) { ctl = wwTpSyncNewController(groupId, wwTpSyncAdoptLineage(groupId, wwTpSyncMembersOf(groupId))); wwTpSync.controllers.set(groupId, ctl); }
-        ctl.members = wwTpSyncMembersOf(groupId);
+        const members = wwTpSyncMembersOf(groupId);
+        if (ctl.members.length > 0 && ctl.members.slice().sort().join("") !== members.slice().sort().join("")) {
+            // The membership of a group this controller continues changed. A MERGE (its recordings belonged to more than one group when it was last ready) or a SPLIT
+            // (a former member now belongs to another group) starts a new lineage with the complete union; a coherent evolution keeps its state (D6).
+            const prior = new Set();
+            for (const id of members) if (ctl.groupsAtReady && ctl.groupsAtReady.has(id)) prior.add(ctl.groupsAtReady.get(id));
+            const split = ctl.members.some((id) => wwTpSyncGroupOf(id) && wwTpSyncGroupOf(id) !== groupId);
+            if (prior.size > 1 || split) { wwTpSync.retained.delete(ctl.lineage); ctl.lineage = "L" + (++wwTpSync.lineageSeq); ctl.noRetain = true; }
+        }
+        ctl.members = members;
         const sig = wwTpSyncSignature(groupId, participants);
         ctl.participants = participants.map((p) => ({ sourceId: p.sourceId, channels: p.channels.map((c) => ({ kind: c.kind, name: c.name })) }));
         if (sig === ctl.sig && ctl.status !== "idle") continue;      // channel-only change, or nothing: the prepared revision stands (tokens do not depend on channels)
@@ -448,7 +469,9 @@ async function wwTpSyncPrepare(ctl) {
     ctl.status = "ready";
     ctl.message = "";
     ctl.updating = false;
+    ctl.noRetain = false;
     ctl.readyMembers = ctl.members.slice();
+    ctl.groupsAtReady = new Map(typeof ww === "undefined" ? [] : ww.timeGroupBySourceId);
     ctl.op = null;
     op.dataId = null;                                 // owned by ctl.ready now
     if (previous) wwTpDataDropById(previous.dataId, "dropped");
