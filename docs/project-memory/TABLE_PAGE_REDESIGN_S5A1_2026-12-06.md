@@ -1,5 +1,7 @@
 # Table Page Redesign — S5a-1: production backend synchronisation engine (2026-12-06)
 
+> **Final state (2026-12-07):** the C-1 correction and the C-8 assessment-only mode are implemented; see the [final closure](TABLE_PAGE_REDESIGN_S5A1_FINAL_CLOSURE_2026-12-07.md) and the [S5b backend contract](TABLE_PAGE_REDESIGN_S5B_BACKEND_CONTRACT_2026-12-07.md). Where this record describes an inactive member's axis or a building `eligibility`, the final closure governs.
+
 Status: **implemented and validated locally; nothing pushed, merged or deployed; DEV unchanged.** Authority: [DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slice-s5a-1--u-1-to-u-8-approved-the-identity--lifecycle-and-transport-contracts-approved-s5a-1-production-backend-synchronisation-engine-authorised). Predecessor: [TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A0_2026-12-06.md). Frontend S5b is **not authorised and not started**; S5 is not complete because the backend is.
 
 Tags: `[DECISION]` owner-approved · `[FACT]` implemented and verified · `[INTERPRETATION]` the implementation's reading of a decision (listed in Amendment 9) · `[LIMITATION]` · `[S5b]` what the frontend slice must do.

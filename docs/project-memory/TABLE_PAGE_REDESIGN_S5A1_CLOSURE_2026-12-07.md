@@ -1,5 +1,7 @@
 # Table Page Redesign — S5a-1 closure: shared-cache correction and implementation confirmations (2026-12-07)
 
+> **Superseded in part (2026-12-07):** sections 3 (C-1) and 5 (C-8) describe the behaviour BEFORE the owner-approved correction and are kept for traceability; the implemented state is in the [final closure](TABLE_PAGE_REDESIGN_S5A1_FINAL_CLOSURE_2026-12-07.md).
+
 Status: **S5a-1 remains COMPLETE WITH CONDITIONS.** The owner-authorised shared-cache correction is implemented and validated locally; the accepted confirmations are recorded; C-1, C-5 and C-8 are clarified **without any behaviour change** and await owner review. Nothing pushed, merged or deployed; DEV unchanged. S5b is not authorised. Authority: [DEC-221 Amendment 10](DECISIONS.md#amendment-10-2026-12-07-s5a-1-closure--the-shared-axis-profile-cache-correction-authorised-c-2-c-3-c-4-c-6-c-7-dispositioned-c-1-c-5-c-8-under-review). Parent record: [TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md).
 
 Tags: `[DECISION]` owner-approved · `[FACT]` implemented / measured · `[REVIEW]` clarification awaiting the owner · `[LIMITATION]`.

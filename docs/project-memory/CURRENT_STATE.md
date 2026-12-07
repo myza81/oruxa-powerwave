@@ -9,11 +9,15 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S5a-1 final closure IN PROGRESS (2026-12-07)
+## Table Page Redesign — S5a-1 final closure (2026-12-07): backend COMPLETE; awaiting owner acceptance; S5b not authorised
 
-[DECISION] The owner approved C-1 to C-8 and authorised the C-1 inactive-member correction and the C-8 assessment-only eligibility mode ([DEC-221 Amendment 11](DECISIONS.md#amendment-11-2026-12-07-s5a-1-final-closure--c-1-through-c-8-approved-c-1-correction-and-c-8-demand-driven-index-construction-authorised)). S5b is not authorised. This entry is replaced when the final closure report is delivered.
+[DECISION] The owner approved C-1 to C-8 ([DEC-221 Amendment 11](DECISIONS.md#amendment-11-2026-12-07-s5a-1-final-closure--c-1-through-c-8-approved-c-1-correction-and-c-8-demand-driven-index-construction-authorised)).
 
-## Table Page Redesign — Slice S5a-1 closure (2026-12-07): COMPLETE WITH CONDITIONS; shared-cache correction applied locally
+[DONE] Local branch `feature/table-s5a1-sync-engine-20261206`: C-1 (an inactive member's unused sample axis is no longer a Gate 1 matter; Gate 2 applies to participants only, in full at activation) and C-8 (additive `build_index: false` assessment-only mode on the existing `eligibility` endpoint: builds, admits and evicts nothing; full preparation stays the default). Measured: sequential activation of 6 participants builds **1** index instead of 6 (evictions 0 instead of 5; ×10 whole sequence 770 ms instead of 1,946 ms; peak memory unchanged). Full backend 19,819 tests, 0 failures, no baseline test changed; focused browser 238 passed / 0 failed. Records: [final closure](TABLE_PAGE_REDESIGN_S5A1_FINAL_CLOSURE_2026-12-07.md) and the [S5b backend contract](TABLE_PAGE_REDESIGN_S5B_BACKEND_CONTRACT_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`).
+
+[NEXT] Owner acceptance of the S5a-1 final report; S5b needs separate authorisation and design approval. Mandatory before any PROD release: production sizing and release-readiness assessment (limits are provisional DEV settings).
+
+## Table Page Redesign — Slice S5a-1 closure (2026-12-07): shared-cache correction applied locally (superseded in part by the final closure above)
 
 [DECISION] The owner accepted the S5a-1 engineering direction, **authorised the narrow correction of the shared S3 axis-profile cache race**, accepted C-2, C-3, C-4 and C-7, superseded C-6, kept C-1, C-5 and C-8 under review, kept the DEV limits provisional and made a production sizing and release-readiness assessment mandatory before any PROD release ([DEC-221 Amendment 10](DECISIONS.md#amendment-10-2026-12-07-s5a-1-closure--the-shared-axis-profile-cache-correction-authorised-c-2-c-3-c-4-c-6-c-7-dispositioned-c-1-c-5-c-8-under-review)).
 
