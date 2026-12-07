@@ -282,7 +282,7 @@ test.describe("B-C4: previous-result retention is re-evaluated whenever the desi
     expect((await snapshot(page)).controllers).toHaveLength(0);
   });
 
-  test("a genuine timing correction invalidates the previous result at once", async ({ page }) => {
+  test("a genuine timing correction of another recording does not disturb the previous result of an unaffected group", async ({ page }) => {
     const hold = gate();
     await intercept(page, { eligibility: async ({ route, entry }) => { if (entry.n === 2) await hold.promise; await route.continue().catch(() => {}); } });
     await H.openTable(page, [A, B, E, K]);
