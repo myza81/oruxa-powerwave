@@ -285,18 +285,20 @@ class TestTimeOfDay:
         assert compare(members, label="tod midnight") == STATUS_ELIGIBLE
 
 
+@pytest.fixture(scope="module")
+def loaded():
+    fixture = benchmark.build(1)
+    harness = Harness()
+    members = []
+    for rid, rec in fixture.items():
+        keys = tuple(benchmark.BASE_KEY + int(k) for k in rec.relative_keys)
+        member = Member(rid, keys)
+        members.append(member)
+        harness.registry.add(make_active(rid, keys, workspace_id=WS, analog={"VA": np.array([benchmark.sample_value(rid, 0, i) for i in range(rec.rows)])}))
+    return harness, members
+
+
 class TestTheBenchmarkFixtureOnTheProductionEngine:
-    @pytest.fixture(scope="class")
-    def loaded(self):
-        fixture = benchmark.build(1)
-        harness = Harness()
-        members = []
-        for rid, rec in fixture.items():
-            keys = tuple(benchmark.BASE_KEY + int(k) for k in rec.relative_keys)
-            member = Member(rid, keys)
-            members.append(member)
-            harness.registry.add(make_active(rid, keys, workspace_id=WS, analog={"VA": np.array([benchmark.sample_value(rid, 0, i) for i in range(rec.rows)])}))
-        return harness, members
 
     def test_the_pinned_counts_and_the_full_union_agree_with_oracle_b(self, loaded):
         harness, members = loaded
