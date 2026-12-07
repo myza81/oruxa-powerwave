@@ -4,7 +4,7 @@
 //     coherently -- the canonical filter and the scroll anchor survive and are resolved again against the new origin;
 //   * two groups that become one (a bridging recording arrives) are a MERGE, and one group that becomes two (the bridge is removed) is a SPLIT: neither
 //     inherits the predecessor's filter -- the new group starts with its complete native union;
-//   * a material timing change (a recording's time reference was assigned) resets the state of the groups it belongs to and prepares them again.
+//   * (a material timing change is covered by table-s5b-closure-timing.spec.js.)
 // Real backend; expectations in plain arithmetic from the generators' own numbers. FIXTURES are synthetic (DEC-222).
 const { test, expect } = require("./support/test");
 const S = require("./support/table_s5b_helpers");
@@ -108,22 +108,5 @@ test("a merge (a bridging recording joins two groups) starts with the complete u
   await expect(split).toHaveAttribute("data-row-count", String(union));
 });
 
-test("a material timing change resets the state of the group it belongs to and prepares it again", async ({ page }) => {
-  await H.openTable(page, [A, B]);
-  for (let i = 0; i < 2; i += 1) await S.activateChannels(page, ["V1"], i);
-  await S.syncBtn(page).click();
-  await S.waitSynchronised(page, 1);
-  await H.waitLoaded(page, 0);
-  const sync = S.syncTable(page);
-  await applyRange(sync, stamp(600), stamp(1500));
-  await expect(sync).toHaveAttribute("data-time-filter", "applied");
-  const before = await page.evaluate(() => wwTpSyncSnapshot().stats.eligibility);
-  const idB = await S.hiddenTables(page).nth(1).getAttribute("data-table-id");              // a hidden constituent (recording B)
-  // the application publishes this event when a recording's time reference is assigned (index.html, wwPublishSourceTimingUpdates)
-  await page.evaluate((id) => wwSignalCataloguePublish({ type: "updated", origin: "raw", keys: wwSignalCatalogueRawKeysForSource(id) }), idB);
-  await expect.poll(() => page.evaluate(() => wwTpSyncSnapshot().stats.eligibility), { timeout: 20000 }).toBeGreaterThan(before);   // prepared again
-  await S.waitSynchronised(page, 1);
-  const again = S.syncTable(page);
-  await expect(again).toHaveAttribute("data-time-filter", "none", { timeout: 20000 });      // the state written in the old interpretation is reset, never carried over
-  expect((await page.evaluate(() => wwTpSyncSnapshot().retained.length))).toBe(0);
-});
+// (The material-timing-change test lives in table-s5b-closure-timing.spec.js: since the S5b closure a correction is detected from the authoritative timing identity of the
+// recordings and produced by the real time-reference flow; an `updated` event alone is not one.)
