@@ -413,6 +413,9 @@
         #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-ruler:not([hidden]) { padding-top: 0; padding-bottom: 0; }
         #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-slider-row { padding-top: 2px; padding-bottom: 2px; }
         #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-slider-label { margin-bottom: 1px; }
+        /* The one canvas of the page, with one pane: the dock ends flush with the card instead of leaving the canvas's 14px
+           bottom margin (the adaptive pane height in wwAdaptiveSinglePaneHeight() reads this margin from the computed style). */
+        #workspaceRow #wwTimeGroupCanvases > .ww-time-group-canvas:only-child:has(> .ww-tg-panels > .ww-panel:only-child) { margin-bottom: 0; }
         /* WF-CARDS-END */
         /* Split View UX V1: the compact per-event numerical reference
            pane -- ONE vertical scrollbar for the whole pane (task's own
@@ -34027,8 +34030,69 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return stored !== undefined ? stored : wwDefaultHeightForCurrentMode();
         }
 
-        function wwClampPanelHeight(height) {
-            return Math.max(WW_MIN_PANEL_HEIGHT, Math.min(WW_MAX_PANEL_HEIGHT, height));
+        // `ceiling` is optional: only a drag that STARTS from an adaptive height above WW_MAX_PANEL_HEIGHT passes one, so that
+        // pane is not snapped down to 600 by the first pointermove. Every other caller keeps the original range.
+        function wwClampPanelHeight(height, ceiling) {
+            return Math.max(WW_MIN_PANEL_HEIGHT, Math.min(ceiling || WW_MAX_PANEL_HEIGHT, height));
+        }
+
+        // Adaptive height for a lone waveform pane (owner decision, Waveform floating cards refinement): while the Waveform page
+        // shows exactly ONE analog pane in exactly ONE Time Group canvas and the user has not dragged that pane's own resize
+        // handle, the pane fills the room the scroll area leaves after everything else in the canvas (Time Group header,
+        // pane header/legend/handle, digital region, slider, ruler). This only decides the number that goes into the existing
+        // panel.height / chartEl.style.height / Plotly.Plots.resize path; it never writes ww.panelHeights (that map stays
+        // "the user chose this height"), so a manual height always wins, and with two or more panes (or Time Groups) every
+        // pane returns to its stored or default height. The result is never below that stored/default height, so a short
+        // viewport scrolls exactly as before. Its ceiling is a sanity limit well above WW_MAX_PANEL_HEIGHT (the manual-drag
+        // ceiling), so a large monitor is filled too; dragging such a pane's handle first clamps it to the manual ceiling.
+        const WW_ADAPTIVE_MAX_PANEL_HEIGHT = 1600;
+        function wwAdaptiveSinglePaneHeight() {
+            if (ww.panels.length !== 1) return null;
+            const panel = ww.panels[0];
+            if (!panel.chartEl || ww.panelHeights.has(panel.groupKey)) return null;
+            const canvases = document.querySelectorAll("#viewWaveform .ww-time-group-canvas");
+            if (canvases.length !== 1) return null;
+            const canvas = canvases[0];
+            const area = canvas.closest("#activeViewArea");
+            if (!area || !canvas.offsetParent || area.clientHeight <= 0) return null;
+            const chartHeight = panel.chartEl.offsetHeight;
+            // Everything in the scroll area that is not the chart: what sits above the canvas (e.g. #viewWaveform's top
+            // padding), the canvas's own non-chart height and bottom margin, and any bottom padding/border of its ancestors.
+            let overhead = canvas.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop
+                + canvas.offsetHeight - chartHeight + (parseFloat(getComputedStyle(canvas).marginBottom) || 0);
+            for (let el = canvas.parentElement; el && el !== area; el = el.parentElement) {
+                const s = getComputedStyle(el);
+                overhead += (parseFloat(s.paddingBottom) || 0) + (parseFloat(s.borderBottomWidth) || 0) + (parseFloat(s.marginBottom) || 0);
+            }
+            const fitted = Math.floor(area.clientHeight - overhead) - 1; // 1px of slack: no scrollbar from rounding
+            return Math.min(WW_ADAPTIVE_MAX_PANEL_HEIGHT, Math.max(wwHeightForGroupKey(panel.groupKey), fitted));
+        }
+
+        // Idempotent: writes a height only when it differs from the one already in place, so calling it from several
+        // existing "geometry or pane set changed" points can never loop. `resize: false` is for a caller that resizes every
+        // plot itself right afterwards (wwResizeAllVisiblePlots); a panel whose Plotly instance does not exist yet has
+        // nothing to resize (wwResizePanelPlot guards on plotlyReady).
+        function wwSyncAdaptivePaneHeights(options) {
+            const resize = !options || options.resize !== false;
+            const adaptive = wwAdaptiveSinglePaneHeight();
+            const changed = [];
+            for (const panel of ww.panels) {
+                if (!panel.chartEl || ww.panelHeights.has(panel.groupKey)) continue; // a manual height is never overridden
+                const wanted = adaptive !== null ? adaptive : wwHeightForGroupKey(panel.groupKey);
+                if (Math.abs(panel.height - wanted) < 1) continue;
+                panel.height = wanted;
+                panel.chartEl.style.height = wanted + "px";
+                changed.push(panel);
+            }
+            if (resize) {
+                for (const panel of changed) {
+                    wwResizePanelPlot(panel);
+                    // Annotation boxes and callout anchors are placed from the plot geometry, which Plotly only updates when its
+                    // (asynchronous) resize redraw has finished: re-place them then, once. wwRenderAnnotations() never calls Plotly.
+                    if (panel.plotlyReady && typeof panel.chartEl.once === "function") panel.chartEl.once("plotly_afterplot", wwRenderAnnotations);
+                }
+            }
+            return changed.length > 0;
         }
 
         function wwChannelKey(sourceId, channelName) {
@@ -36840,6 +36904,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // central Powerwave toolbar below is the only navigation surface,
         // never a native per-panel modebar.
         function wwInitPanelPlot(panel) {
+            // Size the pane before its first newPlot so a lone pane is not drawn at the default height and redrawn.
+            wwSyncAdaptivePaneHeights();
             const colors = wwThemeColors();
             const traces = panel.channels.map((channel) => wwBuildTrace(channel, panel));
             const layout = wwBuildLayout(panel, colors);
@@ -36883,8 +36949,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // on every raw pointermove; a bare style write does not force
         // synchronous layout on its own (only reading a layout-dependent
         // property like getBoundingClientRect() would).
-        function wwSetPanelHeightImmediate(panel, height) {
-            const clamped = wwClampPanelHeight(height);
+        function wwSetPanelHeightImmediate(panel, height, ceiling) {
+            const clamped = wwClampPanelHeight(height, ceiling);
             panel.height = clamped;
             panel.chartEl.style.height = clamped + "px";
             ww.panelHeights.set(panel.groupKey, clamped);
@@ -36948,6 +37014,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // margin/padding values themselves. Digital is now resized
         // alongside them, from the exact same authority.
         function wwResizeAllVisiblePlots() {
+            // A window/sidebar/menu change can change the room a lone pane may fill; the loop below then resizes every plot once.
+            wwSyncAdaptivePaneHeights({ resize: false });
             for (const panel of ww.panels) {
                 wwResizePanelPlot(panel);
             }
@@ -37011,8 +37079,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // wwSetPanelHeight: both halves together, atomically -- used only
         // where an immediate, guaranteed-in-sync-with-Plotly result is
         // required (the final write on pointerup, below).
-        function wwSetPanelHeight(panel, height) {
-            const clamped = wwSetPanelHeightImmediate(panel, height);
+        function wwSetPanelHeight(panel, height, ceiling) {
+            const clamped = wwSetPanelHeightImmediate(panel, height, ceiling);
             wwResizePanelPlot(panel);
             return clamped;
         }
@@ -37039,6 +37107,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (!handle) return;
             let dragStartY = 0;
             let dragStartHeight = 0;
+            let dragCeiling = WW_MAX_PANEL_HEIGHT;
             let rafId = null;
 
             function flushPlotlyResize() {
@@ -37048,7 +37117,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             function onPointerMove(event) {
                 const delta = event.clientY - dragStartY;
-                wwSetPanelHeightImmediate(panel, dragStartHeight + delta);
+                wwSetPanelHeightImmediate(panel, dragStartHeight + delta, dragCeiling);
                 if (rafId === null) rafId = requestAnimationFrame(flushPlotlyResize);
             }
 
@@ -37069,13 +37138,15 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // where the pointer actually ended, regardless of whether
                 // the last scheduled frame had already run.
                 const delta = event.clientY - dragStartY;
-                wwSetPanelHeight(panel, dragStartHeight + delta);
+                wwSetPanelHeight(panel, dragStartHeight + delta, dragCeiling);
             }
 
             handle.addEventListener("pointerdown", (event) => {
                 if (event.button !== undefined && event.button !== 0) return; // primary pointer only
                 dragStartY = event.clientY;
                 dragStartHeight = panel.height;
+                // an adaptive pane taller than the manual ceiling keeps its height until the pointer actually moves it
+                dragCeiling = Math.max(WW_MAX_PANEL_HEIGHT, panel.height);
                 handle.classList.add("ww-resize-active");
                 if (handle.setPointerCapture) handle.setPointerCapture(event.pointerId);
                 handle.addEventListener("pointermove", onPointerMove);
@@ -49511,6 +49582,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // resynced" contract stays self-documenting.
                 wwUpdateCursorOverlayForGroup(groupId);
             });
+            // The pane set or the canvas chrome (ruler, digital region, header) just changed: a lone pane re-fits, and a pane
+            // that stopped being alone returns to its own height.
+            wwSyncAdaptivePaneHeights();
             // Split View UX V1: this is the ONE central "displayed-
             // channel set changed" resync point every add/remove/
             // display-toggle call site already funnels through -- reused
