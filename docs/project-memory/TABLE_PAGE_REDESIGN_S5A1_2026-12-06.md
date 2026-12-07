@@ -34,12 +34,12 @@ Tags: `[DECISION]` owner-approved · `[FACT]` implemented and verified · `[INTE
 | COMTRADE | none exists; the DAT's own timestamps and the CFG start | eligible | no provenance: truncated fractional start digits (CFG digits 7–9) cannot be detected or recovered |
 | BEN SubBen | `preparation_provenance.diagnostics` | eligible, except `trigger_fraction_undecodable` → refused (`anchor_sub_second_dropped`) | derived-start rounding (±1000/3 ns) is an importer property (Oracle A) |
 | BEN5K | `trigger_timestamp_raw` (the original 9 bytes) validated with the **BEN parser's own trigger-date decoder** (`parser._read_trigger_time`) | valid date → eligible (a genuine 1970 passes); invalid date → refused `importer_fallback_timestamp`; undecodable fraction → refused; **bytes missing or unreadable → refused** `timestamp_provenance_not_established` | the importer sets no fallback indicator; validity is decidable only from the raw bytes |
-| CSV / Excel | `time_provenance`, `time_family`, `time_interval_seconds`, `reconstructed` | native or user-specified date order → eligible; `reconstructed`, `index_only`, or **any recorded interval on an absolute / time-of-day axis** → refused `reconstructed_timestamp_axis` (the `reconstructed` flag alone is never trusted) | `reconstructed` is False when the user supplied the interval; a recording whose stamps are genuinely native but which also carries a recorded interval is refused (conservative) |
+| CSV / Excel | `time_provenance`, `time_family`, `time_interval_seconds`, `reconstructed` | native or user-specified date order → eligible; `reconstructed`, `index_only`, or **any recorded interval on an absolute / time-of-day axis** → refused `reconstructed_timestamp_axis` (the `reconstructed` flag alone is never trusted) | `reconstructed` is False when the user supplied the interval. **Corrected by the closure ([TABLE_PAGE_REDESIGN_S5A1_CLOSURE_2026-12-07.md](TABLE_PAGE_REDESIGN_S5A1_CLOSURE_2026-12-07.md) section 4): on an absolute / time-of-day axis an interval exists only when repeated stamps were spread, so no known native recording is refused.** |
 | Excel numeric dates | as CSV; resolution is read from the recording's own `fraction_digits_exact` | **eligible** (U-3); millisecond resolution is reported as 3 digits and never as finer | the resolution is not recorded by the importer |
 
 `[FACT]` BEN5K chain (the dangerous one) is tested end to end: a corrupt trigger date becomes a 1970 sentinel with no indicator; assigning a UTC offset makes it a valid absolute instant and would group two unrelated corrupt-date files; the guard refuses both whether the recording is active or inactive, for any offset. No second decoder was written (the oracle's own `ben5k_trigger_bytes_decode` is not imported by `app`).
 
-`[LIMITATION]` Affected cases of the conservative guards (recordings refused although they might be genuine): CSV / Excel with a recorded interval on an absolute or time-of-day axis; a BEN SubBen whose trigger fraction was undecodable; a BEN5K whose raw trigger bytes are not retained; and a recording whose provenance bag is not recognised (neither BEN nor a prepared CSV / Excel source). Everything else follows the evidence above. Importer metadata enhancements remain the separate U-7 workstream.
+`[LIMITATION]` Affected cases of the guards (see the closure record for the corrected analysis): a CSV / Excel recording whose repeated source stamps were spread (inferred or user interval); a BEN SubBen whose trigger fraction was undecodable (the stored anchor has a zero sub-second part that is not the recorded one); a BEN5K whose raw trigger bytes are not retained; and a recording whose provenance bag is not recognised (neither BEN nor a prepared CSV / Excel source). Everything else follows the evidence above. Importer metadata enhancements remain the separate U-7 workstream.
 
 ## 4. The O3 union index (U-4)
 
@@ -234,7 +234,7 @@ Production files: `app/services/table_sync_{provenance,eligibility,union,cache,s
 
 ## 15. Limitations, risks and deviations
 
-### 15.1 Readings of the approved decisions that need the owner's confirmation
+### 15.1 Readings of the approved decisions (dispositions of 2026-12-07: C-2, C-3, C-4, C-7 accepted; C-6 superseded; C-1, C-5, C-8 under review — see the closure record)
 
 These are stricter than, or beyond, the words of the decisions; none blocks engineering; each is listed in Amendment 9 as an `[INTERPRETATION]`.
 
@@ -244,9 +244,9 @@ These are stricter than, or beyond, the words of the decisions; none blocks engi
 | C-2 | The participant set is **declared explicitly** by the caller and carried in every operation | a window of a column subset cannot change the union | infer it from the columns of each request (rejected: changes the row count) |
 | C-3 | Group-relative transport failure is its own refusal `group_span_exceeds_transport` | S5b can tell "this recording is unusable" from "this group is too wide" | reuse `unsupported_time_axis` |
 | C-4 | The transport bound leaves room for the origin part the existing formatter adds | stricter than `2^53 − 1` by ≤ 1 s (absolute) / ≤ 1 day (time of day) | the bare bound (a key at the edge would display inexactly) |
-| C-5 | CSV / Excel with **any recorded interval** on an absolute / time-of-day axis, and a BEN SubBen with an undecodable trigger fraction, are refused | conservative: some genuine recordings whose provenance bag carries an interval are refused until the U-7 provenance contract exists | accept them (cannot be distinguished from a spread axis today) |
-| C-6 | The synchronised path **serialises its own calls** into the S3 axis-profile cache (section 15.3) | none visible | leave the race (it would fail under load) |
-| C-7 | Cache invalidation is per **workspace epoch**: a source removal / time-reference change / session clear discards a build in flight for any group of that workspace (`409`, the caller reads again) | rare spurious `409` in a race; never a stale or resurrected index | finer-grained epochs |
+| C-5 | CSV / Excel with a recorded interval on an absolute / time-of-day axis (= spread repeated stamps), and a BEN SubBen with an undecodable trigger fraction, are refused | **under owner review (closure section 4): the CSV / Excel guard refuses only spread axes; the SubBen refusal follows the invalid-timestamp policy** | — |
+| C-6 | ~~The synchronised path serialises its own calls into the S3 axis-profile cache~~ — **superseded 2026-12-07: the shared cache is corrected at its source and the S5-only lock is removed** (closure section 1) | — | — |
+| C-7 | **Accepted 2026-12-07.** Cache invalidation is per **workspace epoch**: a source removal / time-reference change / session clear discards a build in flight for any group of that workspace (`409`, the caller reads again) | rare spurious `409` in a race; never a stale or resurrected index | finer-grained epochs |
 | C-8 | The eligibility operation **builds** the index (a cold first call costs the build) | the first window is then cheap | build lazily on the first window |
 
 ### 15.2 Items outside this slice that need a decision
@@ -255,7 +255,7 @@ These are stricter than, or beyond, the words of the decisions; none blocks engi
 * **The S3 axis-profile cache race** (15.3) — approval requested.
 * The U-7 importer-metadata workstream (the gaps of section 3) remains separate and unstarted.
 
-### 15.3 Change-governance report: the S3 axis-profile cache is not thread-safe
+### 15.3 Change-governance report: the S3 axis-profile cache is not thread-safe — **RESOLVED 2026-12-07 (owner-authorised correction, commit `dc93d6c`; see the closure record)**
 
 1. **Issue.** `app.services.table_data_service._profile_for` keeps per-recording axis profiles in the module-level dict `_PROFILE_CACHE` and prunes it by iterating the dict (`[k for k, … in _PROFILE_CACHE.items() if ref() is None]`) while other request threads may insert or pop.
 2. **Evidence.** Reproduced (not hypothetical): 8 threads calling `build_time_info` on 80 recordings with a 1 µs switch interval gave **1,264 `RuntimeError: dictionary changed size during iteration` / `dictionary keys changed during iteration`** in 16,000 calls; with the lock described below, 0. The path is used by the independent S3 / S4 endpoints today (it is latent there: one user rarely produces simultaneous requests) and by the synchronised path on every request for every member.
@@ -264,11 +264,11 @@ These are stricter than, or beyond, the words of the decisions; none blocks engi
 5. **Risks.** A lock held for a dict operation (microseconds) and, on a cache miss, for the O(N) profile of one recording (about 25 ms for 229k rows); negligible.
 6. **Expected impact.** None on any result. **Not implemented** (existing S3 function; approval required).
 
-**Interim mitigation and its exact scope.** `table_sync_eligibility._PROFILE_LOCK` serialises the **synchronised path's calls against each other**. It does **not** protect against an independent S3 / S4 request mutating `_PROFILE_CACHE` at the same moment; that residual race is the pre-existing one above.
+**Superseded interim mitigation.** `table_sync_eligibility._PROFILE_LOCK` (commit `8c98315`) protected only synchronised-versus-synchronised calls; it has been removed. The correction is the one proposed above, applied at `_profile_for`.
 
 ### 15.4 Limitations and risks (verified)
 
-* **Private helper coupling.** The synchronised path imports the underscore-private `table_data_service._time_origin`, `_elapsed_ns_array`, `_resolve_signal`, `table_time_service._resolve_elapsed`, `schemas.table_time._exact` and `providers.ben.parser._read_trigger_time` so that no second rule exists. A rename in those modules breaks the synchronised path; the oracle comparison and the API tests would fail at once. A later slice may promote them to public names (requires approval, they are existing functions).
+* **Private helper coupling** (registered technical debt, not resolved). The synchronised path imports the underscore-private `table_data_service._time_origin`, `_elapsed_ns_array`, `_resolve_signal`, `table_time_service._resolve_elapsed`, `schemas.table_time._exact` and `providers.ben.parser._read_trigger_time` so that no second rule exists. A rename in those modules breaks the synchronised path; the oracle comparison and the API tests would fail at once. A later slice may promote them to public names (requires approval, they are existing functions).
 * **Concurrency model.** One process; request threads share the GIL, so concurrent throughput does not scale with cores (section 10).
 * **Window cost grows with the participant count** (the merge reads the next `n` keys of every participant) and `nearest` performs about four key selections; measured in section 10. The default limit is 64 participants.
 * **Gate 1 reads every member's axis once.** The first evaluation of a recording computes its S3 profile (one pass over its time axis); later calls are dictionary hits.
