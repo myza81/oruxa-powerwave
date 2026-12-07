@@ -98,6 +98,10 @@ Shared Time Group `ValueError` on a non-finite `elapsed_end_seconds` (not change
 
 Production: `app/api/v1/table_groups.py`, `app/schemas/table_sync.py`, `app/services/table_data_service.py` (lock, earlier), `table_sync_cache.py` (`peek`, epoch), `table_sync_eligibility.py` (C-1), `table_sync_service.py` (assessment). Commits on `feature/table-s5a1-sync-engine-20261206` after `e019478`: `dc93d6c` shared lock · `0db353a` characterisations · `76baafa` fixture warning · `2ca5a13` closure docs · `efc8b01` scan record · `cee7d2a` decisions · `54b39d2` C-1 + tests · `3619cd0` C-8 + tests · `a02075b` comparison script and evidence · (this record).
 
+## 14a. DEC-222 `[FACT]`
+
+`scripts/publication_confidentiality_scan.py --range 4db7cd9..HEAD --baseline 4db7cd9` (the published S4 candidate as baseline; the private deny-list kept in a scratch directory outside the repository, matched text never printed), run on the tip `2f5471c` before this paragraph: **28 commits scanned (messages, every added line of every file version, file names), 922 deny-list terms, 10 generic rules — no findings; 0 binary files added or modified.** 14 distinct deny-list terms occur in the published baseline tree itself (generic words) and are reported as already public, not as findings. Every fixture and benchmark is synthetic; the comparison evidence is derived figures printed to stdout. No private identifier, path, event data or configuration was introduced. This paragraph is the only text added after the scan.
+
 ## 15. Not claimed `[LIMITATION]`
 
 Browser-side rendering performance of a synchronised table; behaviour on a production host or under production concurrency; the numbers are one machine, in-process; the estimate is static and cannot predict momentary cache or slot availability; the importers' provenance limits stand.
