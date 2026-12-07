@@ -59,7 +59,7 @@ function wwTpWsRecordingOrder() {
                     position: order.size,
                     title: stationGroup.label + " · " + when + (label.extra ? " · " + label.extra : ""),
                     fullTitle: stationGroup.label + "\n" + label.title,
-                    station: stationGroup.label, when, extra: label.extra || "",
+                    station: stationGroup.label, when, extra: label.extra || "", clock: label.clock, date: entry.trigger ? entry.trigger.date : "",
                 });
             }
         }
@@ -71,8 +71,10 @@ function wwTpWsRecordingOrder() {
 // discriminator (trigger date and clock, and the file / extra text); where labels STILL collide, a stable ordinal taken from the recordings' own ids --
 // never from their sidebar position, which moves when another recording is uploaded. -> Map(source id -> short label)
 function wwTpWsRecordingLabels(sourceIds, order) {
-    const info = (id) => order.get(id) || { station: id, when: "", extra: "" };
-    const levels = [(id) => info(id).station, (id) => (info(id).station + " · " + info(id).when).trim(), (id) => (info(id).station + " · " + info(id).when + (info(id).extra ? " · " + info(id).extra : "")).trim()];
+    const info = (id) => order.get(id) || { station: id, when: "", clock: "", date: "", extra: "" };
+    const dates = new Set(sourceIds.map((id) => info(id).date));
+    const stamp = (id) => (dates.size <= 1 ? info(id).clock : info(id).when);            // the date only when the recordings are on different dates
+    const levels = [(id) => info(id).station, (id) => (info(id).station + " · " + stamp(id)).trim(), (id) => (info(id).station + " · " + stamp(id) + (info(id).extra ? " · " + info(id).extra : "")).trim()];
     const labels = new Map(sourceIds.map((id) => [id, levels[0](id)]));
     for (const level of levels.slice(1)) {
         const counts = new Map();
@@ -250,7 +252,9 @@ function wwTpWsUpdateSyncHead(section, number, ready, count, updating) {
 
 // ---- Group notes (D7): feedback near the affected presentation, one per group, inside the first of its independent tables ------------------------------
 function wwTpWsRefusalText(refusals, participants, order) {
-    const label = (id) => (order.has(id) ? order.get(id).title : id);
+    const named = Array.from(new Set(participants.concat(refusals.map((r) => r.source_id).filter(Boolean))));
+    const labels = wwTpWsRecordingLabels(named, order);
+    const label = (id) => (labels.has(id) ? labels.get(id) : id);
     const lines = refusals.map((r) => {
         const who = r.source_id ? label(r.source_id) + ": " : "";
         const bridge = r.source_id && participants.indexOf(r.source_id) < 0 ? " (a recording of this group that is not displayed, but links its timing)" : "";
@@ -289,7 +293,7 @@ function wwTpWsReconcileNote(section, content, groupId, retryAt) {
     note.replaceChildren();
     const text = document.createElement("span");
     text.className = "ww-tp-sync-note-text";
-    text.textContent = content.text;
+    text.textContent = content.text + (waiting ? " Retry becomes available when the server's requested wait is over." : "");
     note.append(text);
     if (content.retry) {
         const retry = document.createElement("button");

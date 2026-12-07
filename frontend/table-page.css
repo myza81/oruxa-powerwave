@@ -303,8 +303,8 @@
 .ww-tp-sync-origin-value { color: var(--text); font-variant-numeric: tabular-nums; }
 .ww-tp-sync-head .ww-tp-table-status { flex: 0 1 auto; }
 .ww-tp-sync-head .ww-tp-table-count { margin-left: auto; }
-/* The recording line of a synchronised column header: one line, ellipsised (the full identification is the header's tooltip). */
-.ww-tp-col-recording { white-space: nowrap; }
+/* The recording line of a synchronised column header: at most two lines, so a disambiguating clock or file name is not cut off (the full identification is the header's tooltip). */
+.ww-tp-col-recording { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* A group's note (preparing, refused, resource limit, busy, network, failure): inside the first independent table of the group, compact, no modal. */
 .ww-tp-sync-note {
     flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 3px 10px;
