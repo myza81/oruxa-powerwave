@@ -24,6 +24,7 @@ from app.schemas.table_data import TABLE_WINDOW_DEFAULT_LIMIT, TABLE_WINDOW_MAX_
 from app.schemas.table_time import TableTimeIn, _exact
 from app.services.table_sync_eligibility import Evaluation, Refusal
 from app.services.table_sync_service import (
+    Assessment,
     SyncNearestResult,
     SyncRangeResult,
     SyncTimeline,
@@ -46,6 +47,9 @@ class GroupRequestBase(BaseModel):
 
 class SyncEligibilityRequest(GroupRequestBase):
     participants: list[ParticipantIn] = Field(min_length=1, max_length=MAX_PARTICIPANTS_IN_REQUEST)
+    build_index: bool = Field(
+        True, description="true (default; today's behaviour): FULL PREPARATION -- assess and build or reuse the union index. false: ASSESSMENT ONLY -- assess "
+        "eligibility without building, admitting, evicting or reserving any union index; the response carries a preparation estimate.")
 
 
 class SyncColumnRef(BaseModel):
@@ -134,11 +138,42 @@ class DiagnosticsOut(BaseModel):
     index_bytes: int
 
 
+class EstimateOut(BaseModel):
+    """What preparing the union index would ask of the configured limits (row-count arithmetic; static; says nothing about momentary availability)."""
+
+    participating_native_rows: int
+    estimated_retained_bytes: int
+    estimated_working_bytes: int
+    max_entry_bytes: int
+    working_memory_bytes: int
+    within_configured_limits: bool
+    limit_reason: str | None = None
+
+
+class PreparationOut(BaseModel):
+    """PREPARATION state, separate from the engineering `status` and from operational errors.
+
+    mode  `full` (build_index true or omitted) or `assessment_only` (build_index false).
+    state `prepared_new` an index was built by this request · `prepared_existing` a valid index was already cached (reused, or reported without being touched in
+          assessment-only mode) · `not_prepared` the group is engineering-eligible but no index exists and none was requested · `not_applicable` the group is not
+          engineering-eligible (refused / single participant / elapsed-only), so there is nothing to prepare.
+    `exact_union_available` is true only when `timeline` is present: an assessment never fabricates a union row count.
+    An engineering-eligible result does NOT guarantee that a later preparation succeeds: resource limits and momentary busyness are operational errors
+    (`422 table_sync_resource_limit`, `503 table_sync_busy`) raised by the operation that prepares, never by an assessment.
+    """
+
+    mode: Literal["full", "assessment_only"]
+    state: Literal["prepared_new", "prepared_existing", "not_prepared", "not_applicable"]
+    exact_union_available: bool
+    estimate: EstimateOut | None = None
+
+
 class EligibilityOut(BaseModel):
     status: Literal["eligible", "refused", "single_participant", "not_applicable"]
     group: GroupOut
     tokens: TokensOut
     refusals: list[RefusalOut]
+    preparation: PreparationOut
     participants: list[ParticipantOut] = Field(default_factory=list)
     time: TableTimeOut | None = None
     timeline: TimelineOut | None = None
@@ -175,15 +210,38 @@ def _participants_out(timeline: SyncTimeline) -> list[ParticipantOut]:
             for p in timeline.participants]
 
 
-def eligibility_out(evaluation: Evaluation, timeline: SyncTimeline | None) -> EligibilityOut:
+def _estimate_out(estimate) -> EstimateOut | None:
+    if estimate is None:
+        return None
+    return EstimateOut(participating_native_rows=estimate.participating_native_rows, estimated_retained_bytes=estimate.retained_bytes,
+                       estimated_working_bytes=estimate.working_bytes, max_entry_bytes=estimate.max_entry_bytes, working_memory_bytes=estimate.working_memory_bytes,
+                       within_configured_limits=estimate.within_limits, limit_reason=estimate.limit_reason)
+
+
+def eligibility_out(evaluation: Evaluation, timeline: SyncTimeline | None, *, assessment: Assessment | None = None) -> EligibilityOut:
+    """Full preparation: `timeline` is the (new or reused) index's. Assessment-only: `assessment` (and `timeline` only for an ALREADY cached index)."""
+    mode = "assessment_only" if assessment is not None else "full"
+    if not evaluation.eligible:
+        state = "not_applicable"
+    elif timeline is None:
+        state = "not_prepared"
+    else:
+        state = "prepared_new" if (mode == "full" and timeline.cache_state == "built") else "prepared_existing"
     out = EligibilityOut(status=evaluation.status, group=_group_out(evaluation), tokens=_tokens_out(evaluation),
-                         refusals=[RefusalOut.from_domain(r) for r in evaluation.refusals])
+                         refusals=[RefusalOut.from_domain(r) for r in evaluation.refusals],
+                         preparation=PreparationOut(mode=mode, state=state, exact_union_available=timeline is not None,
+                                                    estimate=_estimate_out(assessment.estimate) if assessment is not None else None))
+    if assessment is not None and assessment.participants:
+        out.participants = [ParticipantOut(source_id=p.source_id, native_row_count=p.native_row_count, fraction_digits_exact=p.fraction_digits_exact,
+                                           origin_offset_ns=_exact(p.origin_offset_ns), time_basis=p.time_basis, interpreted_by_user=p.interpreted_by_user)
+                            for p in assessment.participants]
     if timeline is not None:
         out.participants = _participants_out(timeline)
         out.time = _time_out(timeline)
         out.timeline = TimelineOut(row_count=timeline.rows, key_min_ns=timeline.key_min, key_max_ns=timeline.key_max,
                                    coincident_key_count=timeline.coincident_keys)
-        out.diagnostics = DiagnosticsOut(index_cache=timeline.cache_state, build_ms=round(timeline.build_ms, 3), index_bytes=timeline.index_bytes)
+        if assessment is None:
+            out.diagnostics = DiagnosticsOut(index_cache=timeline.cache_state, build_ms=round(timeline.build_ms, 3), index_bytes=timeline.index_bytes)
     return out
 
 

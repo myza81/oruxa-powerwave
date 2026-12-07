@@ -58,6 +58,18 @@ class SyncEntry:
     orphan_counted: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class PreparedInfo:
+    """A read-only snapshot of a cached union index (what `peek` reports): never the index itself, never a lease."""
+
+    rows: int
+    key_min: int
+    key_max: int
+    coincident_keys: int
+    nbytes: int
+    build_ms: float
+
+
 @dataclass(eq=False)
 class _Flight:
     done: bool = False
@@ -108,7 +120,7 @@ class TableSyncCache:
         self._builds_running = 0
         self._counters = {
             "hits": 0, "misses": 0, "builds": 0, "build_failures": 0, "single_flight_waits": 0, "late_discards": 0,
-            "lru_evictions": 0, "slot_evictions": 0, "lifecycle_evictions": 0, "stale_drops": 0, "orphaned_evictions": 0, "stale_refusals": 0,
+            "lru_evictions": 0, "slot_evictions": 0, "lifecycle_evictions": 0, "stale_drops": 0, "orphaned_evictions": 0, "stale_refusals": 0, "peeks": 0,
             "resource_refusals": 0, "busy_refusals": 0, "peak_cached_bytes": 0, "peak_building_bytes": 0, "last_build_ms": 0.0,
         }
 
@@ -225,6 +237,21 @@ class TableSyncCache:
             self._counters["last_build_ms"] = build_ms
             entry.refs += 1
             return Lease(self, entry, "built")
+
+    def peek(self, key: tuple, *, frames: tuple) -> PreparedInfo | None:
+        """Is a valid union index for `key` cached right now? A READ-ONLY question (assessment-only eligibility, DEC-221 Amendment 11, C-8): it takes no lease, does not move
+        the entry in the LRU order (so repeated assessments never extend an entry's life), does not count as a hit or a miss, builds nothing, admits nothing, evicts
+        nothing and drops nothing -- a stale-looking entry is simply reported as absent. Only the separate `peeks` counter changes."""
+        with self._cond:
+            self._counters["peeks"] += 1
+            entry = self._entries.get(key)
+            if entry is None or len(entry.frame_refs) != len(frames) or not all(ref() is frame for ref, frame in zip(entry.frame_refs, frames)):
+                return None
+            index = entry.index
+            if index is None:
+                return None
+            return PreparedInfo(rows=index.rows, key_min=index.key_min, key_max=index.key_max, coincident_keys=index.coincident_keys,
+                                nbytes=entry.nbytes, build_ms=entry.build_ms)
 
     def _finish_flight(self, key: tuple, flight: _Flight, peak_estimate: int, *, error: BaseException | None) -> None:
         flight.done = True

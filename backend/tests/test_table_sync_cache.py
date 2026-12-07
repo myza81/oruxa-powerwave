@@ -479,3 +479,20 @@ class TestARequestThatReadTheWorkspaceBeforeAnEvictionNeverInsertsAfterIt:
         t1.join(10)
         t2.join(10)
         assert sorted(outcome) == ["builder stale", "waiter stale"] and cache.stats()["entries"] == 0
+
+
+class TestPeekIsReadOnly:
+    def test_peek_reports_a_valid_entry_without_touching_anything_and_nothing_for_a_stale_one(self):
+        class Index:
+            rows, key_min, key_max, coincident_keys = 3, 0, 9, 1
+        cache, frames = TableSyncCache(limits()), (Frame(),)
+        assert cache.peek(key(), frames=frames) is None
+        cache.acquire(key(), frames=frames, source_ids=frozenset({"A"}), retained_estimate=MIB, peak_estimate=MIB, build=lambda: (Index(), MIB)).release()
+        cache.acquire(key(group="g2"), frames=frames, source_ids=frozenset({"A"}), retained_estimate=MIB, peak_estimate=MIB, build=lambda: (Index(), MIB)).release()
+        order, before = list(cache._entries), cache.stats()
+        info = cache.peek(key(), frames=frames)
+        assert info is not None and (info.rows, info.key_max, info.nbytes) == (3, 9, MIB)
+        assert list(cache._entries) == order                                             # the LRU order is untouched (the first entry stays the oldest)
+        assert cache.peek(key(), frames=(Frame(),)) is None and cache.stats()["entries"] == 2      # other arrays: reported absent, NOT dropped
+        after = cache.stats()
+        assert {k: v for k, v in after.items() if k != "peeks"} == {k: v for k, v in before.items() if k != "peeks"} and after["peeks"] == 3

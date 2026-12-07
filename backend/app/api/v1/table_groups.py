@@ -45,6 +45,7 @@ from app.services.table_sync_cache import TableSyncRuntime
 from app.services.table_sync_eligibility import Evaluation
 from app.services.table_sync_service import (
     SyncColumnRequest,
+    assess,
     check_revision,
     evaluate,
     fetch_window,
@@ -111,11 +112,19 @@ def get_group_eligibility(
     workspace_id: str, group_id: str, body: SyncEligibilityRequest,
     registry: WorkspaceRegistry = Depends(get_workspace_registry), runtime: TableSyncRuntime = Depends(get_table_sync_runtime),
 ) -> EligibilityOut:
-    """Group eligibility and, when eligible, the union timeline (row count, extent, group origin, per-participant resolution, revision tokens).
+    """Group eligibility, in two modes (DEC-221 Amendment 11, C-8).
 
     Declares the participants with their active channels (every channel must be a raw analog or digital channel of its recording). A refusal
-    is a `200` answer carrying its stable codes; an eligible group builds (or reuses) the cached union index, so this is also the call that makes
-    the first window cheap."""
+    is a `200` answer carrying its stable codes.
+
+    * FULL PREPARATION (`build_index` omitted or true; today's behaviour): an eligible group builds (or reuses) the cached union index and the
+      response carries the exact union timeline -- this is also the call that makes the first window cheap.
+    * ASSESSMENT ONLY (`build_index` false): the same engineering evaluation, but NOTHING is built, admitted, evicted or reserved and the cache's
+      LRU order, leases and hit / miss counters are untouched. The response carries a `preparation` block (state `not_prepared`, or
+      `prepared_existing` with the exact timeline if a valid index is already cached) and a static resource estimate; it never fabricates a union row count.
+
+    Engineering status (`status`), preparation (`preparation`) and operational errors (`422 table_sync_resource_limit`, `503 table_sync_busy`,
+    `409 table_group_revision_changed`) are separate: an eligible assessment does not guarantee that a later preparation succeeds."""
     workspace_id = _validate_workspace_id(workspace_id)
     try:
         evaluation = _evaluation(workspace_id, group_id, [p.source_id for p in body.participants], registry, runtime)
@@ -128,6 +137,9 @@ def get_group_eligibility(
                 seen.add((ref.kind, ref.name))
                 _resolve_signal(active, TableSignalRequest(kind=ref.kind, name=ref.name))
         check_revision(evaluation, body.expected_group_revision)
+        if not body.build_index:                       # ASSESSMENT ONLY: nothing is built, admitted, evicted or reserved
+            assessment = assess(evaluation, runtime)
+            return eligibility_out(evaluation, assessment.prepared, assessment=assessment)
         timeline = read_timeline(evaluation, runtime) if evaluation.eligible else None
     except ImportServiceError as exc:
         raise _http_error(exc) from exc

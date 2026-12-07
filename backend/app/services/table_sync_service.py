@@ -46,7 +46,7 @@ from app.services.table_data_service import (
     _elapsed_ns_array,
     _resolve_signal,
 )
-from app.services.table_sync_cache import Lease, TableSyncRuntime
+from app.services.table_sync_cache import Lease, PreparedInfo, TableSyncRuntime
 from app.services.table_sync_eligibility import (
     NS_PER_SECOND,
     Evaluation,
@@ -106,6 +106,31 @@ class SyncTimeline:
     cache_state: str                         # "hit" | "built"
     build_ms: float
     index_bytes: int
+
+
+@dataclass(slots=True)
+class PreparationEstimate:
+    """What preparing the union index of an eligible group WOULD ask of the configured limits -- arithmetic on row counts only (no array is read or allocated). It
+    is a static check against the configured limits; it says nothing about whether the resources are free at this moment (that is `table_sync_busy`)."""
+
+    participating_native_rows: int
+    retained_bytes: int
+    working_bytes: int
+    max_entry_bytes: int
+    working_memory_bytes: int
+    within_limits: bool
+    limit_reason: str | None
+
+
+@dataclass(slots=True)
+class Assessment:
+    """The result of an ASSESSMENT-ONLY eligibility request: the engineering evaluation, per-participant facts that need no union, the preparation estimate, and --
+    only when a valid index is ALREADY cached -- its exact timeline (reported without touching the cache)."""
+
+    evaluation: Evaluation
+    participants: list[SyncParticipantInfo]
+    estimate: PreparationEstimate | None
+    prepared: SyncTimeline | None
 
 
 @dataclass(slots=True)
@@ -212,12 +237,20 @@ def _estimates(evaluation: Evaluation, limits: TableSyncLimits) -> tuple[int, in
     return retained, limits.build_bytes_per_row * total
 
 
+def _index_key(evaluation: Evaluation) -> tuple:
+    return (evaluation.workspace_id, evaluation.page_session, evaluation.group.group_id, evaluation.tokens.participants)
+
+
+def _index_frames(evaluation: Evaluation) -> tuple:
+    return tuple(evaluation.members[sid].active.record.waveform_data for sid in evaluation.participant_ids)
+
+
 def acquire_index(evaluation: Evaluation, runtime: TableSyncRuntime) -> Lease:
     """A lease on the union index of an ELIGIBLE evaluation: cached by (workspace, page session, group, participant token), built once."""
     participants = evaluation.participant_ids
-    frames = tuple(evaluation.members[sid].active.record.waveform_data for sid in participants)
+    frames = _index_frames(evaluation)
     retained, peak = _estimates(evaluation, runtime.limits)
-    key = (evaluation.workspace_id, evaluation.page_session, evaluation.group.group_id, evaluation.tokens.participants)
+    key = _index_key(evaluation)
 
     def build() -> tuple[UnionIndex, int]:
         index = UnionIndex([_relative_keys(evaluation, sid) for sid in participants])
@@ -239,24 +272,59 @@ def _group_time_info(evaluation: Evaluation, rows: int, key_min: int, key_max: i
     )
 
 
-def _timeline(evaluation: Evaluation, lease: Lease) -> SyncTimeline:
-    index: UnionIndex = lease.index
-    participants = []
+def _participant_infos(evaluation: Evaluation) -> list[SyncParticipantInfo]:
+    """Per-participant facts that need no union (from the S3 profiles Gate 2 already used)."""
+    infos = []
     for sid in evaluation.participant_ids:
         facts = evaluation.members[sid]
         metadata = facts.active.metadata
         basis = metadata.time_basis
-        participants.append(SyncParticipantInfo(
+        infos.append(SyncParticipantInfo(
             source_id=sid, native_row_count=int(facts.info.profile.row_count), fraction_digits_exact=int(facts.info.profile.fraction_digits_exact),
             origin_offset_ns=facts.offset_ns, time_basis=basis.value if basis is not None else None,
             interpreted_by_user=metadata.time_reference_interpretation is not None,
         ))
+    return infos
+
+
+def _timeline_from(evaluation: Evaluation, *, rows: int, key_min: int, key_max: int, coincident_keys: int, cache_state: str, build_ms: float, index_bytes: int) -> SyncTimeline:
+    participants = _participant_infos(evaluation)
     digits = max(p.fraction_digits_exact for p in participants)
     return SyncTimeline(
-        evaluation=evaluation, time=_group_time_info(evaluation, index.rows, index.key_min, index.key_max, digits), rows=index.rows,
-        key_min=index.key_min, key_max=index.key_max, coincident_keys=index.coincident_keys, participants=participants,
-        cache_state=lease.state, build_ms=lease.entry.build_ms if lease.state == "built" else 0.0, index_bytes=lease.entry.nbytes,
+        evaluation=evaluation, time=_group_time_info(evaluation, rows, key_min, key_max, digits), rows=rows, key_min=key_min, key_max=key_max,
+        coincident_keys=coincident_keys, participants=participants, cache_state=cache_state, build_ms=build_ms, index_bytes=index_bytes,
     )
+
+
+def _timeline(evaluation: Evaluation, lease: Lease) -> SyncTimeline:
+    index: UnionIndex = lease.index
+    return _timeline_from(evaluation, rows=index.rows, key_min=index.key_min, key_max=index.key_max, coincident_keys=index.coincident_keys,
+                          cache_state=lease.state, build_ms=lease.entry.build_ms if lease.state == "built" else 0.0, index_bytes=lease.entry.nbytes)
+
+
+def estimate_preparation(evaluation: Evaluation, limits: TableSyncLimits) -> PreparationEstimate:
+    retained, working = _estimates(evaluation, limits)
+    reason = None
+    if retained > limits.max_entry_bytes:
+        reason = f"the index would retain about {retained // (1024 * 1024)} MiB; the largest that can be kept is {limits.max_entry_mb} MiB"
+    elif working > limits.transient_budget_bytes:
+        reason = f"preparing it needs about {working // (1024 * 1024)} MiB of working memory; the limit is {limits.transient_budget_mb} MiB"
+    rows = sum(int(evaluation.members[sid].active.record.waveform_data.shape[0]) for sid in evaluation.participant_ids)
+    return PreparationEstimate(participating_native_rows=rows, retained_bytes=retained, working_bytes=working, max_entry_bytes=limits.max_entry_bytes,
+                               working_memory_bytes=limits.transient_budget_bytes, within_limits=reason is None, limit_reason=reason)
+
+
+def assess(evaluation: Evaluation, runtime: TableSyncRuntime, expected_revision: str | None = None) -> Assessment:
+    """ASSESSMENT-ONLY eligibility (DEC-221 Amendment 11, C-8): the engineering evaluation (already done: both gates), the per-participant facts, the preparation
+    estimate and -- if a valid index is already cached -- its exact timeline. It never builds, admits, evicts or reserves anything and never touches the LRU order,
+    a lease or the hit / miss counters of the union cache (`TableSyncCache.peek`). An ineligible group simply has no estimate and nothing prepared."""
+    check_revision(evaluation, expected_revision)
+    if not evaluation.eligible:
+        return Assessment(evaluation, [], None, None)
+    info: PreparedInfo | None = runtime.cache.peek(_index_key(evaluation), frames=_index_frames(evaluation))
+    prepared = None if info is None else _timeline_from(
+        evaluation, rows=info.rows, key_min=info.key_min, key_max=info.key_max, coincident_keys=info.coincident_keys, cache_state="hit", build_ms=0.0, index_bytes=info.nbytes)
+    return Assessment(evaluation, _participant_infos(evaluation), estimate_preparation(evaluation, runtime.limits), prepared)
 
 
 def read_timeline(evaluation: Evaluation, runtime: TableSyncRuntime, expected_revision: str | None = None) -> SyncTimeline:
