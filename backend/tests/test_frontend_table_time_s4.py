@@ -55,7 +55,9 @@ def test_the_toolbar_markup_has_the_six_per_table_controls_and_no_id() -> None:
 def test_each_table_container_gets_a_toolbar_and_its_lifecycle_follows_the_container() -> None:
     code = _code(WORKSPACE_JS)
     assert "wwTpTimeToolbarHtml()" in code
-    assert code.count("wwTpTimeAttach(section, table.id)") == 1 and code.count("wwTpTimeDetach(id)") == 1
+    # (S5b: the same container lifecycle serves both kinds of table -- an independent table and a synchronised one are each attached once when created and
+    # detached once when removed; nothing else attaches or detaches)
+    assert code.count("wwTpTimeAttach(section, entry.id)") == 2 and code.count("wwTpTimeDetach(id)") == 1
     # the toolbar is inserted between the identification header and the scrolling sample region, never inside it
     assert code.index("wwTpTimeToolbarHtml()") < code.index('class="ww-tp-table-scroll"')
 
@@ -129,7 +131,7 @@ def test_the_timestamp_header_and_rows_follow_the_shared_display_timezone_withou
     # the early return is keyed on the metadata AND on the timeline object, which wwTpFmtTimeline() rebuilds whenever the zone changes
     assert "meta === grid.metaSeen && timeline === grid.timelineSeen" in code
     # rows drawn from a previous timeline are rewritten: the row signature carries the timeline generation
-    assert re.search(r'const signature = grid\.columnsSig \+ "\|" \+ wwTpDataVersion\(grid\.tableId\) \+ "\|" \+ grid\.timeGen;', code)
+    assert re.search(r'const signature = grid\.columnsSig \+ "\|" \+ wwTpDataVersion\(grid\.dataId\) \+ "\|" \+ grid\.timeGen;', code)
     assert "function wwTpGridRefreshAll()" in code and "wwTpGridRefreshAll()" in TIME_JS.read_text(encoding="utf-8")
     # the grid has no timezone rule of its own and does not call the authority
     assert "wwDisplayTimezone" not in code and "Intl.DateTimeFormat" not in code and "timeZone" not in code

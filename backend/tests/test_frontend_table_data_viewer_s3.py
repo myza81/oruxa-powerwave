@@ -100,14 +100,16 @@ def test_grid_is_a_bounded_virtualisation_with_no_third_party_grid_and_a_safe_sc
         assert forbidden not in code, forbidden
     assert not re.search(r"\bww\.|\bww\[|\bwwTable\b|\bwwDisplayed", code)
     # it touches only the container it was attached to, and releases its observers and subscription on detach
-    assert "observer.disconnect()" in code and "grid.unsubscribe()" in code and "wwTpDataRelease(tableId)" in code
+    # (S5b: the store a grid releases is its DATA id -- the table id for an independent table, a prepared revision's id for a synchronised one)
+    assert "observer.disconnect()" in code and "grid.unsubscribe()" in code and "wwTpDataRelease(grid.dataId)" in code
     # rows are keyed by native row index
     assert 'setAttribute("data-row", String(m.base + index))' in code      # S4: a time range shifts the position, never the native identity
 
 
 def test_workspace_script_hands_the_grid_its_columns_and_moves_only_tables_that_are_out_of_place() -> None:
     code = _code(WORKSPACE_JS)
-    assert "wwTpGridAttach(section, table.id)" in code and "wwTpGridSetColumns(table.id" in code and "wwTpGridDetach(id)" in code
+    # (S5b: one attach per created container, independent (`entry.id`) and synchronised alike; the columns are handed over by the shared reconcile)
+    assert code.count("wwTpGridAttach(section, entry.id)") == 2 and "wwTpGridSetColumns(table.id" in code and "wwTpGridDetach(id)" in code
     assert "function wwTpWsPlaceSections(workspace, sections)" in code
     # the S2b re-append of every table (which reset every table's scroll position) is gone
     assert "for (const section of sections) workspace.appendChild(section)" not in code

@@ -46,7 +46,7 @@ const WW_TP_SIDEBAR_WIDTH_STORAGE_KEY = "powerwave.shell.tableSidebarWidth";
 function wwTpSyncLayoutState() {
     const workspace = document.getElementById("wwTpWorkspace");
     if (!workspace) return;
-    const count = workspace.querySelectorAll(":scope > .ww-tp-table").length;
+    const count = workspace.querySelectorAll(":scope > .ww-tp-table:not([hidden])").length;   // an independent table a synchronised group replaces is hidden, not displayed
     if (workspace.getAttribute("data-table-count") !== String(count)) workspace.setAttribute("data-table-count", String(count));
 }
 

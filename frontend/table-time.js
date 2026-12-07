@@ -186,6 +186,16 @@ function wwTpTimeNewState(tableId, section) {
     };
 }
 
+// S5b: the data id of this table's store (a synchronised table is bound to its CURRENT prepared revision; an independent one to its recording) and, when
+// it is synchronised, the group transport that revision was prepared under.
+function wwTpTimeData(state) {
+    return wwTpGridDataId(state.tableId);
+}
+
+function wwTpTimeGroup(state) {
+    return wwTpDataSyncInfo(wwTpTimeData(state));
+}
+
 function wwTpTimeStateOf(tableId) {
     return wwTpTimeStates.get(tableId) || null;
 }
@@ -267,7 +277,7 @@ document.addEventListener("pointerdown", (event) => {
 
 // The data layer's events: the first answer gives a table its time basis; a changed time reference or row count clears the filter (never reinterpreted).
 function wwTpTimeOnData(state, event) {
-    if (!state.live || (event.sourceId !== null && event.sourceId !== state.tableId)) return;
+    if (!state.live || (event.sourceId !== null && event.sourceId !== wwTpTimeData(state))) return;
     if (event.type === "invalidated") {
         if (event.reason === "updated" || event.reason === "timing" || event.reason === "rows") wwTpTimeInvalidate(state, event.reason);
         return;
@@ -289,7 +299,9 @@ function wwTpTimeInvalidate(state, reason) {
     state.invalid = { from: false, to: false };
     wwTpGridSetRange(state.tableId, null);
     state.message = had
-        ? { kind: "info", text: reason === "rows" ? "The recording changed, so the time range was cleared." : "The recording's time reference changed, so the time range was cleared. Enter it again in the new time basis." }
+        ? { kind: "info", text: reason === "rows" ? "The recording changed, so the time range was cleared."
+            : reason === "revision" ? "The synchronised table was updated, so the time range was cleared."
+            : "The recording's time reference changed, so the time range was cleared. Enter it again in the new time basis." }
         : null;
     wwTpTimeCloseGoto(state, false);
     wwTpTimeSync(state);
@@ -298,7 +310,39 @@ function wwTpTimeInvalidate(state, reason) {
 // ---- Requests ----------------------------------------------------------------------------------------------------------------------------------
 
 function wwTpTimeUrl(state, endpoint) {
+    const group = wwTpTimeGroup(state);
+    if (group) return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/table-groups/" + encodeURIComponent(group.groupId) + "/" + endpoint.replace(/^table-/, "");
     return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources/" + encodeURIComponent(state.tableId) + "/" + endpoint;
+}
+
+// The request bodies. Independent: S4's, unchanged. Synchronised: the declared participants and the group revision the table was prepared under.
+function wwTpTimeRangeBody(state, meta, start, end) {
+    const group = wwTpTimeGroup(state);
+    if (group) return { participant_ids: group.participantIds, start, end, expected_group_revision: group.revision };
+    return { start, end, expected_time_reference_revision: meta.time_reference_revision };
+}
+
+function wwTpTimeNearestBody(state, meta, target, range) {
+    const group = wwTpTimeGroup(state);
+    if (group) return { participant_ids: group.participantIds, target, row_start: range.start, row_end: range.end, expected_group_revision: group.revision };
+    return { target, row_start: range.start, row_end: range.end, expected_time_reference_revision: meta.time_reference_revision };
+}
+
+// An answer is applied only when it was computed under the interpretation the table has NOW: an independent table's time reference revision and basis,
+// a synchronised table's group revision (the answers carry the group's tokens, not a time reference revision).
+function wwTpTimeAnswerCurrent(state, current, data) {
+    if (!current) return false;
+    if (wwTpTimeGroup(state)) return !!data.tokens && data.tokens.revision === current.group_revision;
+    return current.time_reference_revision === data.time_reference_revision && current.kind === data.kind;
+}
+
+function wwTpTimeAnswerRevision(current, data) {
+    return data.tokens ? data.tokens.revision : data.time_reference_revision;
+}
+
+// The refusals that mean "the interpretation or the revision this was asked under is gone".
+function wwTpTimeIsRevisionError(code) {
+    return code === "table_time_reference_changed" || code === "table_group_revision_changed";
 }
 
 // -> { ok: true, data } | { ok: false, code, message } | { aborted: true }. A newer request of the same kind aborts the older one.
@@ -330,6 +374,58 @@ async function wwTpTimeRequest(state, kind, endpoint, body) {
 
 // ---- Apply / Reset -----------------------------------------------------------------------------------------------------------------------------
 
+// S5b (D6): what a synchronised table keeps when its prepared revision goes away (a participant changed, Unsynchronise, a group evolution): the applied
+// filter as its CANONICAL interval (the two times the user applied, never a row index), the typed drafts, and the topmost visible sample's own canonical
+// timestamp as the vertical anchor. All of it is written in the time basis, so it needs no conversion if the group's origin moves.
+function wwTpTimeCaptureForRetention(tableId) {
+    const state = wwTpTimeStates.get(tableId);
+    if (!state) return null;
+    const meta = wwTpDataMeta(wwTpTimeData(state));
+    if (!meta) return null;
+    const anchor = wwTpGridAnchor(tableId);
+    return {
+        kind: meta.kind,
+        applied: state.applied ? { from: state.applied.from, to: state.applied.to } : null,
+        draft: { from: state.draft.from, to: state.draft.to }, dirty: !!state.dirty,
+        anchor: anchor ? wwTpFmtSpecOfElapsed(meta, anchor.elapsedNs) : null,
+    };
+}
+
+// A synchronised table was bound to a prepared revision (its first, or a new one). `restore` (from table-sync.js, resolved against that very revision
+// BEFORE it replaced anything) is null for a first synchronisation -- the table then shows the complete union -- or { applied, draft, dirty, anchorRow,
+// message }: the retained canonical interval resolved again to rows, the typed drafts, and the row the retained anchor timestamp resolved to. Whatever
+// the old revision had in flight is obsolete.
+function wwTpTimeAdopt(tableId, restore) {
+    const state = wwTpTimeStates.get(tableId);
+    if (!state) return;
+    for (const key of Object.keys(state.controllers)) if (state.controllers[key]) { try { state.controllers[key].abort(); } catch (error) { /* done */ } state.controllers[key] = null; }
+    state.applyToken += 1;
+    state.gotoToken += 1;
+    state.busy = false;
+    state.invalid = { from: false, to: false };
+    state.meta = null;                                      // redrawn from the new revision's coverage below
+    state.message = restore && restore.message ? { kind: "info", text: restore.message } : null;
+    wwTpTimeCloseGoto(state, false);
+    state.applied = null;
+    state.dirty = false;
+    if (restore && restore.applied) {
+        state.applied = { from: restore.applied.from, to: restore.applied.to, rowStart: restore.applied.rowStart, rowEnd: restore.applied.rowEnd, revision: restore.applied.revision, kind: restore.applied.kind };
+        wwTpGridSetRange(tableId, { start: restore.applied.rowStart, end: restore.applied.rowEnd });
+        const meta = wwTpDataMeta(wwTpTimeData(state));
+        if (meta) { state.draft.from = wwTpTimeSpecText(meta, restore.applied.from); state.draft.to = wwTpTimeSpecText(meta, restore.applied.to); }
+    } else {
+        wwTpGridSetRange(tableId, null);                    // full coverage: the complete current union, from its beginning
+    }
+    if (restore && restore.dirty && restore.draft) { state.draft.from = restore.draft.from; state.draft.to = restore.draft.to; state.dirty = true; }
+    if (restore && restore.anchorRow !== null && restore.anchorRow !== undefined) wwTpGridScrollToRow(tableId, restore.anchorRow, { highlight: false });
+    wwTpTimeSync(state);
+}
+
+function wwTpTimeNotifyGroup(state, result) {
+    const group = wwTpTimeGroup(state);
+    if (group && typeof wwTpSyncOnGroupConflict === "function") wwTpSyncOnGroupConflict(group.groupId, wwTpTimeData(state), result);
+}
+
 function wwTpTimeSetError(state, text, invalid) {
     state.message = { kind: "error", text };
     state.invalid = { from: !!(invalid && invalid.from), to: !!(invalid && invalid.to) };
@@ -337,7 +433,7 @@ function wwTpTimeSetError(state, text, invalid) {
 }
 
 async function wwTpTimeApply(state) {
-    const meta = wwTpDataMeta(state.tableId);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
     if (!meta || meta.monotonic === false) return;
     const from = wwTpTimeParse(meta, state.draft.from, "From");
     const to = wwTpTimeParse(meta, state.draft.to, "To");
@@ -354,23 +450,21 @@ async function wwTpTimeApply(state) {
     state.busy = true;
     const token = ++state.applyToken;
     wwTpTimeSync(state, { keepInputs: true });
-    const result = await wwTpTimeRequest(state, "apply", "table-range", {
-        start: from.spec, end: to.spec, expected_time_reference_revision: meta.time_reference_revision,
-    });
+    const result = await wwTpTimeRequest(state, "apply", "table-range", wwTpTimeRangeBody(state, meta, from.spec, to.spec));
     if (!state.live || token !== state.applyToken || result.aborted) return;      // a newer Apply, a Reset, or the table is gone
     state.busy = false;
     if (!result.ok) {
-        if (result.code === "table_time_reference_changed") { wwTpTimeInvalidate(state, "updated"); return; }
+        if (wwTpTimeIsRevisionError(result.code)) { wwTpTimeInvalidate(state, "updated"); wwTpTimeNotifyGroup(state, result); return; }
         wwTpTimeSetError(state, result.message, { from: false, to: false });          // the previous valid range, if any, stays in force
         return;
     }
     const data = result.data;
-    const current = wwTpDataMeta(state.tableId);
-    if (!current || current.time_reference_revision !== data.time_reference_revision || current.kind !== data.kind) {
+    const current = wwTpDataMeta(wwTpTimeData(state));
+    if (!wwTpTimeAnswerCurrent(state, current, data)) {
         wwTpTimeInvalidate(state, "timing");                                       // answered under an interpretation the table no longer has
         return;
     }
-    state.applied = { from: from.spec, to: to.spec, rowStart: data.row_start, rowEnd: data.row_end, revision: data.time_reference_revision, kind: data.kind };
+    state.applied = { from: from.spec, to: to.spec, rowStart: data.row_start, rowEnd: data.row_end, revision: wwTpTimeAnswerRevision(current, data), kind: current.kind };
     wwTpGridSetRange(state.tableId, { start: data.row_start, end: data.row_end });
     state.draft.from = wwTpTimeSpecText(current, from.spec);                       // show exactly what is in force
     state.draft.to = wwTpTimeSpecText(current, to.spec);
@@ -380,7 +474,7 @@ async function wwTpTimeApply(state) {
 }
 
 function wwTpTimeReset(state) {
-    const meta = wwTpDataMeta(state.tableId);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
     for (const key of ["apply", "goto"]) if (state.controllers[key]) { try { state.controllers[key].abort(); } catch (error) { /* done */ } state.controllers[key] = null; }
     state.applyToken += 1;                                                         // an Apply still in flight must not restore a range after a Reset
     state.gotoToken += 1;
@@ -406,7 +500,7 @@ function wwTpTimeInitialDrafts(state, meta) {
 // ---- Go to Time --------------------------------------------------------------------------------------------------------------------------------
 
 function wwTpTimeOpenGoto(state) {
-    const meta = wwTpDataMeta(state.tableId);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
     if (!meta || meta.monotonic === false) return;
     state.gotoError = "";
     state.refs.popover.hidden = false;
@@ -428,26 +522,24 @@ function wwTpTimeCloseGoto(state, restoreFocus) {
 }
 
 async function wwTpTimeGoTo(state) {
-    const meta = wwTpDataMeta(state.tableId);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
     if (!meta || meta.monotonic === false) return;
     const parsed = wwTpTimeParse(meta, state.gotoText, "");
     if (!parsed.ok) { state.gotoError = parsed.error.charAt(0).toUpperCase() + parsed.error.slice(1); wwTpTimeSync(state, { keepInputs: true }); return; }
     state.gotoError = "";
     const token = ++state.gotoToken;
     const range = state.applied ? { start: state.applied.rowStart, end: state.applied.rowEnd } : { start: 0, end: null };
-    const result = await wwTpTimeRequest(state, "goto", "table-nearest", {
-        target: parsed.spec, row_start: range.start, row_end: range.end, expected_time_reference_revision: meta.time_reference_revision,
-    });
+    const result = await wwTpTimeRequest(state, "goto", "table-nearest", wwTpTimeNearestBody(state, meta, parsed.spec, range));
     if (!state.live || token !== state.gotoToken || result.aborted) return;
     if (!result.ok) {
-        if (result.code === "table_time_reference_changed") { wwTpTimeInvalidate(state, "updated"); return; }
+        if (wwTpTimeIsRevisionError(result.code)) { wwTpTimeInvalidate(state, "updated"); wwTpTimeNotifyGroup(state, result); return; }
         state.gotoError = result.message;
         wwTpTimeSync(state, { keepInputs: true });
         return;
     }
     const data = result.data;
-    const current = wwTpDataMeta(state.tableId);
-    if (!current || current.time_reference_revision !== data.time_reference_revision || current.kind !== data.kind) { wwTpTimeInvalidate(state, "timing"); return; }
+    const current = wwTpDataMeta(wwTpTimeData(state));
+    if (!wwTpTimeAnswerCurrent(state, current, data)) { wwTpTimeInvalidate(state, "timing"); return; }
     if (data.status === "no_rows") {
         state.gotoError = "There are no samples in the table's current time range to go to.";
     } else if (data.status === "outside_range") {
@@ -464,6 +556,9 @@ async function wwTpTimeGoTo(state) {
 // ---- Drawing the controls ------------------------------------------------------------------------------------------------------------------
 
 function wwTpTimeNote(state, meta) {
+    if (state.section.hasAttribute("data-sync-updating")) {
+        return { kind: "info", text: "The time controls are unavailable while the synchronised table is being updated." };
+    }
     if (state.message) {
         const kept = state.message.kind === "error" && state.applied ? " The applied time range is unchanged." : "";
         return { kind: state.message.kind, text: state.message.text + kept };
@@ -486,9 +581,18 @@ function wwTpTimeNote(state, meta) {
 // Bring the controls in line with the state. `keepInputs` leaves the input boxes alone (the user is typing in them).
 function wwTpTimeSync(state, options) {
     if (!state.live) return;
-    const meta = wwTpDataMeta(state.tableId);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
     const refs = state.refs;
-    const usable = !!meta && meta.monotonic !== false;
+    // D7: a synchronised table showing a PREVIOUS result while the next one is prepared has no current revision to ask against: its controls are disabled
+    // (and an open Go to Time closes) until the new revision replaces it. Never a request against obsolete metadata.
+    const updating = state.section.hasAttribute("data-sync-updating");
+    const usable = !!meta && meta.monotonic !== false && !updating;
+    if (updating && !refs.popover.hidden) {
+        refs.popover.hidden = true;
+        refs.goto.setAttribute("aria-expanded", "false");
+        state.gotoToken += 1;
+        if (state.controllers.goto) { try { state.controllers.goto.abort(); } catch (error) { /* done */ } state.controllers.goto = null; }
+    }
 
     if (meta !== state.meta) {                      // a different (or first) answer: the basis and the coverage may have changed
         state.meta = meta;
@@ -539,8 +643,15 @@ function wwTpTimeSync(state, options) {
     refs.note.setAttribute("data-kind", note ? note.kind : "");
 }
 
+// Bring one table's controls in line with its section (a synchronised table's section attribute `data-sync-updating` disables them).
+function wwTpTimeRefresh(tableId) {
+    const state = wwTpTimeStates.get(tableId);
+    if (state) wwTpTimeSync(state);
+}
+
 // Re-draw every table's controls (the page was entered; the display timezone may have changed meanwhile).
 function wwTpTimeRefreshAll() {
     for (const state of wwTpTimeStates.values()) wwTpTimeSync(state);
     if (typeof wwTpGridRefreshAll === "function") wwTpGridRefreshAll();   // and the grids' Timestamp header and rows, which are written in the same zone
+    if (typeof wwTpWsRenderSafely === "function") wwTpWsRenderSafely();   // and a synchronised group's origin text (S5b), written in the same zone
 }

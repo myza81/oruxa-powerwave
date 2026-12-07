@@ -40,7 +40,7 @@ function wwTpGridAttach(section, tableId) {
     const scroll = section.querySelector(".ww-tp-table-scroll");
     const table = scroll.querySelector("table");
     const grid = {
-        tableId, section, scroll, table,
+        tableId, dataId: tableId, section, scroll, table,   // dataId: the store the rows come from (the table id, or a synchronised revision's data id)
         headerRow: table.querySelector("thead tr"),
         colgroup: table.querySelector("colgroup"),
         tbody: table.querySelector("tbody"),
@@ -65,7 +65,7 @@ function wwTpGridAttach(section, tableId) {
     for (const type of ["wheel", "keydown", "touchstart"]) scroll.addEventListener(type, () => wwTpGridClearTarget(grid), { passive: true });
     section.addEventListener("click", (event) => {
         if (event.target.closest && event.target.closest(".ww-tp-retry")) {
-            wwTpDataClearErrors(tableId);
+            wwTpDataClearErrors(grid.dataId);
             wwTpGridQueue(grid, true);
         }
     });
@@ -86,7 +86,42 @@ function wwTpGridDetach(tableId) {
     if (grid.ensureTimer) clearTimeout(grid.ensureTimer);
     grid.detached = true;
     wwTpGrids.delete(tableId);
-    wwTpDataRelease(tableId);   // stop its requests and unpin its window; its cached data stays until the budget needs the room
+    wwTpDataRelease(grid.dataId);   // stop its requests and unpin its window; its cached data stays until the budget needs the room
+}
+
+// S5b: the store a table's rows come from. A synchronised table is bound to the data id of its CURRENT prepared revision; a new revision rebinds it
+// (the rows drawn from the old one go; the data layer's cache of the old one is dropped by whoever owns it). Independent tables never call this.
+function wwTpGridDataId(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    return grid ? grid.dataId : tableId;
+}
+
+function wwTpGridSetDataId(tableId, dataId, columns) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || grid.dataId === dataId) return false;
+    wwTpDataRelease(grid.dataId);
+    grid.dataId = dataId;
+    for (const tr of grid.rows.values()) tr.remove();
+    grid.rows.clear();
+    grid.first = 0;
+    grid.last = -1;
+    grid.version = -1;
+    grid.metaSeen = null;
+    grid.timelineSeen = null;
+    grid.columnsSig = "";                         // the columns are re-declared for the new store by the caller
+    wwTpGridClearTarget(grid);
+    if (columns) wwTpGridSetColumns(tableId, columns);
+    wwTpGridQueue(grid, true);
+    return true;
+}
+
+// A table that was hidden (an independent table a synchronised group replaced) lost its scroll position with its box: hand it back once the grid has laid
+// its spacers out again. Pixel position of the same rows; the rows themselves are drawn from the unchanged cache.
+function wwTpGridRestoreScroll(tableId, position) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || !position) return;
+    grid.pendingScroll = { top: position.top || 0, left: position.left || 0 };
+    wwTpGridQueue(grid, true);
 }
 
 function wwTpGridSpacer(kind) {
@@ -106,8 +141,8 @@ function wwTpGridSetColumns(tableId, columns) {
     const grid = wwTpGrids.get(tableId);
     if (!grid) return;
     grid.columns = columns.map((column) => ({
-        key: column.key, kind: column.kind, name: column.name,
-        colId: wwTpDataColumnId(column.kind, column.name),
+        key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId || null,
+        colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name),
         available: column.origin === "raw",   // calculated-channel retrieval is a later slice: such a column says so instead of showing nothing
     }));
     const sig = grid.columns.map((column) => column.key).join("\u0001");
@@ -170,14 +205,14 @@ function wwTpGridOnResize(grid) {
     const shown = grid.scroll.clientHeight > 0 && grid.scroll.clientWidth > 0;
     if (!shown && grid.visible) {            // the Table page was left (or the table is not laid out): stop asking for data
         grid.visible = false;
-        wwTpDataRelease(grid.tableId);
+        wwTpDataRelease(grid.dataId);
         return;
     }
     wwTpGridQueue(grid, true);
 }
 
 function wwTpGridOnData(grid, event) {
-    if (event.sourceId !== null && event.sourceId !== grid.tableId) return;
+    if (event.sourceId !== null && event.sourceId !== grid.dataId) return;
     if (event.type === "invalidated") {
         for (const tr of grid.rows.values()) tr.remove();
         grid.rows.clear();
@@ -194,7 +229,7 @@ function wwTpGridOnData(grid, event) {
 function wwTpGridMeasure(grid) {
     const headerHeight = grid.headerRow.offsetHeight;
     const viewport = Math.max(0, grid.scroll.clientHeight - headerHeight);
-    const recordingTotal = wwTpDataTotal(grid.tableId);
+    const recordingTotal = wwTpDataTotal(grid.dataId);
     const total = grid.range ? grid.range.end - grid.range.start : recordingTotal;   // the rows THIS table shows (all of them, or its time range)
     const visibleRows = Math.max(1, Math.ceil(viewport / WW_TP_GRID_ROW_HEIGHT));
     const rowCount = total === null ? visibleRows : total;      // before the total is known the viewport is filled with placeholders
@@ -217,7 +252,7 @@ function wwTpGridRender(grid) {
     // The Timestamp header (its date / zone line) is brought up to date BEFORE the viewport is measured: its height is part of what the viewport
     // is computed from, so a render never works from the height the header had before the first answer arrived (S4: with the per-table toolbar
     // above the grid, that stale height surfaced as one extra rendered row in a table that received its first answer last).
-    wwTpGridUpdateTimeHeader(grid, wwTpDataMeta(grid.tableId));
+    wwTpGridUpdateTimeHeader(grid, wwTpDataMeta(grid.dataId));
     const m = wwTpGridMeasure(grid);
     if (grid.scroll.clientHeight === 0) { grid.visible = false; return; }
     grid.visible = true;
@@ -239,17 +274,25 @@ function wwTpGridRender(grid) {
     const bottom = Math.max(0, m.virtualHeight - offset - count * WW_TP_GRID_ROW_HEIGHT);
     wwTpGridSetSpacer(grid.topSpacer, offset);
     wwTpGridSetSpacer(grid.bottomSpacer, bottom);
+    if (grid.pendingScroll && m.total !== null) {          // a restored position: set once the scroll height is laid out, then draw the rows for it
+        const pending = grid.pendingScroll;
+        grid.pendingScroll = null;
+        grid.scroll.scrollTop = pending.top;
+        grid.scroll.scrollLeft = pending.left;
+        wwTpGridQueue(grid, true);
+        return;
+    }
 
     wwTpGridSyncRows(grid, start, end, m);
 
     // "ready" means nothing is outstanding AND no rendered cell is still a placeholder (so it is never reported before the first request of a
     // new column has even been planned).
     const empty = m.total === 0;
-    const waiting = m.total === null || wwTpDataIsLoading(grid.tableId) || grid.tbody.querySelector(".ww-tp-cell--loading") !== null;
+    const waiting = m.total === null || wwTpDataIsLoading(grid.dataId) || grid.tbody.querySelector(".ww-tp-cell--loading") !== null;
     grid.section.setAttribute("data-row-count", m.recordingTotal === null ? "" : String(m.recordingTotal));   // the recording's native rows
     grid.section.setAttribute("data-shown-row-count", m.total === null ? "" : String(m.total));              // the rows this table shows (a time range narrows it)
     wwTpGridMarkTarget(grid, m);
-    grid.section.setAttribute("data-state", empty ? "empty" : wwTpDataHasErrors(grid.tableId) ? "error" : waiting ? "loading" : "ready");
+    grid.section.setAttribute("data-state", empty ? "empty" : wwTpDataHasErrors(grid.dataId) ? "error" : waiting ? "loading" : "ready");
     wwTpGridUpdateStatus(grid, m);
 
     // Hand the window (plus a prefetch margin) to the data layer: at once for a first draw, a change of columns or a jump; throttled while scrolling.
@@ -268,7 +311,7 @@ function wwTpGridRender(grid) {
 function wwTpGridRequest(grid) {
     if (grid.detached || !grid.visible || !grid.want) return;
     const columns = grid.columns.filter((column) => column.available);
-    wwTpDataEnsure(grid.tableId, columns.map((column) => ({ id: column.colId, kind: column.kind, name: column.name })), grid.want.start, grid.want.end);
+    wwTpDataEnsure(grid.dataId, columns.map((column) => ({ id: column.colId, kind: column.kind, name: column.name, sourceId: column.sourceId })), grid.want.start, grid.want.end);
 }
 
 function wwTpGridSetSpacer(tr, height) {
@@ -318,15 +361,15 @@ function wwTpGridSyncRows(grid, start, end, m) {
     grid.first = start;
     grid.last = end;
 
-    const meta = wwTpDataMeta(grid.tableId);
+    const meta = wwTpDataMeta(grid.dataId);
     const formatter = meta ? wwTpFmtTimeline(meta) : null;
-    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.tableId) + "|" + grid.timeGen;
+    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.dataId) + "|" + grid.timeGen;
     const lookups = new Map();   // "column|chunk" -> the cached chunk (or the failure), looked up once per render
     const chunkOf = (colId, chunk) => {
         const key = colId + "|" + chunk;
         let found = lookups.get(key);
         if (found === undefined) {
-            found = wwTpDataChunk(grid.tableId, colId, chunk) || (wwTpDataError(grid.tableId, colId, chunk) ? "error" : null);
+            found = wwTpDataChunk(grid.dataId, colId, chunk) || (wwTpDataError(grid.dataId, colId, chunk) ? "error" : null);
             lookups.set(key, found);
         }
         return found;
@@ -337,7 +380,7 @@ function wwTpGridSyncRows(grid, start, end, m) {
         const native = m.base + index;
         const chunk = Math.floor(native / WW_TP_DATA_CHUNK_ROWS);
         const within = native - chunk * WW_TP_DATA_CHUNK_ROWS;
-        const stamps = formatter ? wwTpDataTimeline(grid.tableId, chunk) : undefined;
+        const stamps = formatter ? wwTpDataTimeline(grid.dataId, chunk) : undefined;
         let html = stamps && stamps[within] !== undefined
             ? '<td class="ww-tp-cell ww-tp-cell--time">' + formatter.format(stamps[within]) + "</td>"
             : '<td class="ww-tp-cell ww-tp-cell--time ww-tp-cell--loading"></td>';
@@ -408,8 +451,8 @@ function wwTpGridUpdateTimeHeader(grid, meta) {
 
 function wwTpGridUpdateStatus(grid, m) {
     if (!grid.status) return;
-    const errors = wwTpDataHasErrors(grid.tableId);
-    const loading = !errors && (m.total === null || wwTpDataIsLoading(grid.tableId)) && grid.columns.some((column) => column.available);
+    const errors = wwTpDataHasErrors(grid.dataId);
+    const loading = !errors && (m.total === null || wwTpDataIsLoading(grid.dataId)) && grid.columns.some((column) => column.available);
     const text = errors ? "Some data could not be loaded." : loading ? "Loading…" : "";
     if (grid.status.getAttribute("data-text") === text) return;
     grid.status.setAttribute("data-text", text);
@@ -432,9 +475,9 @@ function wwTpGridState(tableId) {
     return {
         renderedRows: grid.rows.size, first: grid.first, last: grid.last, scaled: grid.scaled, virtualHeight: grid.virtualHeight,
         columns: grid.columns.length, rowHeight: WW_TP_GRID_ROW_HEIGHT, visible: grid.visible,
-        total: wwTpDataTotal(tableId),
+        total: wwTpDataTotal(grid.dataId), dataId: grid.dataId,
         range: grid.range ? { start: grid.range.start, end: grid.range.end } : null,
-        shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(tableId),
+        shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(grid.dataId),
         targetRow: grid.targetRow,
     };
 }
@@ -468,7 +511,7 @@ function wwTpGridRange(tableId) {
 // Scroll so that native row `nativeRow` (inside the table's current rows) is at the top of the viewport where the geometry allows, and highlight it.
 // Exact in the unscaled geometry (one pixel is one pixel); in the scaled geometry the inverse of the linear map is used and then corrected pixel by
 // pixel, because a rounded scroll position could land one row off -- the target must end up visible. Returns true when the row is in the viewport.
-function wwTpGridScrollToRow(tableId, nativeRow) {
+function wwTpGridScrollToRow(tableId, nativeRow, options) {
     const grid = wwTpGrids.get(tableId);
     if (!grid) return false;
     const m = wwTpGridMeasure(grid);
@@ -491,10 +534,24 @@ function wwTpGridScrollToRow(tableId, nativeRow) {
         grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, before + step));
         if (grid.scroll.scrollTop === before) break;
     }
-    grid.targetRow = nativeRow;
+    if (!options || options.highlight !== false) grid.targetRow = nativeRow;   // Go to Time highlights its row; a restored anchor does not
     wwTpGridQueue(grid, true);
     const first = wwTpGridTopRow(grid, m);
     return position >= first && position < first + m.visibleRows;
+}
+
+// The topmost visible row of a table, for a scroll anchor that survives a change of the rows (S5b, D6): { row, elapsedNs } (row = the row's index in the
+// table's store, elapsedNs = its own native timestamp offset) or null when that row's timestamp is not cached. A position only; nothing is fetched.
+function wwTpGridAnchor(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return null;
+    const m = wwTpGridMeasure(grid);
+    if (m.total === null || m.total === 0) return null;
+    const native = m.base + wwTpGridTopRow(grid, m);
+    const chunk = Math.floor(native / WW_TP_DATA_CHUNK_ROWS);
+    const stamps = wwTpDataTimeline(grid.dataId, chunk);
+    const elapsedNs = stamps ? stamps[native - chunk * WW_TP_DATA_CHUNK_ROWS] : undefined;
+    return elapsedNs === undefined ? null : { row: native, elapsedNs };
 }
 
 function wwTpGridClearTarget(grid) {

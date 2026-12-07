@@ -83,8 +83,10 @@ def test_workspace_script_draws_structure_only() -> None:
     for forbidden in ("fetch(", "apiBaseUrl", "XMLHttpRequest", "/sources/", "localStorage", "sessionStorage", "EventSource", "WebSocket", "Math.random", "setTimeout", "setInterval"):
         assert forbidden not in code, f"S2b retrieves, fabricates and persists nothing: {forbidden}"
     assert not re.search(r"\bww\.|\bww\[|\bwwSignalCatalogue|\bwwTable|\bwwDisplayed", code)
-    # no id is created for a table or a column, and no listener is attached to one (so a redraw cannot duplicate either)
-    assert "addEventListener" not in code
+    # no id is created for a table or a column, and no listener is attached to one (so a redraw cannot duplicate either). S5b adds exactly ONE
+    # delegated listener, installed once at initialisation on the workspace element itself, for the Retry button of a synchronised group's note.
+    assert code.count("addEventListener") == 1
+    assert re.search(r'getElementById\("wwTpWorkspace"\)\.addEventListener\("click"', code) and '[data-action="sync-retry"]' in code
     assert not re.search(r"""setAttribute\(\s*["']id["']|\.id\s*=|\bid=\\?["']""", code)
     assert set(re.findall(r'getElementById\("([^"]+)"\)', code)) == {"wwTpWorkspace"}
     # height is the stylesheet's job (S1): the script never measures or sets one

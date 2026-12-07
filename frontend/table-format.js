@@ -201,6 +201,21 @@ function wwTpFmtInputText(meta, elapsedNs) {
     return (elapsedNs < 0 ? "-" : "") + seconds + wwTpFmtFraction(fractionNs, wwTpFmtExactDigits(fractionNs, floor));
 }
 
+// The CANONICAL time of a row, as the wire shape the time endpoints accept (an exact instant or time of day, in whole parts: never a floating-point epoch).
+// Used by the synchronised table to keep a scroll anchor that survives a change of the union (S5b, D6): the topmost visible row's own timestamp.
+// elapsed -> null: an elapsed-only table is never synchronised and has no canonical clock.
+function wwTpFmtSpecOfElapsed(meta, elapsedNs) {
+    if (meta.kind === "absolute") {
+        const parts = wwTpFmtAbsoluteParts(meta, elapsedNs);
+        return { kind: "absolute", epoch_s: parts.epochSeconds, frac_ns: parts.fractionNs };
+    }
+    if (meta.kind === "time_of_day") {
+        const total = meta.origin_time_of_day_ns + elapsedNs;
+        return { kind: "time_of_day", time_of_day_ns: ((total % WW_TP_FMT_NS_PER_DAY) + WW_TP_FMT_NS_PER_DAY) % WW_TP_FMT_NS_PER_DAY };
+    }
+    return null;
+}
+
 // The table's own time basis, as the controls name it. `zone` is the display timezone for an absolute basis (DEC-122), otherwise null.
 function wwTpFmtBasis(meta) {
     if (meta.kind === "absolute") {

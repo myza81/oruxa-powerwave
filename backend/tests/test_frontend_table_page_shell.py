@@ -128,6 +128,8 @@ def test_table_stylesheet_is_scoped_and_height_is_css_driven() -> None:
     selectors = []
     for block in re.finditer(r"([^{}]+)\{", code_no_at):
         selectors += [s.strip() for s in block.group(1).split(",") if s.strip()]
+    # S5b: one keyframes animation (the preparation spinner), named in the Table page's own namespace; its step selectors are not page selectors
+    selectors = [s for s in selectors if s not in ("to", "from") and not re.fullmatch(r"@keyframes ww-tp-[a-z-]+", s)]
     stray = [s for s in selectors if not re.match(r"^(#pageTable|#wwTp[A-Za-z]*|\.ww-tp-[a-z-]+)", s)]
     assert stray == [], f"selectors outside the Table page's own names: {stray}"
     # sizing: no viewport units as the layout mechanism, no container queries, a 240 px minimum, a vertical stack

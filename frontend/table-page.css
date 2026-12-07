@@ -286,3 +286,42 @@
         z-index: 5;
     }
 }
+
+/* ---- Synchronised tables (S5b, owner decisions D1-D8). The synchronised table is the SAME container as an independent one (`.ww-tp-table`), so the layout
+   rules above (one / two / many tables, the 240 px minimum, independent scrolling) apply unchanged. An independent table that a ready synchronised group
+   replaces is hidden, not destroyed. ---- */
+.ww-tp-table[hidden] { display: none; }
+#wwTpToolbar button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+.ww-tp-sync-head { justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.ww-tp-sync-icon { display: inline-flex; flex: 0 0 auto; color: var(--accent); }
+.ww-tp-sync-title { flex: 0 1 auto; }
+.ww-tp-sync-info { display: inline-flex; flex: 0 0 auto; color: var(--text-dim); cursor: help; border-radius: 50%; }
+.ww-tp-sync-info:hover { color: var(--text); }
+.ww-tp-sync-info:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ww-tp-sync-origin, .ww-tp-sync-participants { flex: 0 0 auto; color: var(--text-dim); white-space: nowrap; }
+.ww-tp-sync-origin[hidden] { display: none; }
+.ww-tp-sync-origin-value { color: var(--text); font-variant-numeric: tabular-nums; }
+.ww-tp-sync-head .ww-tp-table-status { flex: 0 1 auto; }
+.ww-tp-sync-head .ww-tp-table-count { margin-left: auto; }
+/* The recording line of a synchronised column header: one line, ellipsised (the full identification is the header's tooltip). */
+.ww-tp-col-recording { white-space: nowrap; }
+/* A group's note (preparing, refused, resource limit, busy, network, failure): inside the first independent table of the group, compact, no modal. */
+.ww-tp-sync-note {
+    flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 3px 10px;
+    border-bottom: 1px solid var(--panel-border); font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere;
+}
+.ww-tp-sync-note[data-kind="refused"], .ww-tp-sync-note[data-kind="resource"] { color: var(--text); }
+.ww-tp-sync-note[data-kind="busy"], .ww-tp-sync-note[data-kind="network"], .ww-tp-sync-note[data-kind="failed"] { color: var(--error); }
+/* Indeterminate preparation indicator: no percentage is ever shown (the backend reports none). */
+.ww-tp-sync-note[data-kind="preparing"]::before {
+    content: ""; flex: 0 0 auto; width: 10px; height: 10px; border: 2px solid var(--panel-border); border-top-color: var(--accent); border-radius: 50%;
+    animation: ww-tp-sync-spin 0.9s linear infinite;
+}
+@keyframes ww-tp-sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ww-tp-sync-note[data-kind="preparing"]::before { animation: none; } }
+.ww-tp-sync-retry {
+    padding: 0 8px; height: 20px; border: 1px solid var(--panel-border); border-radius: 4px;
+    background: transparent; color: var(--accent); font-size: 11px; cursor: pointer;
+}
+.ww-tp-sync-retry:hover:not(:disabled) { background: var(--hover-tint); }
+.ww-tp-sync-retry:disabled { opacity: .5; cursor: not-allowed; }

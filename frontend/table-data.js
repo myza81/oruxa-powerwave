@@ -67,7 +67,16 @@ function wwTpDataNotify(event) {
     }
 }
 
-function wwTpDataGetStore(sourceId, create) {
+// Synchronised stores (Table Page Redesign, Slice S5b). A store may carry `sync`: the synchronised transport of ONE prepared revision of one
+// authoritative Time Group ({ groupId, participantIds, revision, frozen }). Its rows are UNION rows (the backend's exact canonical union), its
+// columns are typed by their recording, and every request carries the group revision it was prepared under. A store without `sync` is exactly
+// the independent S3 store: same URL, same body, same `kind:name` column identity. The store's id is a data id chosen by table-sync.js
+// ("sync:<group>#<n>", one per prepared revision) -- never reused, so a late response of an older revision can only find its own store.
+function wwTpDataSyncColumnId(sourceId, kind, name) {
+    return sourceId + "\u0002" + kind + ":" + name;
+}
+
+function wwTpDataGetStore(sourceId, create, sync) {
     let store = wwTpData.stores.get(sourceId);
     if (store && store.workspaceId !== currentWorkspaceId()) {   // another workspace: nothing cached here belongs to it
         wwTpDataDropStore(store);
@@ -76,6 +85,7 @@ function wwTpDataGetStore(sourceId, create) {
     if (!store && create) {
         store = {
             sourceId, workspaceId: currentWorkspaceId(),
+            sync: sync ? { groupId: sync.groupId, participantIds: sync.participantIds.slice(), revision: sync.revision, frozen: false } : null,
             meta: null, total: null, version: 0, gen: 0,
             timeline: new Map(),            // chunk -> Array of elapsed_ns
             columns: new Map(),             // column id -> Map(chunk -> { values, exc })
@@ -187,6 +197,31 @@ function wwTpDataReset() {
     wwTpDataNotify({ type: "invalidated", sourceId: null, reason: "reset" });
 }
 
+// Synchronised stores (S5b): forget one prepared revision (its requests, entries and accounting), and read / clear its failure freeze.
+function wwTpDataDropById(dataId, reason) {
+    const store = wwTpData.stores.get(dataId);
+    if (!store) return;
+    wwTpDataDropStore(store);
+    wwTpDataNotify({ type: "invalidated", sourceId: dataId, reason: reason || "dropped" });
+}
+
+function wwTpDataSyncInfo(dataId) {
+    const store = wwTpData.stores.get(dataId);
+    return store && store.sync ? { groupId: store.sync.groupId, participantIds: store.sync.participantIds.slice(), revision: store.sync.revision, frozen: store.sync.frozen } : null;
+}
+
+// A prepared revision that is being replaced stops asking for rows (its time controls and its backend index are about to be superseded); what it already holds
+// stays drawn until the new revision replaces it.
+function wwTpDataSyncFreeze(dataId) {
+    const store = wwTpData.stores.get(dataId);
+    if (store && store.sync) { store.sync.frozen = true; wwTpDataAbortStore(store); }
+}
+
+function wwTpDataSyncUnfreeze(dataId) {
+    const store = wwTpData.stores.get(dataId);
+    if (store && store.sync) { store.sync.frozen = false; store.version += 1; wwTpDataNotify({ type: "data", sourceId: dataId }); }
+}
+
 // Stop every request without touching the cache (the Table page was left, or its tables are not on screen).
 function wwTpDataSuspend() {
     for (const store of wwTpData.stores.values()) wwTpDataAbortStore(store);
@@ -242,8 +277,12 @@ function wwTpDataStats() {
 // ---- Planning ----------------------------------------------------------------------------------------------------------------------
 // Make sure rows [rowStart, rowEnd) of the recording's `columns` ([{ id, kind, name }]) are cached or on their way. The window being shown
 // is pinned against eviction. Pending work from an earlier call is replaced, and in-flight work this window no longer needs is aborted.
-function wwTpDataEnsure(sourceId, columns, rowStart, rowEnd) {
-    const store = wwTpDataGetStore(sourceId, true);
+function wwTpDataEnsure(sourceId, columns, rowStart, rowEnd, sync) {
+    // A synchronised data id never creates a store implicitly: its store is created by the group's own preparation (with the revision it was prepared
+    // under). A grid that still asks for a dropped revision gets nothing -- never an independent request for a name that is not a recording.
+    if (!sync && sourceId.startsWith("sync:") && !wwTpData.stores.has(sourceId)) return;
+    const store = wwTpDataGetStore(sourceId, true, sync);
+    if (store.sync && store.sync.frozen) return;     // a synchronised revision whose group failed: nothing is asked again until the group's Retry / recovery
     const lastRow = store.total === null ? rowEnd - 1 : Math.min(rowEnd, store.total) - 1;
     const first = Math.max(0, Math.floor(rowStart / WW_TP_DATA_CHUNK_ROWS));
     const last = Math.max(first, Math.floor(Math.max(rowStart, lastRow) / WW_TP_DATA_CHUNK_ROWS));
@@ -290,7 +329,43 @@ function wwTpDataPump() {
 
 // ---- Transport -----------------------------------------------------------------------------------------------------------------------
 function wwTpDataUrl(store) {
+    if (store.sync) return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(store.workspaceId) + "/table-groups/" + encodeURIComponent(store.sync.groupId) + "/window";
     return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(store.workspaceId) + "/sources/" + encodeURIComponent(store.sourceId) + "/table-window";
+}
+
+// The request body of a job. Independent: S3's body, unchanged. Synchronised: the declared participants, typed columns and the revision
+// the store was prepared under (the backend refuses a window of any other revision with 409 table_group_revision_changed).
+function wwTpDataBody(store, job) {
+    if (!store.sync) {
+        return {
+            channels: job.columns.map((column) => ({ kind: column.kind, name: column.name })),
+            offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
+            limit: WW_TP_DATA_CHUNK_ROWS,
+            include_timestamps: job.withTime,
+        };
+    }
+    return {
+        participant_ids: store.sync.participantIds,
+        columns: job.columns.map((column) => ({ source_id: column.sourceId, kind: column.kind, name: column.name })),
+        offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
+        limit: WW_TP_DATA_CHUNK_ROWS,
+        include_timestamps: job.withTime,
+        include_native_indices: false,
+        expected_group_revision: store.sync.revision,
+    };
+}
+
+// The `time` metadata of a synchronised answer, as the S3 formatter reads it. Every field is the backend's (the union's row count and first / last
+// key, the largest participant resolution); the one mapping made here is `min_step_ns`: the backend does not scan the union for its smallest step,
+// and without it the formatter would cap the fraction at six digits, so two union keys closer than a microsecond could look the same. A group whose
+// finest participant resolution is above six digits therefore declares a one-nanosecond step -- the formatter then keeps every exact digit. A
+// presentation mapping of a backend fact, not an engineering rule.
+function wwTpDataSyncMeta(data) {
+    const time = data.time;
+    return Object.assign({}, time, {
+        min_step_ns: time.min_step_ns || (time.fraction_digits_exact > 6 ? 1 : null),
+        group_revision: data.tokens.revision,
+    });
 }
 
 function wwTpDataJobKeys(job) {
@@ -311,29 +386,30 @@ async function wwTpDataSend(job) {
     wwTpData.stats.requests += 1;
     let data = null;
     let failure = null;
+    let failureInfo = null;     // synchronised stores: what the group controller needs to classify the failure (never a per-chunk error)
     try {
         const response = await fetch(wwTpDataUrl(store), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                channels: job.columns.map((column) => ({ kind: column.kind, name: column.name })),
-                offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
-                limit: WW_TP_DATA_CHUNK_ROWS,
-                include_timestamps: job.withTime,
-            }),
+            body: JSON.stringify(wwTpDataBody(store, job)),
             signal: job.controller.signal,
         });
         const text = await response.text();
         wwTpData.stats.bytes += text.length;
         if (!response.ok) {
             let message = "The data could not be loaded (" + response.status + ").";
-            try { const detail = JSON.parse(text).detail; if (detail && detail.message) message = detail.message; } catch (error) { /* keep the status text */ }
+            let detail = null;
+            try { detail = JSON.parse(text).detail; if (detail && detail.message) message = detail.message; } catch (error) { /* keep the status text */ }
             failure = message;
+            failureInfo = { status: response.status, code: detail && detail.code ? detail.code : null, message, detail, retryAfter: Number(response.headers.get("Retry-After")) || null, network: false };
         } else {
             data = JSON.parse(text);
         }
     } catch (error) {
-        if (!job.aborted) failure = "The data could not be loaded: " + (error && error.message ? error.message : "network error");
+        if (!job.aborted) {
+            failure = "The data could not be loaded: " + (error && error.message ? error.message : "network error");
+            failureInfo = { status: 0, code: null, message: failure, detail: null, retryAfter: null, network: true };
+        }
     }
 
     wwTpData.jobs.delete(job);
@@ -342,6 +418,17 @@ async function wwTpDataSend(job) {
     if (live) for (const key of keys) store.flight.delete(key);
     if (job.aborted || !live) {
         if (!job.aborted) wwTpData.stats.stale += 1;     // a response for a store that was dropped or replaced while it was in flight
+        wwTpDataPump();
+        return;
+    }
+    if (failure !== null && store.sync) {
+        // A synchronised failure belongs to the GROUP, not to a chunk: the controller (table-sync.js) classifies it by code -- a revision change is
+        // recovered once, a refusal falls back to the independent tables, a resource limit / busy / network failure becomes the group's status. The
+        // store stops asking until the controller says otherwise, so a failing group cannot loop.
+        wwTpData.stats.failed += 1;
+        store.sync.frozen = true;
+        store.plan = [];
+        if (typeof wwTpSyncOnDataFailure === "function") wwTpSyncOnDataFailure(store, failureInfo);
         wwTpDataPump();
         return;
     }
@@ -359,8 +446,13 @@ async function wwTpDataSend(job) {
 }
 
 function wwTpDataApply(store, job, data) {
-    const time = data.time;
-    if (store.meta && (time.time_reference_revision !== store.meta.time_reference_revision || time.kind !== store.meta.kind
+    if (store.sync) {
+        // The answer must be of the revision this store was prepared under (the backend already refuses a mismatch with 409; this is the
+        // second check, at the point of mutation). Anything else is dropped, never merged into the store.
+        if (!data.tokens || data.tokens.revision !== store.sync.revision || data.total_row_count === undefined) { wwTpData.stats.stale += 1; return; }
+    }
+    const time = store.sync ? wwTpDataSyncMeta(data) : data.time;
+    if (!store.sync && store.meta && (time.time_reference_revision !== store.meta.time_reference_revision || time.kind !== store.meta.kind
         || time.origin_epoch_s !== store.meta.origin_epoch_s || time.origin_frac_ns !== store.meta.origin_frac_ns)) {
         wwTpDataPurgeStore(store, "timing");              // the timestamp authority changed under the cache; refetch from the start
         return;
@@ -380,7 +472,7 @@ function wwTpDataApply(store, job, data) {
         wwTpData.timelineRows += data.elapsed_ns.length;
     }
     for (const column of data.columns) {
-        const colId = wwTpDataColumnId(column.kind, column.name);
+        const colId = store.sync ? wwTpDataSyncColumnId(column.source_id, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name);
         let byChunk = store.columns.get(colId);
         if (!byChunk) { byChunk = new Map(); store.columns.set(colId, byChunk); }
         const key = wwTpDataEntryKey(store.sourceId, colId, job.chunk);

@@ -12106,12 +12106,12 @@
                 </aside>
                 <div class="shell-split-handle" id="wwTpSplitHandle" role="separator" aria-orientation="vertical" aria-label="Resize Table channels panel" tabindex="-1"></div>
                 <div id="wwTpMain" role="region" aria-label="Table workspace">
-                    <!-- Workspace-level controls (owner decision, DEC-221 Amendment 5): ONLY Synchronise, which arrives in S5 and
-                         is disabled until then. Every displayed table carries its own From / To / Apply / Reset, Go to Time and
+                    <!-- Workspace-level controls (owner decision, DEC-221 Amendment 5): ONLY Synchronise, which is active since S5b
+                         (table-sync.js; disabled while no Time Group has two or more participating recordings). Every displayed table carries its own From / To / Apply / Reset, Go to Time and
                          Export in a toolbar under its identification header (table-time.js, S4); there is no global copy of them. -->
                     <div class="ww-toolbar" id="wwTpToolbar" role="toolbar" aria-label="Table workspace controls">
                         <span class="toolbar-spacer"></span>
-                        <button type="button" id="wwTpSynchroniseBtn" title="Not available yet" disabled>Synchronise</button>
+                        <button type="button" id="wwTpSynchroniseBtn" title="Needs two or more recordings of one Time Group with active channels" aria-pressed="false" disabled>Synchronise</button>
                     </div>
                     <!-- The single OUTER scroll container; every table inside scrolls on its own. Tables are appended as
                          `section.ww-tp-table > .ww-tp-table-scroll` by later slices; data-table-count (kept by
@@ -32407,6 +32407,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         note: group.note,
                     });
                 }
+            }
+
+            // Table Page Redesign S5b: the group list was refreshed -- the Table's synchronisation candidates (and the membership of a
+            // prepared group) may have changed. A guarded call; the Table keeps its own state and reads ww.timeGroups only to DETECT candidates.
+            if (groupsBody !== null && typeof wwTpSyncOnGroupsRefreshed === "function") {
+                try { wwTpSyncOnGroupsRefreshed(); } catch (error) { console.error("Table synchronisation refresh failed", error); }
             }
 
             // TG-E: one t0 fetch per known group, keyed by that group's
@@ -70129,6 +70135,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Table time controls (Table Page Redesign S4): each table's own From / To / Apply / Reset, Go to Time and Export. Builds the toolbar
          markup table-workspace.js puts into every container, so it must load before table-workspace.js and after table-grid.js. -->
     <script src="table-time.js"></script>
+    <!-- Synchronised tables (S5b): global Synchronise mode, group preparation and request coordination. Draws nothing itself; table-workspace.js draws
+         what it decides, so it loads before table-workspace.js and after table-time.js. -->
+    <script src="table-sync.js"></script>
     <script src="table-workspace.js"></script>
 </body>
 </html>
