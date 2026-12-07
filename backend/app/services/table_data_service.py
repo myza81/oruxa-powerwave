@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import calendar
 import math
+import threading
 import weakref
 from dataclasses import dataclass, field
 from typing import Literal
@@ -206,20 +207,28 @@ def _compute_profile(time_seconds: np.ndarray, base_ns: int) -> TableTimeProfile
 # (an id can be reused after a garbage collection), and a removed recording's entry is dropped on the next insertion.
 _PROFILE_CACHE: dict[int, tuple[weakref.ref, tuple, TableTimeProfile]] = {}
 _PROFILE_CACHE_MAX = 64
+# Request threads (the independent Table services, the Table time services and the synchronised-table service) all read, insert into and PRUNE the dict above,
+# and the pruning iterates it: without a lock another thread's insertion makes that iteration fail ("dictionary changed size during iteration"). One plain
+# lock guards every access to the dict. It is a LEAF lock -- nothing else is acquired while it is held, so no lock ordering exists to get wrong -- and it is
+# never held across the profile computation (one pass over a time axis), so a cold profile of one recording does not delay a lookup of another. Two threads that
+# miss on the same recording may both compute its profile; the computation is pure and the results are equal, and the later insertion simply replaces the earlier.
+_PROFILE_LOCK = threading.Lock()
 
 
 def _profile_for(active: ActiveSource, base_ns: int, revision_key: tuple) -> TableTimeProfile:
     frame = active.record.waveform_data
     key = (revision_key, base_ns, int(frame.shape[0]))
-    entry = _PROFILE_CACHE.get(id(frame))
-    if entry is not None and entry[0]() is frame and entry[1] == key:
-        return entry[2]
+    with _PROFILE_LOCK:
+        entry = _PROFILE_CACHE.get(id(frame))
+        if entry is not None and entry[0]() is frame and entry[1] == key:
+            return entry[2]
     profile = _compute_profile(frame["time"].to_numpy(), base_ns)
-    for stale in [k for k, (ref, _, _) in _PROFILE_CACHE.items() if ref() is None]:
-        _PROFILE_CACHE.pop(stale, None)
-    if len(_PROFILE_CACHE) >= _PROFILE_CACHE_MAX:
-        _PROFILE_CACHE.pop(next(iter(_PROFILE_CACHE)), None)
-    _PROFILE_CACHE[id(frame)] = (weakref.ref(frame), key, profile)
+    with _PROFILE_LOCK:
+        for stale in [k for k, (ref, _, _) in _PROFILE_CACHE.items() if ref() is None]:
+            _PROFILE_CACHE.pop(stale, None)
+        if len(_PROFILE_CACHE) >= _PROFILE_CACHE_MAX:
+            _PROFILE_CACHE.pop(next(iter(_PROFILE_CACHE)), None)
+        _PROFILE_CACHE[id(frame)] = (weakref.ref(frame), key, profile)
     return profile
 
 

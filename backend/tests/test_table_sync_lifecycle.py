@@ -306,7 +306,7 @@ class TestResourceLimits:
 class TestTheSharedAxisProfileCacheUnderThreads:
     def test_many_threads_evaluating_more_groups_than_the_s3_profile_cache_holds_never_fail(self, tmp_path):
         """The S3 profile cache holds 64 recordings and prunes by iterating its dict; 40 groups of 2 recordings (80 profiles) evaluated by 8 threads forces
-        constant pruning. The synchronised path serialises its own calls, so no thread may ever see the dictionary change size under it."""
+        constant pruning. The shared cache is guarded at its source (`table_data_service._PROFILE_LOCK`; see test_shared_profile_cache_concurrency.py), so no thread may ever see the dictionary change size under it."""
         from app.services.table_data_service import _PROFILE_CACHE_MAX
         assert _PROFILE_CACHE_MAX == 64
         with TestClient(create_app(make_settings(tmp_path))) as client:
