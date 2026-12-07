@@ -9,6 +9,10 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Table Page Redesign — S5b frontend (2026-12-07): S5b-0 complete; implementation in progress (local)
+
+[DECISION] The owner accepted S5a-1 COMPLETE at `f0a7c99` and approved D1–D8 ([DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5b--s5a-1-accepted-complete-design-decisions-d1d8-approved-s5b-frontend-implementation-authorised)). S5b is authorised on `feature/table-s5b-frontend-20261207` (the sibling worktree `oruxa-powerwave-table-s5b`). Readiness and the implementation map: [TABLE_PAGE_REDESIGN_S5B_2026-12-07.md](TABLE_PAGE_REDESIGN_S5B_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`). S5c, publication and PROD are not authorised. This entry is replaced when the S5b completion report is delivered.
+
 ## Table Page Redesign — S5a-1 final closure (2026-12-07): backend COMPLETE; awaiting owner acceptance; S5b not authorised
 
 [DECISION] The owner approved C-1 to C-8 ([DEC-221 Amendment 11](DECISIONS.md#amendment-11-2026-12-07-s5a-1-final-closure--c-1-through-c-8-approved-c-1-correction-and-c-8-demand-driven-index-construction-authorised)).
