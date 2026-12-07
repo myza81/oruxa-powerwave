@@ -245,7 +245,7 @@ function wwTpSyncReconcile(options) {
         let ctl = wwTpSync.controllers.get(groupId);
         if (!ctl) { ctl = wwTpSyncNewController(groupId, wwTpSyncAdoptLineage(groupId, wwTpSyncMembersOf(groupId))); wwTpSync.controllers.set(groupId, ctl); }
         const members = wwTpSyncMembersOf(groupId);
-        if (ctl.members.length > 0 && ctl.members.slice().sort().join("") !== members.slice().sort().join("")) {
+        if (ctl.members.length > 0 && ctl.members.slice().sort().join("\u0001") !== members.slice().sort().join("\u0001")) {
             // The membership of a group this controller continues changed. A MERGE (its recordings belonged to more than one group when it was last ready) or a SPLIT
             // (a former member now belongs to another group) starts a new lineage with the complete union; a coherent evolution keeps its state (D6).
             const prior = new Set();
@@ -460,7 +460,12 @@ async function wwTpSyncPrepare(ctl) {
     const columns = wwTpSyncColumnsOf(participants);
     const rows = restore && restore.window ? restore.window : { start: 0, end: WW_TP_SYNC_FIRST_ROWS };
     const ready = await wwTpSyncAwaitFirstWindow(ctl, op, dataId, columns, syncInfo, rows);
-    if (!ready) return;                               // the failure was routed to wwTpSyncOnDataFailure (which set the group's status), or the operation is obsolete
+    if (!ready) {
+        // Either the failure was routed to wwTpSyncOnDataFailure (which set the group's status and ended this operation) or the operation is obsolete. If it is
+        // still the current one, the store vanished for a reason nobody reported: the group must not stay "preparing" forever.
+        if (wwTpSyncCurrent(ctl, op)) { ctl.status = "failed"; ctl.message = WW_TP_SYNC_MESSAGES.failed; ctl.op = null; wwTpSyncNotify(); }
+        return;
+    }
     if (!wwTpSyncCurrent(ctl, op)) { wwTpSync.stats.discarded += 1; wwTpDataDropById(dataId, "obsolete"); return; }
 
     const previous = ctl.ready;
@@ -573,6 +578,7 @@ const WW_TP_SYNC_MESSAGES = Object.freeze({
 
 // Classify an operational failure of the group's current operation (the preparation request, or a window of its prepared revision).
 function wwTpSyncFail(ctl, op, info) {
+    ctl.retryAt = 0;                                                         // only a busy answer sets a wait; an older one must not disable a later Retry
     if (info.code === "table_group_revision_changed") { wwTpSyncRecover(ctl, op); return; }
     if (info.code === "table_group_not_synchronisable") {                    // a refusal that arrived as a 409 body (a window asked of a refused group)
         wwTpSync.stats.refusals += 1;
