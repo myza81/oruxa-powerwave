@@ -9,9 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S5b frontend (2026-12-07): S5b-0 complete; implementation in progress (local)
+## Table Page Redesign — S5b frontend (2026-12-07): COMPLETE WITH CONDITIONS; local; awaiting owner acceptance; S5c not authorised
 
-[DECISION] The owner accepted S5a-1 COMPLETE at `f0a7c99` and approved D1–D8 ([DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5b--s5a-1-accepted-complete-design-decisions-d1d8-approved-s5b-frontend-implementation-authorised)). S5b is authorised on `feature/table-s5b-frontend-20261207` (the sibling worktree `oruxa-powerwave-table-s5b`). Readiness and the implementation map: [TABLE_PAGE_REDESIGN_S5B_2026-12-07.md](TABLE_PAGE_REDESIGN_S5B_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`). S5c, publication and PROD are not authorised. This entry is replaced when the S5b completion report is delivered.
+[DECISION] The owner accepted S5a-1 COMPLETE at `f0a7c99` and approved D1–D8 ([DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5b--s5a-1-accepted-complete-design-decisions-d1d8-approved-s5b-frontend-implementation-authorised)).
+
+[DONE] Branch `feature/table-s5b-frontend-20261207` (the sibling worktree `oruxa-powerwave-table-s5b`): the synchronised Table frontend (`frontend/table-sync.js` and additive extensions of the data layer, grid, time controls and workspace) on the unchanged S5a-1 backend. Full backend 19,827 collected / 0 failed (no S5a-1 test changed); full browser 2,246 tests — 2,169 passed, 53 failed = the registered baseline exactly (0 new), 24 skipped; all 49 S5b specs and all 206 existing Table specs passed. Record: [S5b acceptance record](TABLE_PAGE_REDESIGN_S5B_ACCEPTANCE_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`).
+
+[NEXT] Owner acceptance of the S5b report and confirmation of the recorded interpretations (merge versus join, lineage rule, reset on a timing change); S5c (hardening) and publication need separate authorisation. Mandatory before any PROD release: production sizing and release-readiness assessment.
 
 ## Table Page Redesign — S5a-1 final closure (2026-12-07): backend COMPLETE; awaiting owner acceptance; S5b not authorised
 
