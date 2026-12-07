@@ -342,6 +342,78 @@
                there first, unaffected by this). */
             position: relative;
         }
+        /* WF-CARDS-START -- Waveform Analysis floating cards (cosmetic only).
+           Three independent cards on the page background inside a 10px padding, 10px apart: Card A
+           #workspaceSidebar, Card B #wwToolbar, Card C #mainWorkspaceBody (all plots, sticky header/ruler and, in
+           Split View, the divider and table pane stay together in C). Desktop layout only: the drawer layout below
+           901px is untouched. Every selector is prefixed with #workspaceRow so it out-ranks the existing single-ID
+           rules wherever they sit in the file, and nothing here reaches Event Reconstruction or the Table page.
+           The splitter is NOT replaced: #workspaceSplitHandle is the 10px gap between A and the right-hand cards,
+           the full 10px stays draggable (shellCreateHorizontalSplit() is unchanged), and only its resting indicator
+           is restyled. theme.css defines no shadow token, so the shadow is this page's own property, with the same
+           values as the Recording Details cards. */
+        #workspaceRow { --ww-wf-card-shadow: 0 1px 2px rgba(27, 35, 51, 0.06), 0 2px 8px rgba(27, 35, 51, 0.04); }
+        :root[data-theme="dark"] #workspaceRow { --ww-wf-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.30), 0 2px 8px rgba(0, 0, 0, 0.20); }
+        @media (min-width: 901px) {
+            #workspaceRow { padding: 10px; }
+            /* Card A. The aside is the scroll container and the card; its track colours follow the card surface. */
+            #workspaceRow > #workspaceSidebar {
+                border: 1px solid var(--panel-border);
+                border-radius: 12px;
+                background: var(--panel);
+                box-shadow: var(--ww-wf-card-shadow);
+                scrollbar-color: var(--scrollbar-thumb) var(--panel);
+            }
+            #workspaceRow > #workspaceSidebar::-webkit-scrollbar-track,
+            #workspaceRow > #workspaceSidebar::-webkit-scrollbar-track-piece,
+            #workspaceRow > #workspaceSidebar::-webkit-scrollbar-corner { background: var(--panel); }
+            /* No card inside the card: the sections keep their content, padding and spacing. */
+            #workspaceRow > #workspaceSidebar > section.panel { background: transparent; border-radius: 0; box-shadow: none; }
+            /* The splitter is the gap. Resting state: a short, vertically centred 2px indicator; hover and drag keep
+               the existing accent. */
+            #workspaceRow > #workspaceSplitHandle { width: 10px; }
+            #workspaceRow > #workspaceSplitHandle::after {
+                top: 50%; bottom: auto; left: 4px;
+                height: 40px; transform: translateY(-50%);
+                border-radius: 1px;
+            }
+            #workspaceRow > #workspaceSplitHandle:hover::after,
+            #workspaceRow > #workspaceSplitHandle.shell-split-active::after { background: var(--accent); }
+            /* Cards B and C. The toolbar stays overflow: visible (its Annotate dropdown extends below it). */
+            #workspaceRow > #mainWorkspace { gap: 10px; }
+            #workspaceRow #wwToolbar { margin: 0; border-radius: 12px; box-shadow: var(--ww-wf-card-shadow); overflow: visible; }
+            #workspaceRow #mainWorkspaceBody {
+                border: 1px solid var(--panel-border);
+                border-radius: 12px;
+                background: var(--panel);
+                box-shadow: var(--ww-wf-card-shadow);
+                overflow: hidden;
+            }
+            /* The two optional strips between B and C become whole rounded strips instead of bottom-ruled bars. */
+            #workspaceRow #wwAnnotationGuidance { border: 1px solid var(--panel-border); border-radius: 12px; }
+            #workspaceRow #wwPuConfigBanner { border: 1px solid var(--warn); border-radius: 12px; }
+            /* No card inside card C: the inner pane container keeps its content, padding and the hairline between panes,
+               but loses its own border, radius and shadow. Grouped panes sit flat with a hairline between them; the Separate
+               (unified) container is already divided by hairlines, so only its own border and radius go. */
+            #workspaceRow #viewWaveform .ww-time-group-canvas > .ww-tg-panels.ww-panels-unified { border: 0; border-radius: 0; }
+            #workspaceRow #viewWaveform .ww-time-group-canvas > .ww-tg-panels:not(.ww-panels-unified) > .ww-panel { border: 0; border-radius: 0; box-shadow: none; }
+            #workspaceRow #viewWaveform .ww-time-group-canvas > .ww-tg-panels:not(.ww-panels-unified) > .ww-panel + .ww-panel { border-top: 1px solid var(--panel-border); }
+            /* The Digital Channels region is flat the same way: hairline above it, no box of its own (title bar kept). */
+            #workspaceRow #viewWaveform .ww-time-group-canvas > .ww-tg-digital-region { border: 0; border-top: 1px solid var(--panel-border); border-radius: 0; }
+        }
+        /* Time Range slider + ruler dock ("Record Time"), all widths. The ruler's Plotly layout is a 30px strip, too short for
+           tick labels and the axis title together, so the title used to land on the middle tick label. Plotly positions tick
+           labels with a transform attribute, so the standalone `translate` property is used (it composes with it): the tick
+           labels move up 4px and the title becomes a small dimmed caption (inline Plotly font-size/fill need !important; the
+           token also follows the theme without a relayout). Plotly's own layout, ticks, ranges and cursor overlay are untouched. */
+        #workspaceRow .ww-tg-ruler-chart .xtick text { translate: 0 -4px; }
+        #workspaceRow .ww-tg-ruler-chart .xtitle { font-size: 10px !important; fill: var(--text-dim) !important; }
+        /* One pane in the canvas: tighter dock. State comes from the DOM itself (:has + :only-child), no JS or class hook;
+           a second pane restores the default spacing. The sticky offset JS reads the live ruler height. */
+        #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-ruler:not([hidden]) { padding-top: 0; padding-bottom: 0; }
+        #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-slider-row { padding-top: 2px; padding-bottom: 2px; }
+        #workspaceRow .ww-time-group-canvas:has(> .ww-tg-panels > .ww-panel:only-child) .ww-tg-slider-label { margin-bottom: 1px; }
+        /* WF-CARDS-END */
         /* Split View UX V1: the compact per-event numerical reference
            pane -- ONE vertical scrollbar for the whole pane (task's own
            explicit requirement), a fixed pixel width set by
