@@ -1,0 +1,13 @@
+Table S5b local performance and resource measurements (browser-tests/table-s5b-performance.spec.js)
+SYNTHETIC workload (DEC-222): 7 overlapping recordings of one Time Group at 5000/4000/3000/2500/2000/1500/1000 Hz, 10 s each = 190,007 native rows; union 101,801 rows (independently recomputed in plain arithmetic: 101,801).
+LOCAL figures only: local backend (S5a-1, default provisional limits), local Chromium (Playwright), Windows 11, 14 logical CPUs, no network, no production host.
+Single run on a quiet machine; the figures are evidence, not a benchmark suite (S5c owns deeper hardening).
+
+{"name":"selection_feedback_ms","median":4.099999997764826,"max":9.300000000745058}
+{"name":"synchronise_to_first_usable_table_ms","ms":236,"unionRows":101801,"nativeRows":190007,"builds":[{"cache":"built","buildMs":31,"rows":101801}],"eligibility":1,"windowRequests":1}
+{"name":"rapid_participant_changes","selectionEvents":10,"preparations":1}
+{"name":"show_all_hide_all","eligibilityRequests":1}
+{"name":"scroll_to_rows_drawn_ms","median":129.39999999850988,"max":169,"positions":7}
+{"name":"synchronise_unsynchronise_cycles","cycles":[{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6643352},{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6678744},{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6692984},{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6709056},{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6760780},{"stores":8,"cells":6500,"controllers":1,"retained":0,"heap":6807688}],"baselineHeap":7289624,"growthBytes":-481936}
+{"name":"obsolete_work","dataRequests":26,"aborted":0,"stale":0,"failed":0,"syncDiscarded":0,"recoveries":0}
+{"name":"cleanup_after_reset","stores":0,"cells":0,"mode":false,"controllers":0}
