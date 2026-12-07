@@ -132,11 +132,9 @@ def compare(members: list[Member], *, label: str, values: dict[str, list[float]]
         return "skipped"
     expected = oracle_b.synchronise(members)
     wanted = {(r.code, r.member_id) for r in expected.refusals}
-    # Oracle B (S5a-0) did not model that an INACTIVE member whose axis cannot be carried has no establishable timing coverage; DEC-221 Amendment 9
-    # (U-1, "cannot establish trustworthy timing coverage") makes that a Gate 1 refusal. The extra expected reason is derived from the member flags alone.
-    if expected.status != oracle_b.STATUS_SINGLE_PARTICIPANT:
-        wanted |= {("timing_coverage_not_established", m.member_id) for m in members if not m.active and not m.axis_supported}
-    expected_status = STATUS_REFUSED if wanted else STATUS_OF[expected.status]
+    # C-1 (DEC-221 Amendment 11): an inactive member's unused sample axis is never a reason to refuse -- exactly what Oracle B (written for S5a-0 and not modified
+    # since) has always modelled -- so production and the oracle now agree on inactive members with no derived difference.
+    expected_status = STATUS_OF[expected.status]
     assert evaluation.status == expected_status, f"{label}: status {evaluation.status} != expected {expected_status} (oracle {expected.status})"
     produced = {(r.code, r.source_id) for r in evaluation.refusals}
     assert produced == wanted, f"{label}: refusals {sorted(produced)} != {sorted(wanted)}"
@@ -256,9 +254,9 @@ class TestDeterministicShapes:
     def test_a_participant_beyond_the_integer_range_is_refused(self):
         assert compare([grid("a", 10, 1_000_000), grid("b", 10, 1_000_000, 2_000_000, axis_supported=False)], label="unsupported") == STATUS_REFUSED
 
-    def test_an_inactive_member_with_an_unsupported_axis_refuses_the_group_by_gate_one(self):
+    def test_an_inactive_member_with_an_unsupported_axis_is_a_valid_bridge_and_contributes_no_rows(self):
         members = [grid("a", 10, 1_000_000), grid("bridge", 20, 1_000_000, 5_000_000, active=False, axis_supported=False), grid("c", 10, 1_000_000, 8_000_000)]
-        assert compare(members, label="inactive unsupported") == STATUS_REFUSED
+        assert compare(members, label="inactive unsupported") == STATUS_ELIGIBLE
 
     def test_an_invalid_anchor_refuses_whether_or_not_the_member_is_active(self):
         for active in (True, False):

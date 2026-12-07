@@ -31,6 +31,7 @@ timezone is not in any token (it changes no key).
 from __future__ import annotations
 
 import hashlib
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -269,8 +270,19 @@ def evaluate_group(
     return Evaluation(**common, status=status, refusals=tuple(refusals), tokens=_make_tokens(session, group, kind, members, participant_ids))
 
 
+def _coverage_established(facts: MemberFacts) -> bool:
+    """The member's coverage, as the authoritative Time Group derivation itself uses it: finite coverage endpoints that do not run backwards, together with a usable
+    origin (checked by the caller). This reads METADATA only -- it never scans the native sample axis."""
+    metadata = facts.active.metadata
+    start, end = metadata.elapsed_start_seconds, metadata.elapsed_end_seconds
+    return math.isfinite(start) and math.isfinite(end) and end >= start
+
+
 def _gate_timing(group: TimeGroup, kind: str, members: dict[str, MemberFacts]) -> list[Refusal]:
-    """Gate 1: every authoritative member, participating or not."""
+    """Gate 1: the authoritative TIMING of every member, participating or not (DEC-221 Amendment 11, C-1): the member's time basis, its anchor and provenance, its
+    origin and its coverage endpoints. An inactive member contributes no samples, so its native sample axis is NOT read here: duplicate keys, an unordered axis, a
+    non-finite interior timestamp or an axis too long to transport do not prevent it from establishing (or bridging) a timing relationship. Those are Gate 2 matters,
+    applied to a member only when it participates."""
     refusals: list[Refusal] = []
     for sid in group.source_ids:
         facts = members[sid]
@@ -285,13 +297,9 @@ def _gate_timing(group: TimeGroup, kind: str, members: dict[str, MemberFacts]) -
                                     reason=facts.anchor.reason))
         if facts.origin_ns is None:
             refusals.append(Refusal(REFUSAL_TIMING_COVERAGE, GATE_TIMING, sid, "The recording has no usable time origin."))
-        elif not facts.participating:
-            try:
-                facts.info = build_time_info(facts.active)
-            except UnsupportedTimeAxisError as exc:
-                facts.axis_error = exc.message
-                refusals.append(Refusal(REFUSAL_TIMING_COVERAGE, GATE_TIMING, sid,
-                                        f"An inactive recording's timing coverage cannot be established: {exc.message}"))
+        elif not _coverage_established(facts):
+            refusals.append(Refusal(REFUSAL_TIMING_COVERAGE, GATE_TIMING, sid,
+                                    f"{where.capitalize()} recording's timing coverage cannot be established: its coverage endpoints are not finite or run backwards."))
     return refusals
 
 

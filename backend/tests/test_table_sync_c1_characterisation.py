@@ -1,8 +1,11 @@
-"""S5a-1 closure, owner clarification C-1 (READ-ONLY): what the CURRENT implementation does with an INACTIVE member that has each of nine conditions, and
-what the same condition does to a PARTICIPANT, set beside what the authoritative Time Group derivation (which S5 never changes) does with the member.
+"""S5a-1 final closure, C-1 (DEC-221 Amendment 11): the APPROVED inactive-member policy, pinned condition by condition, with the authoritative Time Group derivation
+(which S5 never changes) shown beside it.
 
-This is a characterisation, not a specification: it pins today's behaviour so the owner's decision on C-1 changes a visible, reviewed line. Nothing in the
-application was changed to write it. A member is the inactive bridge BR (5..24 ms) between A (0..9 ms) and C (20..29 ms), which do not overlap each other.
+History (kept for traceability): the S5a-1 closure assessment recorded that, before this correction, an inactive member whose native sample axis was non-finite or
+longer than the transport range was refused at Gate 1 as `timing_coverage_not_established` because Gate 1 scanned the whole unused axis. The approved correction
+checks an inactive member's TIMING (anchor, provenance, origin, coverage endpoints) and leaves its sample axis to Gate 2, which applies only to participants.
+
+A member is the inactive bridge BR (5..24 ms) between A (0..9 ms) and C (20..29 ms), which do not overlap each other.
 """
 
 from __future__ import annotations
@@ -78,23 +81,100 @@ def outcome(condition, participants):
     return bridge_is_member, result.status + ("" if not result.refusals else " " + ",".join(sorted({f"{r.code}(gate {r.gate})" for r in result.refusals}))), groups
 
 
-#: condition -> (is BR still a member of the authoritative group?, inactive BR with A and C participating, BR itself participating with A)
+#: condition -> (is BR still a member of the authoritative group?, outcome with BR INACTIVE (A and C participate), outcome with BR a PARTICIPANT (with A))
 CASES = {
     "invalid_anchor": (True, "refused timestamp_anchor_not_authoritative(gate 1)", "refused timestamp_anchor_not_authoritative(gate 1)"),
-    "non_finite_sample_inside_the_axis": (True, "refused timing_coverage_not_established(gate 1)", "refused unsupported_time_axis(gate 2)"),
+    "non_finite_sample_inside_the_axis": (True, "eligible", "refused unsupported_time_axis(gate 2)"),
     "duplicate_keys": (True, "eligible", "refused duplicate_timestamp_keys(gate 2)"),
     "non_monotonic_axis": (True, "eligible", "refused non_monotonic_timestamp_axis(gate 2)"),
-    "native_axis_longer_than_104_days": (True, "refused timing_coverage_not_established(gate 1)", "refused unsupported_time_axis(gate 2)"),
+    "native_axis_longer_than_104_days": (True, "eligible", "refused unsupported_time_axis(gate 2)"),
 }
 
 
 @pytest.mark.parametrize("condition", list(CASES))
-def test_the_current_behaviour_per_condition(condition):
+def test_the_approved_behaviour_per_condition(condition):
     member, inactive, active = CASES[condition]
     is_member, got_inactive, _ = outcome(condition, ("A", "C"))
     assert is_member is member, condition
     assert got_inactive == inactive, condition
     assert outcome(condition, ("A", "BR"))[1] == active, condition
+
+
+def test_invalid_timing_provenance_of_an_inactive_member_refuses_the_group_like_any_other_anchor_failure():
+    """A prepared (CSV-style) inactive member whose axis was reconstructed: its timing provenance is not authoritative, so it cannot establish a relationship (C-5 unchanged)."""
+    registry = WorkspaceRegistry()
+    registry.add(make_active("A", grid(0, 10), workspace_id=WS))
+    registry.add(make_active("BR", grid(5, 20), workspace_id=WS, provenance={
+        "source_format": "csv", "time_family": "absolute", "time_provenance": "reconstructed", "reconstructed": True, "time_interval_seconds": 0.001}))
+    registry.add(make_active("C", grid(20, 10), workspace_id=WS))
+    group = next(g for g in list_time_groups(workspace_id=WS, source_registry=registry) if "A" in g.source_ids)
+    result = evaluate_group(WS, group, resolve_group(WS, group.group_id, registry)[1], ("A", "C"))
+    assert set(group.source_ids) == {"A", "BR", "C"} and result.status == "refused"
+    assert [(r.code, r.source_id, r.reason, r.gate) for r in result.refusals] == [("timestamp_anchor_not_authoritative", "BR", "reconstructed_timestamp_axis", 1)]
+
+
+@pytest.mark.parametrize("condition", ["non_finite_sample_inside_the_axis", "duplicate_keys", "non_monotonic_axis", "native_axis_longer_than_104_days"])
+def test_activating_a_sample_ineligible_member_refuses_the_group_and_keeps_the_membership(condition):
+    registry = build(condition, bridge_active=True)
+    group = next(g for g in list_time_groups(workspace_id=WS, source_registry=registry) if "A" in g.source_ids)
+    before = list(group.source_ids)
+    inactive = evaluate_group(WS, group, resolve_group(WS, group.group_id, registry)[1], ("A", "C"))
+    activated = evaluate_group(WS, group, resolve_group(WS, group.group_id, registry)[1], ("A", "BR", "C"))
+    assert inactive.status == "eligible" and activated.status == "refused"
+    assert all(r.gate == 2 and r.source_id == "BR" for r in activated.refusals)
+    assert activated.group.source_ids == before == inactive.group.source_ids                # nobody removed, no other group derived
+
+
+def test_unrelated_time_groups_are_independent_of_a_refused_group():
+    registry = build("duplicate_keys", bridge_active=True)
+    registry.add(make_active("X", grid(900_000, 10), workspace_id=WS))
+    registry.add(make_active("Y", grid(900_002, 10), workspace_id=WS))
+    groups = {g.group_id: g for g in list_time_groups(workspace_id=WS, source_registry=registry)}
+    actives = resolve_group(WS, "A", registry)[1]
+    assert evaluate_group(WS, groups["A"], actives, ("A", "BR")).status == "refused"
+    assert evaluate_group(WS, groups["X"], resolve_group(WS, "X", registry)[1], ("X", "Y")).status == "eligible"
+
+
+@pytest.mark.parametrize("condition", ["non_finite_sample_inside_the_axis", "duplicate_keys", "non_monotonic_axis", "native_axis_longer_than_104_days"])
+def test_the_inactive_members_native_axis_is_never_scanned_and_never_contributes_rows(condition, monkeypatch):
+    """No full-axis scan: neither the S3 profile function nor the cache is touched for the inactive member's frame; and the union of the participants is exactly the
+    union of A and C alone (no row and no value of the inactive member)."""
+    from app.services import table_data_service
+    from app.services.table_sync_cache import TableSyncRuntime
+    from app.services.table_sync_service import SyncColumnRequest, evaluate, fetch_window, read_timeline
+    registry = build(condition, bridge_active=False)
+    inactive_frame = registry.get(WS, "BR").record.waveform_data
+    scanned = []
+    real = table_data_service._compute_profile
+    monkeypatch.setattr(table_data_service, "_compute_profile", lambda time_seconds, base_ns: scanned.append(len(time_seconds)) or real(time_seconds, base_ns))
+    table_data_service._PROFILE_CACHE.clear()
+    runtime = TableSyncRuntime(TableSyncLimits())
+    ev = evaluate(WS, "A", ["A", "C"], registry, runtime.limits)
+    timeline = read_timeline(ev, runtime)
+    assert ev.status == "eligible" and scanned == [10, 10]                                  # exactly A and C were profiled (10 rows each), never BR
+    assert all(entry[0]() is not inactive_frame for entry in table_data_service._PROFILE_CACHE.values())
+    page = fetch_window(ev, runtime, columns=[SyncColumnRequest("A", "analog", "VA"), SyncColumnRequest("C", "analog", "VA")], offset=0, limit=100)
+    assert timeline.rows == 20 and set(page.native_indices) == {"A", "C"}                  # A 0..9 ms and C 20..29 ms: no row of BR (5..24 ms) exists
+    assert page.elapsed_ns == [i * MS for i in list(range(10)) + list(range(20, 30))]
+
+
+def test_the_union_of_the_participants_equals_oracle_b_with_a_sample_ineligible_inactive_member_present():
+    from table_s5_oracle import oracle_b
+    from table_s5_oracle.oracle_b import Member
+
+    def base_keys(start, n):
+        return tuple(BASE + (start + i) * MS for i in range(n))
+    dup = list(base_keys(5, 20))
+    dup[7] = dup[6]
+    members = [Member("A", base_keys(0, 10)), Member("BR", tuple(dup), active=False), Member("C", base_keys(20, 10))]
+    expected = oracle_b.synchronise(members)
+    assert expected.eligible and [r.key for r in expected.rows] == list(base_keys(0, 10)) + list(base_keys(20, 10))
+    registry = WorkspaceRegistry()
+    for m in members:
+        registry.add(make_active(m.member_id, list(m.keys), workspace_id=WS))
+    group = next(g for g in list_time_groups(workspace_id=WS, source_registry=registry) if "A" in g.source_ids)
+    result = evaluate_group(WS, group, resolve_group(WS, group.group_id, registry)[1], ("A", "C"))
+    assert result.status == "eligible"
 
 
 def test_a_non_finite_coverage_endpoint_stops_the_shared_time_group_derivation_itself():

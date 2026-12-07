@@ -276,8 +276,8 @@ class TestRefusal:
         assert out["group"]["member_ids"] == ["A", "BRIDGE", "B"] or set(out["group"]["member_ids"]) == {"A", "B", "BRIDGE"}
         assert out["status"] == "refused" and "group_span_exceeds_transport" in {r["code"] for r in out["refusals"]}
         assert next(r for r in out["refusals"] if r["code"] == "group_span_exceeds_transport")["source_id"] == "B"
-        # the inactive bridge itself spans more than the transportable range, so its timing coverage cannot be established (Gate 1)
-        assert ("timing_coverage_not_established", "BRIDGE", 1) in {(r["code"], r["source_id"], r["gate"]) for r in out["refusals"]}
+        # C-1: the inactive bridge spans more than the transportable range, but it contributes no samples: it is NOT refused; only participant B is
+        assert not any(r["source_id"] == "BRIDGE" for r in out["refusals"])
 
 
 class TestWaveformPresentationDoesNotParticipate:

@@ -159,10 +159,33 @@ class TestGateOneEveryMemberTiming:
         result = run(bridge_group(bridge_keys=dup), "A", ["A", "BRIDGE"])
         assert result.status == STATUS_REFUSED and codes(result) == [(REFUSAL_DUPLICATE_KEYS, "BRIDGE")] and result.refusals[0].gate == GATE_INTEGRITY
 
-    def test_an_inactive_member_with_a_non_finite_axis_has_no_establishable_timing_coverage(self):
+    def test_an_inactive_member_with_a_non_finite_interior_sample_is_still_a_valid_bridge(self):
+        """C-1 (DEC-221 Amendment 11): its coverage endpoints are finite, so its timing relationship is established; its unused sample axis is not read."""
         registry = bridge_group(bridge_kwargs=dict(elapsed=np.array([0.0, 0.001, np.nan] + [0.002 + i * 0.001 for i in range(17)])))
         result = run(registry, "A", ["A", "C"])
-        assert result.status == STATUS_REFUSED and codes(result) == [(REFUSAL_TIMING_COVERAGE, "BRIDGE")] and result.refusals[0].gate == GATE_TIMING
+        assert result.status == STATUS_ELIGIBLE and result.refusals == ()
+
+    @pytest.mark.parametrize("start, end", [(0.0, float("nan")), (float("nan"), 0.02), (0.02, 0.0), (0.0, float("inf"))])
+    def test_a_member_whose_coverage_endpoints_cannot_establish_coverage_refuses_the_group(self, start, end):
+        """Forged metadata (the shared derivation would raise on NaN before S5 is reached): the gate itself refuses, participating or not."""
+        for participating in (False, True):
+            bridge = make_active("BRIDGE", grid(5, 20))
+            bridge.metadata.elapsed_start_seconds, bridge.metadata.elapsed_end_seconds = start, end
+            actives = {"A": make_active("A", grid(0, 10)), "BRIDGE": bridge, "C": make_active("C", grid(20, 10))}
+            group = TimeGroup(group_id="A", time_reference_type="recorded_absolute", origin_source_id="A", source_ids=["A", "BRIDGE", "C"])
+            chosen = ("A", "BRIDGE") if participating else ("A", "C")
+            result = evaluate_group(WS, group, actives, chosen)
+            assert result.status == STATUS_REFUSED and (REFUSAL_TIMING_COVERAGE, "BRIDGE") in codes(result)
+            assert next(r for r in result.refusals if r.code == REFUSAL_TIMING_COVERAGE).gate == GATE_TIMING
+
+    def test_an_inactive_member_whose_axis_is_longer_than_the_transport_range_is_a_valid_bridge(self):
+        result = run(bridge_group(bridge_keys=[BASE + 5 * MS, BASE + 110 * 86_400 * 10**9]), "A", ["A", "C"])
+        assert result.status == STATUS_ELIGIBLE
+
+    def test_activating_such_a_member_applies_gate_two_in_full(self):
+        registry = bridge_group(bridge_keys=[BASE + 5 * MS, BASE + 110 * 86_400 * 10**9])
+        result = run(registry, "A", ["A", "BRIDGE"])
+        assert result.status == STATUS_REFUSED and (REFUSAL_UNSUPPORTED_AXIS, "BRIDGE") in codes(result)
 
     def test_a_participant_with_a_fallback_anchor_is_refused_by_gate_one_only(self):
         registry = registry_of(make_active("A", grid(0, 10)), ben5k_active("T", grid(5, 10), CORRUPT_DATE))
