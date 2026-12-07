@@ -153,7 +153,9 @@ S3 / S4 independent tables, the legacy Table and Waveform: unchanged code paths,
 
 ### 9.5 DEC-222
 
-SCAN_PLACEHOLDER
+`scripts/publication_confidentiality_scan.py --range 4db7cd9..HEAD --baseline 4db7cd9` (the published S4 candidate as baseline; the private deny-list kept in a scratch directory outside the repository, matched text never printed): 37 commits scanned (messages, every added line of every file version, file names), 922 deny-list terms, 10 generic rules; 15 deny-list terms occur in the published baseline tree itself (generic words) and are reported as already public; 0 binary files added or modified; **no private identifier, event data or recording-derived value** — every fixture and benchmark is synthetic and the evidence is derived figures printed to stdout.
+
+**Result: 5 findings of ONE kind — a local drive path (the sibling worktree's) — in the file versions of two documentation commits, `1b619fc` (S5b-0) and `aec8af8` (the acceptance record).** The path was removed from the tip in the following commit (the tip tree has no finding); the two earlier commits keep it because history was not rewritten. It names a developer's local directory, not owner data, but the scan rule treats it as a finding. **Before any publication the owner must approve redaction of those two commits** (for example, rewriting the two documentation commits, or publishing a squashed documentation commit); nothing was published and this does not block local work. This paragraph is the only text added after the scan.
 
 ## 10. Verdict
 
@@ -164,6 +166,7 @@ SCAN_PLACEHOLDER
 3. **Not exercised in a browser:** an elapsed-only recording; a calculated column in a synchronised table (S8); a browser other than Chromium; workloads beyond the seven-recording / 190,007-row group.
 4. **Commit structure:** S5b-1 to S5b-3 were validated incrementally but committed together (section 7).
 5. **Local measurements only** (section 5); production sizing and release-readiness assessment remains mandatory before PROD.
+6. **DEC-222 publication blocker:** two earlier documentation commits contain a local drive path (section 9.5); redaction needs the owner's approval before publication.
 
 ## 11. S5c handoff — hardening requirements and open items
 
