@@ -139,3 +139,5 @@ Governing record: [DEC-221 Amendment 9](DECISIONS.md#amendment-9-2026-12-06-slic
 | U-8 | Presentation wording | **`[DECISION]`** approved; implemented in S5b |
 
 Sub-slice status: **S5a-0 done; S5a-1 (backend engine) implemented and validated locally (record: [TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md](TABLE_PAGE_REDESIGN_S5A1_2026-12-06.md)); S5b (frontend) not authorised.** S5a-1 delivers the backend only: eligibility, the O3 union index, the bounded cache, window / range / nearest services and additive endpoints; no frontend change. The sub-slice entry for S5b is the owner's acceptance of the S5a-1 report.
+
+**Final closure update (2026-12-07):** the owner approved C-1 through C-8 ([DEC-221 Amendment 11](DECISIONS.md#amendment-11-2026-12-07-s5a-1-final-closure--c-1-through-c-8-approved-c-1-correction-and-c-8-demand-driven-index-construction-authorised)): the inactive-member correction and an assessment-only eligibility mode are implemented in S5a-1; S5b (frontend) stays unauthorised and follows the approved request-coordination principles recorded there.
