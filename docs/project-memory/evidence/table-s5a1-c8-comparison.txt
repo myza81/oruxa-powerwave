@@ -1,0 +1,63 @@
+Table S5a-1 closure, C-8: full preparation versus assessment-only eligibility (synthetic data, single process, in-process API, NO network, NO browser, NO DEV)
+environment: Windows 11 AMD64, python 3.12.10, numpy 2.4.6, 14 logical CPUs; default limits are 64 MiB cache, 32 MiB entry, 128 MiB working memory, 1 build slot, 64 B/row
+
+=== representative workload: the pinned seven-recording benchmark (228,976 rows), DEFAULT limits ===
+
+--- benchmark x1: 7 recordings, 228,976 native rows; participants activated 2..7 one at a time, then Synchronise ---
+  FULL       per-step API latency (ms): [73.4, 54.0, 60.1, 66.1, 66.3, 62.1]  (first step cold 73.4, later steps median 62.1)
+             index constructions during the steps 6, in total 6; cache admissions 6, evictions 5, entries kept 1; reserved working-memory peak 14.0 MiB; tracemalloc peak of the whole sequence 5.9 MiB
+             Synchronise cost: first window 56.8 ms; whole sequence incl. final preparation and first window 439.0 ms
+  ASSESSMENT per-step API latency (ms): [50.3, 32.5, 32.6, 35.3, 33.7, 34.8]  (first step cold 50.3, later steps median 33.7)
+             index constructions during the steps 0, in total 1; cache admissions 1, evictions 0, entries kept 1; reserved working-memory peak 14.0 MiB; tracemalloc peak of the whole sequence 5.9 MiB
+             Synchronise cost: final full preparation 67.0 ms + first window 51.1 ms; whole sequence incl. final preparation and first window 338.3 ms
+
+=== assessment latency: cold, warm, and reporting an existing index ===
+  benchmark x1: assessment-only API cold (profiles cold) 41.0 ms | warm median 15.2 ms (framework floor ~8 ms) | service-level assessment warm 0.67 ms | index constructions by those 16 assessments: 0 (counter 1 after the single full request that followed) | full preparation 43.0 ms | assessment reporting the existing index 16.2 ms; peeks 32, hits 0
+
+=== scaled workload: benchmark x10 (2,289,760 rows) with the NON-DEFAULT limits below (the defaults refuse it; the defaults are unchanged) ===
+  non-default settings used for this section only: cache 128 MiB, quota 75 %, entry 48 MiB, working memory 192 MiB
+
+--- benchmark x10: 7 recordings, 2,289,760 native rows; participants activated 2..7 one at a time, then Synchronise ---
+  FULL       per-step API latency (ms): [401.9, 263.4, 298.4, 311.1, 312.9, 306.7]  (first step cold 401.9, later steps median 306.7)
+             index constructions during the steps 6, in total 6; cache admissions 6, evictions 5, entries kept 1; reserved working-memory peak 139.8 MiB; tracemalloc peak of the whole sequence 58.0 MiB
+             Synchronise cost: first window 51.2 ms; whole sequence incl. final preparation and first window 1945.8 ms
+  ASSESSMENT per-step API latency (ms): [218.5, 50.3, 43.1, 34.9, 31.8, 32.7]  (first step cold 218.5, later steps median 34.9)
+             index constructions during the steps 0, in total 1; cache admissions 1, evictions 0, entries kept 1; reserved working-memory peak 139.8 MiB; tracemalloc peak of the whole sequence 58.0 MiB
+             Synchronise cost: final full preparation 301.3 ms + first window 56.6 ms; whole sequence incl. final preparation and first window 769.8 ms
+  benchmark x10: assessment-only API cold (profiles cold) 258.2 ms | warm median 14.6 ms (framework floor ~8 ms) | service-level assessment warm 0.53 ms | index constructions by those 16 assessments: 0 (counter 1 after the single full request that followed) | full preparation 251.2 ms | assessment reporting the existing index 15.8 ms; peeks 32, hits 0
+
+=== other workloads, DEFAULT limits ===
+
+--- 4 independent Time Groups (7 recordings x 20,000 rows each), each activated 2..7 one at a time ---
+  FULL       24 selection changes + no explicit Synchronise: constructions 24, admissions 24, evictions 20, entries 4, wall 1067 ms
+  ASSESSMENT 24 selection changes + 4 Synchronise requests: constructions 4, admissions 4, evictions 0, entries 4, wall 861 ms
+
+--- dense and sparse coincidence (7 recordings of 32,000 rows), activated 2..7 then Synchronise ---
+
+--- dense (all on one grid): 7 recordings, 224,000 native rows; participants activated 2..7 one at a time, then Synchronise ---
+  FULL       per-step API latency (ms): [42.9, 53.7, 46.3, 63.1, 56.0, 70.3]  (first step cold 42.9, later steps median 56.0)
+             index constructions during the steps 6, in total 6; cache admissions 6, evictions 5, entries kept 1; reserved working-memory peak 13.7 MiB; tracemalloc peak of the whole sequence 11.2 MiB
+             Synchronise cost: first window 66.3 ms; whole sequence incl. final preparation and first window 398.7 ms
+  ASSESSMENT per-step API latency (ms): [34.6, 31.4, 33.8, 37.3, 39.3, 37.9]  (first step cold 34.6, later steps median 37.3)
+             index constructions during the steps 0, in total 1; cache admissions 1, evictions 0, entries kept 1; reserved working-memory peak 13.7 MiB; tracemalloc peak of the whole sequence 9.1 MiB
+             Synchronise cost: final full preparation 73.3 ms + first window 59.7 ms; whole sequence incl. final preparation and first window 347.9 ms
+
+--- sparse / disjoint (interleaved grids): 7 recordings, 224,000 native rows; participants activated 2..7 one at a time, then Synchronise ---
+  FULL       per-step API latency (ms): [36.5, 42.5, 43.4, 43.1, 54.1, 58.9]  (first step cold 36.5, later steps median 43.4)
+             index constructions during the steps 6, in total 6; cache admissions 6, evictions 5, entries kept 1; reserved working-memory peak 13.7 MiB; tracemalloc peak of the whole sequence 5.3 MiB
+             Synchronise cost: first window 64.7 ms; whole sequence incl. final preparation and first window 343.4 ms
+  ASSESSMENT per-step API latency (ms): [38.5, 32.3, 35.1, 44.3, 34.3, 37.4]  (first step cold 38.5, later steps median 35.1)
+             index constructions during the steps 0, in total 1; cache admissions 1, evictions 0, entries kept 1; reserved working-memory peak 13.7 MiB; tracemalloc peak of the whole sequence 3.7 MiB
+             Synchronise cost: final full preparation 62.6 ms + first window 58.1 ms; whole sequence incl. final preparation and first window 343.2 ms
+
+--- rapidly changing participant sets: 40 random subsets of the 7-recording benchmark group, then one Synchronise ---
+  FULL       constructions 40, admissions 40, evictions 39, entries 1, wall 1779 ms (43.4 ms per request)
+  ASSESSMENT constructions 1, admissions 1, evictions 0, entries 1, wall 735 ms (17.9 ms per request)
+
+--- concurrent assessment-only and preparation requests (benchmark group, 8 threads, 40 requests: every other request prepares) ---
+  index constructions 1 (single-flight), admissions 1, single-flight waits 4; assessment-only latency median 86.7 ms (max 175.9); preparation latency median 85.7 ms (max 233.2)
+  control, 40 assessment-only requests on 8 threads and NO preparation: median 83.9 ms (max 177.3); constructions 0; (solo, sequential: ~16 ms) -- so the concurrent figure above is dominated by 8 threads sharing one interpreter, not by waiting for the build
+
+--- configured resource-limit refusal (DEFAULT limits, benchmark x10 = 2,289,760 rows) ---
+  assessment-only: 200 status eligible, preparation not_prepared, within_configured_limits False (the index would retain about 32 MiB; the largest that can be kept is 32 MiB); 179.8 ms; constructions 0
+  full preparation: 422 table_sync_resource_limit after 13.8 ms; constructions 0, entries 0
