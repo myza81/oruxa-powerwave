@@ -114,6 +114,9 @@ test.describe("B-C1 / B-C2: authoritative relationships decide continuity", () =
 test.describe("B-C5: Table hidden", () => {
   test("nothing is prepared while Table is hidden; the affected group is prepared once on return, with its retained state where the lineage continues", async ({ page }) => {
     await syncWithFilter(page, [A, B, E], [[0, ["V1"]], [1, ["V1"]]]);
+    // the window prefetch of the table that was just applied may still be on its way (a slower engine dispatches it a little later): count requests only from a settled state
+    await expect.poll(() => page.evaluate(() => wwTpDataStats().inFlight)).toBe(0);
+    await page.waitForTimeout(800);
     const requests = S.trackGroupRequests(page);
     // upload a NEW recording that extends the group while Table is hidden (coherent evolution: origin moves)
     await page.locator("#mainNavRecordingDetailsBtn").click();

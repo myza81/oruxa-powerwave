@@ -95,6 +95,7 @@ test.describe(`S5c-4 network profiles (${X.FIXTURE})`, () => {
     const n = await X.openSeeded(page);
     await X.installRecorder(page);
     await X.showAll(page, n);
+    const checkpoint = async (label) => X.emit("network.jsonl", { benchmark: "n4_checkpoint", label, state: await page.evaluate(() => ({ mode: wwTpSyncSnapshot().mode, status: wwTpSyncSnapshot().controllers.map((c) => c.status), syncSections: document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table[data-sync-group]").length, notes: Array.from(document.querySelectorAll("#wwTpWorkspace .ww-tp-sync-note"), (e) => e.getAttribute("data-kind") + ":" + e.textContent.trim().slice(0, 60)) })) });
     await client.send("Network.enable");
     // (1) cut during preparation
     await client.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -106,18 +107,25 @@ test.describe(`S5c-4 network profiles (${X.FIXTURE})`, () => {
     const noAutoRetry = traffic.eligibility.length === eligibilityWhileOffline;      // nothing is retried automatically while offline
     await client.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await page.locator('#wwTpWorkspace .ww-tp-sync-note [data-action="sync-retry"]').click();
-    await X.observeUntil(page, "usable", X.READY, 60000);
+    const usableAfterRetry = await X.observeUntil(page, "usable", X.READY, 60000);
+    await checkpoint("after retry, usable=" + usableAfterRetry);
     // (2) cut while rows are being fetched
     const rowsBefore = await page.evaluate(() => document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table[data-sync-group] tbody tr.ww-tp-row").length);
     await client.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-    await page.evaluate(() => { const el = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group] .ww-tp-table-scroll"); el.scrollTop = 0.7 * (el.scrollHeight - el.clientHeight); });
+    await checkpoint("just offline");
+    await page.evaluate(() => { const el = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group] .ww-tp-table-scroll"); if (el) el.scrollTop = 0.7 * (el.scrollHeight - el.clientHeight); });
     await page.waitForTimeout(4000);
-    const offlineState = await page.evaluate(() => ({ state: document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group]").getAttribute("data-state"), errors: document.querySelectorAll("#wwTpWorkspace .ww-tp-cell--error").length, loading: document.querySelectorAll("#wwTpWorkspace .ww-tp-cell--loading").length, pageUsable: !document.hidden }));
+    await checkpoint("offline after scroll");
+    const offlineState = await page.evaluate(() => ({ state: (document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group]") || { getAttribute: () => "no synchronised table shown" }).getAttribute("data-state"), notes: Array.from(document.querySelectorAll("#wwTpWorkspace .ww-tp-sync-note"), (e) => e.getAttribute("data-kind")), status: wwTpSyncSnapshot().controllers.map((c) => c.status), errors: document.querySelectorAll("#wwTpWorkspace .ww-tp-cell--error").length, loading: document.querySelectorAll("#wwTpWorkspace .ww-tp-cell--loading").length, pageUsable: !document.hidden }));
     await client.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-    await page.evaluate(() => { const el = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group] .ww-tp-table-scroll"); el.scrollTop = el.scrollTop + 40; });
+    // a window fetch that fails offline is a network failure of the group: independent fallback with a Retry (D7); restoring the connection and pressing Retry recovers it
+    const retry = page.locator('#wwTpWorkspace .ww-tp-sync-note [data-action="sync-retry"]');
+    const fellBack = (await retry.count()) > 0;
+    if (fellBack) await retry.click();
+    else await page.evaluate(() => { const el = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group] .ww-tp-table-scroll"); if (el) el.scrollTop = el.scrollTop + 40; });
     const recovered = await X.observeUntil(page, "recovered", `(() => { const s = document.querySelector('#wwTpWorkspace > section.ww-tp-table[data-sync-group]'); return !!s && s.getAttribute('data-state') === 'ready' && !s.querySelector('.ww-tp-cell--error') && !s.querySelector('.ww-tp-cell--loading'); })()`, 60000);
     X.emit("network.jsonl", { benchmark: "network_interruption_N4", browser: "chromium", mechanism: "cdp: offline", during_preparation: during, no_automatic_retry_while_offline: noAutoRetry, retry_recovered: true,
-      fetch_interruption: { rows_before: rowsBefore, state_offline: offlineState.state, error_cells: offlineState.errors, loading_cells: offlineState.loading }, recovered_after_restore: recovered !== null, page_errors: 0 });
+      fetch_interruption: { fell_back_to_independent_with_retry: fellBack, rows_before: rowsBefore, state_offline: offlineState.state, notes_offline: offlineState.notes, controller_status_offline: offlineState.status, error_cells: offlineState.errors, loading_cells: offlineState.loading }, recovered_after_restore: recovered !== null, page_errors: 0 });
     expect(noAutoRetry, "no automatic retry while offline").toBe(true);
     expect(recovered, "the table recovers after the connection returns").not.toBeNull();
   });

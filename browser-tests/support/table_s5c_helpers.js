@@ -13,7 +13,7 @@ const COMMIT = process.env.TABLE_S5C_COMMIT || "";
 const WORKSPACE = "ws-s5c";
 
 function emit(file, record) {
-  const line = JSON.stringify({ fixture: FIXTURE, commit: COMMIT, environment: process.env.TABLE_S5C_ENVIRONMENT || "E2 local browser, real backend", ...record, wall_utc: new Date().toISOString() });
+  const line = JSON.stringify({ fixture: FIXTURE, commit: COMMIT, browser: process.env.TABLE_S5C_BROWSER || "chromium", environment: process.env.TABLE_S5C_ENVIRONMENT || "E2 local browser, real backend", ...record, wall_utc: new Date().toISOString() });
   console.log("S5C " + line.slice(0, 400));
   if (OUT) fs.appendFileSync(path.join(OUT, file), line + "\n");
 }
