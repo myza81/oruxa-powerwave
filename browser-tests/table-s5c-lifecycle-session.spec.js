@@ -6,7 +6,7 @@ const X = require("./support/table_s5c_helpers");
 const { S } = X;
 
 test.describe(`S5c-3 session lifecycle (${X.FIXTURE})`, () => {
-  test.skip(X.FIXTURE !== "F0", "needs the F0 bench fixture");
+  test.skip(!process.env.TABLE_S5C_FIXTURE || X.FIXTURE !== "F0", "needs the F0 bench fixture (playwright.s5c.config.js)");
   test.setTimeout(20 * 60 * 1000);
 
   test("reload with the mode ON: the mode and the presentation are page-local (not persisted); two tabs are independent page sessions", async ({ page, context }) => {

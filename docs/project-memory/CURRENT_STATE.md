@@ -9,7 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S5b final closure (2026-12-09): implemented and validated; awaiting owner acceptance; S5c not authorised
+## Table Page Redesign — S5c performance, scalability and lifecycle hardening (2026-12-10): COMPLETE WITH CONDITIONS; local; awaiting owner acceptance
+
+[DECISION] The owner accepted S5b as COMPLETE at `453d380` and approved P1–P8 ([DEC-221 Amendment 14](DECISIONS.md#amendment-14-2026-12-09-s5c--s5b-accepted-complete-at-453d380-s5c-methodology-p1p8-approved-s5c-performance-scalability-and-lifecycle-hardening-authorised)). S5c is measurement-first and evidence-driven.
+[DONE] On `feature/table-s5c-hardening-20261209` (from `453d380`): readiness, a backend characterisation (linear union-index build ~70 ns per row; admitted to about 1.7 M participating rows under the defaults; 300 lifecycle cycles flat; cache pressure and concurrency bounded), a frontend scalability study (first usable table within the objectives for every class when cold; wide tables of 80 columns and above miss the smoothness objectives, cause: main-thread render cost ~10 µs per rendered cell per render), lifecycle and 30-minute stress (bounded, 0 page errors), Chromium / Firefox / WebKit and network profiles N0–N4. **Production code unchanged** (`backend/app` and `frontend/` identical to `453d380`); only test support, specifications and documentation were added. Full backend 19,838 / 0 failed; full browser 2,294 tests: 2,235 passed, 12 failed (7 persisting registered failures, 2 observed intermittents, 3 S5c specifications whose fixture gate was corrected afterwards), 47 skipped. Record: [S5c](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md).
+[OPEN] Owner decisions D-1 (wide-table column windowing, OP-F1), D-2 (retained-size estimate that refuses a group that fits, OP-B1), D-3 (five WebKit specification failures), D-4 (60-minute soak, headed frame pacing); a third registered browser intermittent (`waveform-legend-visibility`); the registered browser baseline is partly environment-dependent (46 of 53 passed in a clean run). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`).
+[NEXT] Owner acceptance of the S5c report; publication / DEV deployment and S5 UAT need separate authorisation; production sizing is mandatory before PROD. S6–S9 and the legacy Table retirement are not authorised.
+
+## Table Page Redesign — S5b final closure (2026-12-09): accepted COMPLETE by the owner at `453d380`
 
 [DECISION] The owner approved B-C1 to B-C8 ([DEC-221 Amendment 13](DECISIONS.md#amendment-13-2026-12-07-s5b-final-closure--b-c1-through-b-c8-approved-s5b-remains-complete-with-conditions-until-they-are-closed)).
 

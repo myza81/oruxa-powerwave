@@ -149,3 +149,5 @@ Governing record: [DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5
 **S5b delivered (2026-12-07):** S5b-0 to S5b-4 are implemented locally on `feature/table-s5b-frontend-20261207` — COMPLETE WITH CONDITIONS; evidence, the D1–D8 conformance matrix and the S5c hardening requirements are in the [S5b acceptance record](TABLE_PAGE_REDESIGN_S5B_ACCEPTANCE_2026-12-07.md). S5c, publication and PROD are not authorised.
 
 **S5b final closure (2026-12-09):** B-C1 to B-C8 are closed locally — see the [S5b final closure](TABLE_PAGE_REDESIGN_S5B_CLOSURE_2026-12-07.md). S5c, publication and PROD are not authorised.
+
+**S5c delivered (2026-12-10):** performance, scalability and lifecycle hardening executed on `feature/table-s5c-hardening-20261209`, COMPLETE WITH CONDITIONS, no production change — see the [S5c record](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md). The S5 UAT, publication and any optimisation that touches production code (OP-F1, OP-B1, OP-B2) need separate owner decisions.

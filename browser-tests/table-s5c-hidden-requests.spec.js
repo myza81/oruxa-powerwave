@@ -7,7 +7,7 @@ const X = require("./support/table_s5c_helpers");
 const { S } = X;
 
 test.describe(`S5c hidden-page requests (${X.FIXTURE})`, () => {
-  test.skip(X.FIXTURE !== "F0", "needs the F0 bench fixture");
+  test.skip(!process.env.TABLE_S5C_FIXTURE || X.FIXTURE !== "F0", "needs the F0 bench fixture (playwright.s5c.config.js)");
   test.setTimeout(10 * 60 * 1000);
 
   test("no window request leaves after the Table page has been left, whatever the scroll timing", async ({ page }) => {
