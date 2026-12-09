@@ -330,7 +330,7 @@ The full browser suite is **not** claimed green while the registered failures re
 * `browser-tests/table-s5b-closure-lineage.spec.js` (one added settle step);
 * `docs/project-memory/`: DEC-221 Amendment 14, this record, `evidence/table-s5c/` (sanitised result tables), CURRENT_STATE, HANDOFF, the S5 plan and the Design Specification.
 
-Raw observations, traces and screenshots are kept outside the repository; none is committed. DEC-222: @@DEC222@@
+Raw observations, traces and screenshots are kept outside the repository; none is committed. DEC-222: all fixtures are synthetic and deterministic; no relay data, owner file name or private path appears in any committed file; raw evidence stays outside the repository. The publication-confidentiality scan of `4db7cd9..HEAD` (50 commits, 922 private deny-list terms held outside the repository, 10 generic rules) reported **0 findings** and no binary files added or modified; 15 distinct private terms already public at the baseline `4db7cd9` are not findings. None of the contaminated-lineage commits (`5886b15`, `5151a2b`, `1b619fc`, `aec8af8`) is an ancestor of the S5c branch.
 
 ## 21. Final findings (decision P8)
 
