@@ -8,7 +8,7 @@ const S = require("./support/table_s5b_helpers");
 const X = require("./support/table_s5c_helpers");
 const { H, A, B, C, DATE } = S;
 
-const VOL = Number(process.env.TABLE_S5C_VOL || 1);                  // 1 = the volumes of owner decision P5
+const VOL = Number(process.env.TABLE_S5C_VOL || (process.env.TABLE_S5C_EVIDENCE_DIR ? 1 : 0.1));   // 1 = the volumes of owner decision P5; 0.1 is the quick acceptance run of the ordinary suite
 const SOAK_MIN = Number(process.env.TABLE_S5C_SOAK_MIN || 0);        // minutes of the mixed stress phase (0 = skipped)
 const E = { station: "STN_E", date: DATE, clock: "10:05:01.000500", file: "rec_e", rateHz: 1000, durationS: 2 };
 const lcg = (seed) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -42,16 +42,26 @@ async function setup(page, items, channels) {
   await H.openTable(page, items);
   for (const [index, names] of channels) await S.activateChannels(page, names, index);
 }
+// Upload another recording through Recording Details and come back to the Table page (the mode persists across it).
+async function uploadAndReturn(page, item) {
+  await page.locator("#mainNavRecordingDetailsBtn").click();
+  await H.upload(page, item);
+  await page.locator("#mainNavTablePageBtn").click();
+  await expect(page.locator("#pageTable")).toBeVisible();
+  await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
+}
 async function syncOn(page) { await S.syncBtn(page).click(); await S.waitSynchronised(page, 1); await expect(S.syncTable(page)).toHaveAttribute("data-state", "ready"); }
 
 test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
   test.setTimeout(3 * 3600 * 1000);
+  test.use({ actionTimeout: 30000 });                       // a control that never becomes actionable fails the step instead of waiting for the whole-test timeout
 
   test("L1 to L5: cycles, navigation, activations, bursts, Apply / Reset / Go to Time", async ({ page }) => {
     const t = track(page);
     const client = await cdp(page);
     await setup(page, [A, B, E], [[0, ["V1", "I1"]], [1, ["V1", "I1"]], [2, ["V1"]]]);
     await syncOn(page);
+    await X.installRecorder(page);
     await settle(page, t);
     const baseline = { ...(await probe(page)), heap: await heap(client) };
     const samples = [];
@@ -183,7 +193,7 @@ test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
     const base = { ...(await probe(page)), heap: await heap(client) };
     const L6 = n(50);
     for (let i = 0; i < L6; i += 1) {
-      await H.upload(page, E);
+      await uploadAndReturn(page, E);
       const index = 2;
       await S.activateChannels(page, ["V1"], index);
       await expect(S.syncTable(page).locator("thead th[data-column-key]")).toHaveCount(3, { timeout: 30000 });
@@ -205,6 +215,7 @@ test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
       await expect.poll(() => page.evaluate(() => wwTpSyncSnapshot().mode)).toBe(false);
       const p = await probe(page);
       expect(p.controllers + p.retained, "a workspace reset forgets everything synchronised").toBe(0);
+      await page.locator("#mainNavRecordingDetailsBtn").click();
       await H.upload(page, A); await H.upload(page, B);
       await page.locator("#mainNavTablePageBtn").click();
       await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();

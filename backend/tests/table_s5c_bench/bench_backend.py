@@ -28,12 +28,13 @@ W1A = dict(recordings=2, rows=50_001, rate_hz=5000.0, pattern="coincident", chan
 W1B = dict(recordings=4, rows=50_001, rate_hz=5000.0, pattern="partial", channels=6)             # BM-02 small busbar event, 24 columns
 W2 = dict(recordings=8, rows=80_001, rate_hz=4000.0, pattern="partial", channels=10)             # BM-03 multi-substation, 80 columns
 W3 = dict(recordings=24, rows=40_001, rate_hz=2000.0, pattern="partial", channels=7)             # major disturbance, 168 columns
+W4C = dict(recordings=12, rows=20_001, rate_hz=2000.0, pattern="partial", channels=24)          # stress: 288 columns, beyond the 256-column request limit
 
 
 def build_cases() -> dict:
     """name -> (Fixture, channels per member, label)"""
     return {
-        "W1a": (F.shaped("W1a", **W1A), 3), "W1b": (F.shaped("W1b", **W1B), 6), "W2": (F.shaped("W2", **W2), 10), "W3": (F.shaped("W3", **W3), 7),
+        "W1a": (F.shaped("W1a", **W1A), 3), "W1b": (F.shaped("W1b", **W1B), 6), "W2": (F.shaped("W2", **W2), 10), "W3": (F.shaped("W3", **W3), 7), "W4c": (F.shaped("W4c", **W4C), 24),
         "F0": (F.f0(), 4), "F1": (F.pinned_fixture(1, 4), 4), "F2": (F.pinned_fixture(2, 2), 2), "F3": (F.pinned_fixture(4, 2), 2),
     }
 

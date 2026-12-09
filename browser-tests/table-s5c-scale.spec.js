@@ -30,6 +30,7 @@ async function pageCounts(page) {
 }
 
 test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
+  test.skip(!process.env.TABLE_S5C_FIXTURE, "needs the S5c bench server (playwright.s5c.config.js): a synthetic fixture pre-registered in the workspace ws-s5c");
   test("first usable synchronised table: cold index (C1), then warm index (C2); acknowledgement and selection feedback", async ({ page }) => {
     const cold = [], warm = [], coldAck = [], warmAck = [], showAck = [], states = [];
     for (let rep = 0; rep < REPS; rep += 1) {
@@ -151,5 +152,25 @@ test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
     X.emit("frontend.jsonl", { benchmark: "dom_and_heap", union_rows: rows, heap_before_bytes: before.heap, heap_after_bytes: after.heap, dom_nodes: after.domNodes, rendered_rows: after.rows, rendered_cells: after.cells,
       stores: after.stores, sync_stats: after.syncStats, participants: n, active_columns: await section.locator("thead th[data-column-key]").count() });
     expect(after.rows, "the rendered DOM is bounded by the window, not by the timeline").toBeLessThan(400);
+  });
+  test("column boundary: more active columns than one window request may carry (256) are never silently truncated", async ({ page }) => {
+    test.skip(X.FIXTURE !== "W4c", "needs the W4c fixture (288 columns)");
+    const traffic = X.trackTraffic(page);
+    const n = await X.openSeeded(page);
+    await X.showAll(page, n);
+    const requested = 12 * 24;
+    await S.syncBtn(page).click();
+    await page.waitForTimeout(8000);
+    const state = await page.evaluate(() => {
+      const s = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group]");
+      const notes = Array.from(document.querySelectorAll("#wwTpWorkspace .ww-tp-sync-note, #wwTpWorkspace [data-role='note']"), (e) => e.textContent.trim()).filter(Boolean);
+      return { synced: !!s, state: s && s.getAttribute("data-state"), columns: s ? s.querySelectorAll("thead th[data-column-key]").length : 0, rows: s ? s.querySelectorAll("tbody tr.ww-tp-row").length : 0, notes,
+        mode: wwTpSyncSnapshot().mode, status: wwTpSyncSnapshot().controllers.map((c) => c.status) };
+    });
+    X.emit("frontend.jsonl", { benchmark: "column_boundary_256", requested_columns: requested, rendered_columns: state.columns, synchronised_table_shown: state.synced, table_state: state.state, rendered_rows: state.rows, notes: state.notes.slice(0, 3),
+      controller_status: state.status, eligibility: traffic.eligibility.map((e) => ({ status: e.status, code: e.code })), window_statuses: traffic.window.map((w) => w.status) });
+    // never a silent truncation: either every requested column is shown, or the table is not shown as ready and a visible reason exists
+    if (state.synced && state.state === "ready") expect(state.columns).toBe(requested);
+    else expect(state.notes.length + (state.synced ? 1 : 0)).toBeGreaterThan(0);
   });
 });

@@ -28,6 +28,8 @@ module.exports = {
     { name: "webkit", use: { browserName: "webkit" } },
   ],
   timeout: 600_000,
+  // Frame-pacing experiments: the headless shell composites in software. TABLE_S5C_CHANNEL=chromium selects the full browser in its new headless mode; TABLE_S5C_CHROMIUM_ARGS is a JSON array.
+  use: { ...base.use, ...(process.env.TABLE_S5C_CHANNEL ? { channel: process.env.TABLE_S5C_CHANNEL } : {}), launchOptions: { args: JSON.parse(process.env.TABLE_S5C_CHROMIUM_ARGS || "[]") } },
   webServer: [
     {
       ...backend,
