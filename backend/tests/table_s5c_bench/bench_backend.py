@@ -393,9 +393,81 @@ def exp_floor(out: Path, commit: str) -> None:
     h.close()
 
 
+# ---- G. backend lifecycle and cache pressure ----------------------------------------------------------------------------------------------
+
+def exp_lifecycle(out: Path, commit: str) -> None:
+    """Repeated prepare / remove / reset cycles through the real routes: the cache must return to empty, nothing may accumulate, process memory must stay bounded."""
+    rec = _rec(out, commit, "lifecycle")
+    h = Harness()
+    fx = F.pinned_fixture(1, 2)
+    samples = []
+    ws = "ws-life"
+    cycles = 300
+    for i in range(cycles):
+        cols = h.register(fx, workspace=ws, channels=2, prefix=f"c{i}-")
+        gid = h.group_of(next(iter(cols)), workspace=ws)
+        r = h.eligibility(gid, cols, workspace=ws)
+        assert r.status_code == 200
+        h.window(gid, cols, offset=1000, limit=200, workspace=ws)
+        stats_mid = h.stats()
+        assert stats_mid["entries"] == 1 and stats_mid["workspace_bytes"].get(ws, 0) > 0
+        if i % 3 == 2:
+            d = h.client.delete(f"/api/v1/workspaces/{ws}")                                   # a workspace reset
+            assert d.status_code == 204
+        else:
+            for sid in cols:
+                d = h.client.delete(f"/api/v1/workspaces/{ws}/sources/{sid}")                   # source removal, one by one
+                assert d.status_code == 204, d.text
+        stats_end = h.stats()
+        assert stats_end["entries"] == 0 and not stats_end["workspace_bytes"].get(ws), stats_end      # the index went with its recording / workspace
+        if i % 25 == 24:
+            collect()
+            M.check_safety("lifecycle")
+            samples.append({"cycle": i + 1, "private_mib": M.process_memory()["private_mib"], "working_set_mib": M.process_memory()["working_set_mib"], "entries": stats_end["entries"],
+                            "lifecycle_evictions": stats_end["lifecycle_evictions"], "orphan_bytes": stats_end["orphan_bytes"], "building_bytes": stats_end["building_bytes"]})
+    xs = [s["cycle"] for s in samples]
+    ys = [s["private_mib"] for s in samples]
+    slope = float(np.polyfit(xs, ys, 1)[0]) if len(xs) > 2 else None
+    rec.write(benchmark="BM-06", experiment="backend_lifecycle", cycles=cycles, samples=samples, private_mib_slope_per_cycle=slope, final_counters=h.stats(), fixture_id=fx.identity(),
+              note="every cycle: register a seven-recording group, prepare, one window, then remove its sources one by one (two of three cycles) or reset the workspace (one of three)")
+    print("lifecycle: private MiB first", ys[0], "last", ys[-1], "slope/cycle", slope, "entries", h.stats()["entries"], flush=True)
+    h.close()
+
+
+def exp_pressure(out: Path, commit: str) -> None:
+    """Cache pressure under the defaults: many groups of one workspace (quota), many workspaces (global cap), LRU eviction, nothing above the cap."""
+    rec = _rec(out, commit, "pressure")
+    h = Harness()
+    fx = F.pinned_fixture(4, 1)                                                              # a 0.92 M-row group: retains about 7.4 MiB
+    peak = {"retained": 0}
+    rows = []
+    for w in range(12):                                                                       # 12 workspaces, each its own group
+        ws = f"ws-p{w:02d}"
+        cols = h.register(fx, workspace=ws, channels=1, prefix=f"w{w}-")
+        gid = h.group_of(next(iter(cols)), workspace=ws)
+        r = h.eligibility(gid, cols, workspace=ws)
+        st = h.stats()
+        peak["retained"] = max(peak["retained"], st["retained_bytes"])
+        rows.append({"workspace": ws, "status": r.status_code, "entries": st["entries"], "retained_mib": round(st["retained_bytes"] / 2**20, 2), "lru_evictions": st["lru_evictions"], "slot_evictions": st["slot_evictions"]})
+        assert st["retained_bytes"] <= st["cache_cap_bytes"], st
+    # a returning workspace after eviction rebuilds (a counter-proven C1), never fails
+    rebuild = []
+    for w in (0, 1, 11):
+        ws = f"ws-p{w:02d}"
+        sources = [s for s in h.app.state.workspace_registry.list_for_workspace(ws)]
+        cols = {s.metadata.source_id: ["CH00"] for s in sources}
+        gid = h.group_of(next(iter(cols)), workspace=ws)
+        b = h.stats()["builds"]
+        r, ms = M.timed(h.eligibility, gid, cols, workspace=ws)
+        rebuild.append({"workspace": ws, "status": r.status_code, "built_again": h.stats()["builds"] > b, "ms": ms})
+    rec.write(benchmark="BM-06", experiment="cache_pressure", cap_mib=h.stats()["cache_cap_bytes"] / 2**20, peak_retained_mib=peak["retained"] / 2**20, steps=rows, rebuild=rebuild, final_counters=h.stats(), fixture_id=fx.identity())
+    print("pressure: peak retained MiB", round(peak["retained"] / 2**20, 2), "cap", h.stats()["cache_cap_bytes"] / 2**20, "lru", h.stats()["lru_evictions"], "entries", h.stats()["entries"], flush=True)
+    h.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("experiment", choices=["engine", "latency", "admission", "concurrency", "coldprocess", "altconfig", "floor"])
+    parser.add_argument("experiment", choices=["engine", "latency", "admission", "concurrency", "coldprocess", "altconfig", "floor", "lifecycle", "pressure"])
     parser.add_argument("--out", required=True)
     parser.add_argument("--commit", default="unknown")
     parser.add_argument("--only", nargs="*")
@@ -407,7 +479,7 @@ def main() -> None:
         if args.experiment == "latency":
             exp_latency(out, args.commit, args.only)
         else:
-            {"engine": exp_engine, "admission": exp_admission, "concurrency": exp_concurrency, "coldprocess": exp_coldprocess, "altconfig": exp_altconfig, "floor": exp_floor}[args.experiment](out, args.commit)
+            {"engine": exp_engine, "admission": exp_admission, "concurrency": exp_concurrency, "coldprocess": exp_coldprocess, "altconfig": exp_altconfig, "floor": exp_floor, "lifecycle": exp_lifecycle, "pressure": exp_pressure}[args.experiment](out, args.commit)
     (out / f"{args.experiment}.run.json").write_text(json.dumps({"started": started, "finished": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": M.host_memory(), "commit": args.commit}), encoding="utf-8")
 
 

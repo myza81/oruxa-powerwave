@@ -22,6 +22,11 @@ const [backend, frontend] = base.webServer;
 module.exports = {
   ...base,
   testMatch: "table-s5c-*.spec.js",
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "firefox", use: { browserName: "firefox" } },
+    { name: "webkit", use: { browserName: "webkit" } },
+  ],
   timeout: 600_000,
   webServer: [
     {
