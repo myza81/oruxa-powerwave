@@ -87,9 +87,11 @@ test.describe("D7 preparation and failure presentation", () => {
     expect(await S.syncBtn(page).textContent()).toBe("Unsynchronise");                      // a group failure does not switch the mode OFF
     const retry = notes(page).first().locator('[data-action="sync-retry"]');
     await expect(retry).toBeDisabled();                                                     // the server asked to wait
+    await expect(notes(page).first().locator(".ww-tp-sync-note-text")).toContainText(/retry.*(available|wait)/i);   // and the reason is visible, not only in a tooltip
     await page.waitForTimeout(1500);
     expect(log.filter((e) => e.endpoint === "eligibility")).toHaveLength(1);                // nothing retried on its own
     await expect(retry).toBeEnabled({ timeout: 5000 });                                     // enabled once the wait is over
+    await expect(notes(page).first().locator(".ww-tp-sync-note-text")).not.toContainText(/becomes available/i);   // the explanation goes with the wait
     busy = false;
     await retry.click();
     await S.waitSynchronised(page);
@@ -174,13 +176,37 @@ test.describe("D7 preparation and failure presentation", () => {
     await S.activateChannels(page, ["V1"], 2);                                              // E is added; the second preparation is held
     const sync = S.syncTable(page);
     await expect(sync).toHaveAttribute("data-sync-updating", "");
-    await expect(sync.locator(".ww-tp-sync-updating")).toHaveText("Previous result, updating to 3 recordings");
+    const marker = sync.locator(".ww-tp-sync-updating");
+    await expect(marker).toContainText("Previous result");
+    await expect(marker).toContainText("3 recordings");                                     // the count of the desired participant set
+    await expect(marker).toHaveAttribute("role", "status");                                 // announced politely, as before
     await expect(sync.locator(".ww-tp-sync-participants")).toHaveText("2 recordings");     // what is displayed is what it says
+    // VE-12: the marker is visible without becoming a banner -- accent colour, at least medium weight, no background, the existing indicator, one line, no header growth
+    const look = await sync.evaluate((section) => {
+        const el = section.querySelector(".ww-tp-sync-updating");
+        const cs = getComputedStyle(el);
+        const peer = section.querySelector(".ww-tp-sync-participants").getBoundingClientRect();
+        return {
+            color: cs.color, accent: getComputedStyle(section.querySelector(".ww-tp-sync-icon")).color, weight: Number(cs.fontWeight),
+            background: cs.backgroundColor, backgroundImage: cs.backgroundImage, animation: getComputedStyle(el, "::before").animationName,
+            clipped: el.scrollWidth > el.clientWidth + 1, oneLine: el.getBoundingClientRect().height <= peer.height + 6,
+            headHeight: section.querySelector(".ww-tp-sync-head").getBoundingClientRect().height,
+        };
+    });
+    expect(look.color).toBe(look.accent);
+    expect(look.weight).toBeGreaterThanOrEqual(500);
+    expect(look.background).toBe("rgba(0, 0, 0, 0)");
+    expect(look.backgroundImage).toBe("none");
+    expect(look.animation).not.toBe("none");
+    expect(look.clipped).toBe(false);
+    expect(look.oneLine).toBe(true);
     for (const action of ["apply", "reset", "goto"]) await expect(sync.locator(`.ww-tp-table-toolbar [data-action="${action}"]`)).toBeDisabled();
     await expect(sync.locator('[data-role="note"]')).toContainText("unavailable while the synchronised table is being updated");
     expect(log.filter((e) => e.endpoint === "window").every((e) => e.body.participant_ids.length === 2)).toBe(true);   // no request for obsolete metadata after the change
     hold.release();
     await expect(S.syncTable(page)).not.toHaveAttribute("data-sync-updating", "");
+    await expect(S.syncTable(page).locator(".ww-tp-sync-updating")).toHaveCount(0);        // gone when the preparation settles
+    expect(await S.syncTable(page).locator(".ww-tp-sync-head").evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(look.headHeight + 1);   // the marker did not grow the header
     await expect(S.syncTable(page).locator(".ww-tp-sync-participants")).toHaveText("3 recordings");
     await expect(S.syncTable(page).locator('.ww-tp-table-toolbar [data-action="apply"]')).toBeEnabled();
     // removing a participant: the union no longer represents the selection -- gone at once, independent tables again

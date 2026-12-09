@@ -302,6 +302,9 @@
 .ww-tp-sync-origin[hidden] { display: none; }
 .ww-tp-sync-origin-value { color: var(--text); font-variant-numeric: tabular-nums; }
 .ww-tp-sync-head .ww-tp-table-status { flex: 0 1 auto; }
+/* The retained previous result is marked in the header's own status position: accent colour, medium weight, the header's own text size and the same indeterminate indicator as a preparing group -- no background or banner. */
+.ww-tp-sync-updating { flex: 0 1 auto; min-width: 0; color: var(--accent); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ww-tp-sync-updating::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; box-sizing: border-box; border: 2px solid var(--panel-border); border-top-color: var(--accent); border-radius: 50%; animation: ww-tp-sync-spin 0.9s linear infinite; }
 .ww-tp-sync-head .ww-tp-table-count { margin-left: auto; }
 /* The recording line of a synchronised column header: at most two lines, so a disambiguating clock or file name is not cut off (the full identification is the header's tooltip). */
 .ww-tp-col-recording { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -318,7 +321,7 @@
     animation: ww-tp-sync-spin 0.9s linear infinite;
 }
 @keyframes ww-tp-sync-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ww-tp-sync-note[data-kind="preparing"]::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ww-tp-sync-note[data-kind="preparing"]::before, .ww-tp-sync-updating::before { animation: none; } }
 .ww-tp-sync-retry {
     padding: 0 8px; height: 20px; border: 1px solid var(--panel-border); border-radius: 4px;
     background: transparent; color: var(--accent); font-size: 11px; cursor: pointer;

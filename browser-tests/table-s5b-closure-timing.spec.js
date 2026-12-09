@@ -253,6 +253,7 @@ test.describe("B-C4: previous-result retention is re-evaluated whenever the desi
     await ready(page);
     await S.activateChannels(page, ["V1"], 2);                                              // C (E) added: A+B+E is prepared (held)
     await expect(S.syncTable(page)).toHaveAttribute("data-sync-updating", "");
+    await expect.poll(() => log.filter((e) => e.endpoint === "eligibility").length).toBe(2);   // the A+B+E request has really been sent (the 120 ms coalescing window is over), so its answer is the late one
     await S.activateChannels(page, ["V1"], 1);                                              // B removed before it completes
     await expect(S.syncTable(page)).toHaveCount(0);                                         // the previous A+B is gone at once
     hold.release();

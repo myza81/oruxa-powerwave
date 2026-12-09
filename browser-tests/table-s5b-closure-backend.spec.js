@@ -222,6 +222,7 @@ test.describe("V4: an actual Gate 1 refusal caused by an inactive bridge", () =>
     await expect(note).toContainText("the timestamp anchor is not authoritative", { ignoreCase: true });   // the BACKEND's message, not a frontend string
     await expect(note).toContainText("still establishes this group's timing relationships");
     await expect(note).toContainText("not displayed, but links its timing");                   // the inactive bridge is identified as such
+    expect(((await note.innerText()).match(/bridge\.csv/g) || []).length).toBe(1);             // named once, by its short label (not its file name repeated inside a long title)
     await expect(note.locator('[data-action="sync-retry"]')).toHaveCount(0);
     await expect(S.visible(page)).toHaveCount(2);                                               // A and C remain available independently
     await expect(S.syncTable(page)).toHaveCount(0);

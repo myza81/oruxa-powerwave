@@ -115,6 +115,9 @@ test.describe("D3 column identity", () => {
     expect(first.find((h) => h.source === ids[0]) && labels.filter((l) => l.startsWith("STN_A")).length).toBe(3);
     expect(labels.filter((l) => l === "STN_B")).toHaveLength(1);                             // an unambiguous substation keeps its plain label
     for (const h of first) expect(h.title).toContain(h.label.split(" ")[0]);                 // the tooltip carries the full identification
+    // the disambiguating part is visible on screen, not cut off by the cell (the text content alone cannot show that)
+    const clipped = await S.syncTable(page).locator("thead th[data-column-key] .ww-tp-col-recording").evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1));
+    expect(clipped).toEqual([false, false, false, false]);
     // authoritative ids internally: every header names its own source
     expect(new Set(first.map((h) => h.source)).size).toBe(4);
     // stable: the same labels after the selection order changes and after another recording is not involved

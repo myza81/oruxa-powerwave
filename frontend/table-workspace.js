@@ -238,7 +238,7 @@ function wwTpWsUpdateSyncHead(section, number, ready, count, updating) {
             marker.setAttribute("role", "status");
             section.querySelector(".ww-tp-sync-participants").after(marker);
         }
-        const text = "Previous result, updating to " + updating.count + " recordings";
+        const text = "Previous result · Updating to " + updating.count + (updating.count === 1 ? " recording" : " recordings");
         if (marker.textContent !== text) marker.textContent = text;
         section.setAttribute("data-sync-updating", "");
     } else {
