@@ -9,13 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S5b frontend (2026-12-07): COMPLETE WITH CONDITIONS; local; awaiting owner acceptance; S5c not authorised
+## Table Page Redesign — S5b final closure (2026-12-09): implemented and validated; awaiting owner acceptance; S5c not authorised
 
-[DECISION] The owner accepted S5a-1 COMPLETE at `f0a7c99` and approved D1–D8 ([DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5b--s5a-1-accepted-complete-design-decisions-d1d8-approved-s5b-frontend-implementation-authorised)).
+[DECISION] The owner approved B-C1 to B-C8 ([DEC-221 Amendment 13](DECISIONS.md#amendment-13-2026-12-07-s5b-final-closure--b-c1-through-b-c8-approved-s5b-remains-complete-with-conditions-until-they-are-closed)).
 
-[DONE] Branch `feature/table-s5b-frontend-20261207` (the sibling worktree `oruxa-powerwave-table-s5b`): the synchronised Table frontend (`frontend/table-sync.js` and additive extensions of the data layer, grid, time controls and workspace) on the unchanged S5a-1 backend. Full backend 19,827 collected / 0 failed (no S5a-1 test changed); full browser 2,246 tests — 2,169 passed, 53 failed = the registered baseline exactly (0 new), 24 skipped; all 49 S5b specs and all 206 existing Table specs passed. Record: [S5b acceptance record](TABLE_PAGE_REDESIGN_S5B_ACCEPTANCE_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`).
+[DONE] Lineage continuity is now classified from observed authoritative group transitions, a timing correction is detected from the authoritative source summaries, and nothing is prepared while Table is hidden; genuine backend integration closes V1 (Time-of-Day), V2 (elapsed-only), V3 (NaN / Inf), V4 (inactive-bridge refusal) and V5 (resource limit); 19 actual screenshots were reviewed (3 findings corrected). Full backend 19,827 / 0 failed; full browser 2,279 tests with only the 53 registered baseline failures plus 2 stalls that pass in isolation (0 new regressions). A sanitised replay candidate exists for the confidentiality blocker. Record: [S5b final closure](TABLE_PAGE_REDESIGN_S5B_CLOSURE_2026-12-07.md). Nothing pushed, merged or deployed; DEV unchanged (`4db7cd9`).
 
-[NEXT] Owner acceptance of the S5b report and confirmation of the recorded interpretations (merge versus join, lineage rule, reset on a timing change); S5c (hardening) and publication need separate authorisation. Mandatory before any PROD release: production sizing and release-readiness assessment.
+[NEXT] Owner acceptance of the closure report; S5c (hardening) and publication need separate authorisation. Mandatory before any PROD release: production sizing and release-readiness assessment.
 
 ## Table Page Redesign — S5a-1 final closure (2026-12-07): backend COMPLETE; awaiting owner acceptance; S5b not authorised
 
