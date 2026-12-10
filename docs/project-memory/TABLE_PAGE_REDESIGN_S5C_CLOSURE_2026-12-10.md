@@ -269,7 +269,7 @@ Against the S5b closure run: 48 tests that failed there pass now (40 `nf2_record
 
 ## 15. DEC-222 confidentiality scan
 
-The scan result is recorded in the next commit of this branch.
+`scripts/publication_confidentiality_scan.py --range 4db7cd9..HEAD --baseline 4db7cd9` with the private deny-list (not reproduced here, and kept outside the repository): **62 commits scanned, 922 private deny-list terms, 10 generic rules, binary files added or modified: 0, result: no findings (0).** The scan covers every introduced or modified file version, the commit messages and the objects a push would send, at the commit that carried the section 11 to 17 documentation (`cdb7a9e`); it was run again at the final tip, whose only addition is this paragraph (result: 0 findings). The scanner also reports, separately and as *not findings*, deny-list terms that are already public in the DEV baseline `4db7cd9` (a count only; they belong to the separate confidentiality review item of DEC-222 for older published evidence). All data of this slice is synthetic (generated fixtures; the soak, bench and final-row recordings are produced by the specifications themselves); no private recording, identifier, screenshot or trace is in the repository, and the evidence files cite only sanitised aggregates. **A clean scan does not authorise publication**: publication, push, merge and deployment remain unauthorised.
 
 ## 16. Files, commits and candidate identity
 
