@@ -1,6 +1,6 @@
 # Table Page Redesign — S5c-6 final optimisation and closure (2026-12-10)
 
-Status: @@STATUS@@. Governing decision: [DEC-221 Amendment 15](DECISIONS.md#amendment-15-2026-12-10-s5c-6--s5c-report-reviewed-d-1-to-d-4-and-op-b2-decided-s5c-6a-to-s5c-6d-final-optimisation-and-closure-authorised). Predecessor: [S5c record](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md) (benchmarked reference `041aa83`).
+Status: **COMPLETE WITH CONDITIONS** (local candidate; awaiting owner acceptance and a separate DEV publication authorisation; nothing pushed, merged or deployed). Governing decisions: [DEC-221 Amendment 15](DECISIONS.md#amendment-15-2026-12-10-s5c-6--s5c-report-reviewed-d-1-to-d-4-and-op-b2-decided-s5c-6a-to-s5c-6d-final-optimisation-and-closure-authorised) and [Amendment 16](DECISIONS.md#amendment-16-2026-12-10-s5c-6--risk-based-proportionate-regression-strategy-adopted-for-the-s5c-closure-owner-approved-governance-decision). Predecessor: [S5c record](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md) (benchmarked reference `041aa83`).
 
 Central principle: **measure first, optimise second, preserve engineering correctness.** Nothing is pushed, merged or deployed; DEV (`4db7cd9`) and PROD are unchanged; S6 is not started. Every number below is a measurement on one local machine (a hybrid-CPU laptop, mostly on battery power, headless Chromium, 60 Hz display, 2.4 GiB free memory) with synthetic data; none is a capacity, a guarantee or a hosted-environment result. Raw observations, traces and screenshots are kept outside the repository; the sanitised tables referenced here are in `evidence/table-s5c/`.
 
@@ -139,4 +139,159 @@ Characterisation only; the estimates, the admission algorithm, the cache policy 
 
 **Change** (commit `b71540e`): `backend/app/services/table_sync_cache.py`, 9 lines: the `timer` parameter and its two uses. Field name, unit (milliseconds), meaning, API and cache, queue, admission, timeout and engineering behaviour are unchanged. **Tests** (`test_table_sync_cache.py::TestBuildDiagnosticTimer`, 4 tests): the elapsed value is the timer's difference in milliseconds and never negative; the timer and the clock are independent; a build that "took" five seconds and one that took none produce identical admission, cache state and counters (except `last_build_ms`); the default timer resolves below a millisecond. The 1,045 `test_table_sync_*` tests pass. The backend production diff against `f0a7c99` is this file only; against `041aa83` the same.
 
-@@REST@@
+## 11. 60-minute mixed-workflow soak (S5c-6D)
+
+Sanitised summary and one-minute probe table: [evidence/table-s5c/s5c6d-soak.md](evidence/table-s5c/s5c6d-soak.md). Final candidate production code (`3bd172e` and `b71540e` onward), headless Chromium, the real local backend, synthetic recordings (three 48-channel recordings of 80,001 / 40,001 / 20,001 rows and one 4-channel recording, one Time Group), seeded and reproducible, on battery power with the host kept awake.
+
+| Item | Result |
+|---|---|
+| Operations in 60 minutes | **6,110**, one-minute probes 60, wide / narrow phase changes every 6 minutes, workspace resets at minutes 15, 30, 45 |
+| Page errors / console errors / backend 5xx | **0 / 0 / 0**; table requests 7,958; union index built 445 times and reused 543 times; largest index 2.14 MiB |
+| Final state | every channel hidden, one shown, first five rows equal the generator's own sine: **exact** |
+| Failed scripted interactions | **15 of 6,110**, all `wheel`: Playwright's `hover` could not complete its *visible and stable* check on the scroll region within 15 s (15 of 356 wheel operations; 102 of 102 in a wheel-only 3-minute run). No page error accompanied any of them. **Cause not established** (section 14, observation O-1) |
+| Heap after forced GC (MiB), blocks 0–14 / 15–29 / 30–44 / 45–60 min | maxima 26.1 / 27.0 / 29.1 / 32.4; lows after each reset 9.4 to 9.8; slope after minute 6: +61 KB per minute; DOM nodes +5 per minute on 6,800 to 9,600 |
+| Stores / controllers / retained lineage | at most 5 / 1 / 1 in every block: nothing accumulated |
+| Backend memory series | **absent for the final run** (the sampling call timed out under load); the earlier 60-minute run of the same workload (same production code, a faulty `range` operation in the script) measured 596 to 607 MiB private memory throughout |
+
+**Assessment of the slow rise in heap maxima (owner instruction: use the existing evidence and proportionate targeted measurements; the soak is not repeated).** The maxima rose together with the maximum number of cached cells (1.55 M, 1.68 M, 1.70 M, 1.92 M), and the data cache is budgeted (3,000,000 cells). A targeted 12-minute run of the soak specification in its random-jump mode (17,431 operations, 0 errors; [evidence/table-s5c/s5c6f-cache-fill-and-scaled-end.md](evidence/table-s5c/s5c6f-cache-fill-and-scaled-end.md)) drove the cache to its budget: cells reached exactly **3,000,000 in the third minute and stayed there; the heap rose with them to 51.8 MiB and then held at 52.4 to 52.5 MiB** (no growth over the next three minutes at the budget); the narrow phase settled at 13.5 MiB with a constant cell count; stores, controllers, lineage and DOM were flat. About 17 bytes per cached cell (the soak's 32.4 MiB at 1.92 M cells is 17.7 bytes per cell). **The rise is the cache filling towards its budget, and the heap it can occupy is bounded at about 52 MiB for this cell width.** What this does not show, and what stays a watch item for the S5 DEV UAT: a retention growing more slowly than the probe can resolve over many hours, other column counts or cell widths, and the full mixed workload's interactions.
+
+**Frame pacing and heap of Firefox / WebKit.** Not measured: the local environment offers headless engines only (software compositing), and the existing tooling has no heap or long-task facility for Firefox or WebKit. Headed frame pacing on the real display is **deferred to the S5 DEV UAT** with this reason recorded (owner decision D-4); the headless numbers in section 6 are not presented as the headed experience.
+
+## 12. Final native sample: the registered intermittent and the final-row verification
+
+**12.1 The registered `table-s3-data-viewer` intermittent is a test race, not a product defect.** After a scroll, `data-state="ready"` is still true for the previous rows until the next animation frame draws the new ones; the test read the last row in that window. Root cause evidence and the fix (the test waits until the drawn rows reflect the scroll position, `rowsReflectScroll`) are in commit `b7c000a`; before the fix the test failed 11 of 40 and 24 of 40 times on two repeats, after it 0 of 40, in this tree's full run it passed. The 120 ms coalescing and every timeout are unchanged (the fix did not raise a timeout).
+
+**12.2 Final-row and final-column verification** (`table-s5c6-final-row.spec.js`, 5 tests; expectations are the generator's arithmetic, never the frontend's or the backend's output). All pass in Chromium on the final tree (and, in the three-browser inventory run before the test correction, the wide and synchronised tests passed in Chromium, Firefox and WebKit):
+
+* **Exact geometry** (60,001 rows, 5,000 Hz, 12 s): eight end-and-start cycles at 1280 × 900, 1024 × 768 and 1900 × 1000: the final native row (row 60,000) is drawn, nothing follows it, it lies fully inside the scroll box, its channel values equal the generator's, its timestamp is exactly (rows − 1) / rate after the first row's.
+* **Wide table** (64 channels): eight cycles of the final row and the final column together (the last header and the last cell right-aligned inside the box; the last cell's value exact). This is OP-F1A's own end-of-range check.
+* **Synchronised table**: eight cycles of the final union row (row count, per-source values and blanks equal the arithmetic union).
+* **Scaled geometry** (400,001 rows, 80 s at 5,000 Hz): the final native row (row 400,000) is drawn with the right values and timestamp in every cycle at the three viewports — but see 12.3.
+
+Two defects of **the new test itself** were found by its first run and corrected (test-only, commit `576480a`): it addressed the two recordings by sidebar position although the sidebar orders them by station (the expected 60,001 and 400,001 row counts were right; the table shown was the other one), and its 900 × 700 viewport is below the 973 px at which the Table sidebar stops being a column and becomes an off-canvas drawer (by design; the probe shows the identical off-canvas position at `041aa83`), so the viewport was changed to 1024 × 768.
+
+**12.3 Finding F-1 — in the scaled geometry the final native row is not fully visible (pre-existing; owner decision required; not implemented).** *Change-governance report.*
+
+1. **Issue.** For a table of more than 363,636 rows (rows × 22 px above the 8,000,000 px scroll cap) the final native row is drawn correctly but only 3 to 17 px of its 22 px lie inside the scroll box, and the end of the scroll range is not stable: every scroll gesture at the end enlarges the scroll height by about 19 px.
+2. **Evidence.** [evidence/table-s5c/s5c6f-cache-fill-and-scaled-end.md](evidence/table-s5c/s5c6f-cache-fill-and-scaled-end.md), section 2: three viewports and a six-step scroll series at 1280 × 900. **Identical numbers at `041aa83`** (the unchanged accepted baseline) and at this tree: the behaviour pre-dates S5c-6 and OP-F1A did not change the vertical mapping. The exact geometry is correct.
+3. **Proposed solution** (frontend, `table-grid.js` scaled branch only): anchor the last window to the end of the virtual extent (when the top row reaches `rowCount − visibleRows`, place the window so that the final row ends at the extent and never overhangs it), keep the bottom spacer from clamping, and give the scroll-to-row inverse the same end condition; add the strict exact-geometry assertion to the scaled case of the final-row spec.
+4. **Benefits.** The final native sample is fully visible and the scroll end is stable for recordings above about 363,000 rows (a 5,000 Hz recording of 73 s or more; a 1,000 Hz recording above 6 minutes); no behaviour change below that.
+5. **Risks.** A discontinuity in the linear scroll-to-row map over the last window; interaction with Go to Time and row anchoring (the inverse mapping, `wwTpGridScrollToRow`); thumb-drag feel at the end; it touches the mapping that the accepted S4 / S5 timestamp-stability tests exercise.
+6. **Expected impact.** One function pair in one frontend file, scaled tables only; the data requests, API, cache and the exact geometry are untouched. Regression: the Table grid, scale, navigation and timestamp specs plus the new strict final-row assertion (proportionate; no full run).
+
+**Not changed in this slice:** the S5c-6 authorisation covers OP-F1A and narrow, confirmed WebKit compatibility corrections only. Decision requested; until it is given, the S5 DEV UAT must be told that a recording above about 363,000 rows shows its final sample only in part.
+
+## 13. Regression strategy and results
+
+The owner replaced the S5c-6 requirement of repeated comprehensive regression by a **risk-based, proportionate strategy** while the final comprehensive run was in progress (DEC-221 [Amendment 16](DECISIONS.md#amendment-16-2026-12-10-s5c-6--risk-based-proportionate-regression-strategy-adopted-for-the-s5c-closure-owner-approved-governance-decision)). The results are therefore reported in five groups.
+
+### 13.1 Tested production-tree identities
+
+| Identity | Value |
+|---|---|
+| Tested commit of the comprehensive regression | `1e0e1805` (the closure record up to section 10 on top of `cf6d4b1`) |
+| `backend/app` tree | `56a2dda6addf7089c3fb73415a17162577b5eafc` at the tested commit **and at the final tip** (the same object) |
+| `frontend/` tree | `edad91b6e5df751e8d8ee6af16b439acbcf00f9d` at the tested commit **and at the final tip** (the same object) |
+| Accepted baseline `041aa83` | `backend/app` `93758cb…`, `frontend/` `dce31d3…` |
+| Production difference to the baseline | `backend/app/services/table_sync_cache.py` (OP-B2, 9 lines), `frontend/table-grid.js` (123), `frontend/table-workspace.js` (17), `frontend/table-page.css` (3): nothing else |
+| Commits after the tested commit | `376eb64` (documentation: Amendment 16, soak summary), `576480a` (test only: the final-row spec), then this record and its evidence (documentation): **no production file changed** |
+
+### 13.2 Results of the original comprehensive regression (tested commit `1e0e1805`, run sequentially, ports verified free before each step)
+
+| Run | Result |
+|---|---|
+| Full backend (`pytest`, junit) | **19,842 tests: 0 failures, 0 errors, 578 skipped** (19,838 of the S5c run plus the 4 `TestBuildDiagnosticTimer` tests); 50.9 minutes |
+| Table inventory, Chromium (all `table-*.spec.js`) | 288 passed, 43 skipped, **3 failed** — the three viewport tests of the new final-row spec (a defect of the test, section 12.2) |
+| Table inventory, Firefox | 287 passed, 43 skipped, **4 failed** — the same three, and `table-s5b-performance` seven-recording group (section 14.2) |
+| Table inventory, WebKit | 287 passed, 43 skipped, **4 failed** — the same four (3.6 hours: the slowest of the three; cause not investigated) |
+| Full browser suite (Chromium; 2,310 tests) | **2,246 passed, 12 failed, 52 skipped**, 1.8 hours |
+
+Per test identity against the full browser runs of the S5b closure (55 failed, 2,187 passed, 37 skipped of 2,279) and of S5c (12 failed, 2,235 passed, 47 skipped of 2,294): **no test disappeared**; 31 and 16 tests were added (the S5c and S5c-6 specs: column-window 9, final-row 5, bench 1, soak 1 and the S5c-1..5 specs). The 12 failures of the final run are:
+
+* **3** — the final-row spec's viewport tests (a test defect, corrected afterwards: 13.3);
+* **7** — failures present in the S5b closure run, in the S5c run and now (`data-issues-estimate-fill` ×2, `data-issues-panel` ×2, `data-preparation-sticky-header`, `rms_waveform_toggle` "control: Voltage and Current panes…", `sampling-rate-format` "1/60 Hz"): none touches the Table page; **unchanged**;
+* **2** — registered intermittents: `waveform-legend-visibility` "Grouped" (the S5c run failed the "Custom" one instead) and `recording_timestamp_badge_modal` "the badge follows the Start time value" (13.4 and section 14).
+
+Against the S5b closure run: 48 tests that failed there pass now (40 `nf2_recording_details_nominal_frequency`, 6 `rms_waveform_toggle`, `three-phase-power` and `waveform-pane-drawer-clearance`), exactly as in the S5c run; **this is not claimed to be a consequence of any production change** (section 14: the stale-server explanation stays an unconfirmed hypothesis). The three corrected S5c fixture-gated specs **skip** in this ordinary run (`table-s5c-hidden-requests` 1, `table-s5c-lifecycle-session` 2), instead of failing against the wrong backend.
+
+### 13.3 Subsequent test-only corrections
+
+* `table-s5c6-final-row.spec.js` (commit `576480a`): recordings addressed by station; the narrow viewport 900 × 700 replaced by 1024 × 768; the scaled-geometry end documents finding F-1 (it asserts the row is drawn with the right values and timestamp and starts inside the viewport, and records the visible height as an annotation) instead of asserting the full-visibility the product does not yet provide. **No production code and no other test changed.**
+
+### 13.4 Targeted verification after the corrections (no full run repeated)
+
+| Check | Tree | Result |
+|---|---|---|
+| Final-row spec, Chromium, all 5 tests | final tip (production tree identical to the tested one) | **5 passed** |
+| Scaled end at three viewports and the scroll-end series | final tip and `041aa83` | **identical numbers** (F-1 pre-existing) |
+| The three S5c fixture-gated specs under their fixture configuration (`playwright.s5c.config.js`, `TABLE_S5C_FIXTURE=F0`, Chromium, bench backend) | final tip | **3 passed**: `table-s5c-hidden-requests` 1, `table-s5c-lifecycle-session` 2 |
+| `table-s5b-performance` seven-recording group | `041aa83`, Chromium / Firefox / WebKit | Chromium **passes**; Firefox and WebKit **fail with the same error as the final tree**: `browserContext.newCDPSession: CDP session is only available in Chromium` (section 14.2) |
+| `recording_timestamp_badge_modal` "the badge follows the Start time value" | final tip ×5, `041aa83` ×10 | final tip 1 of 5 failed; `041aa83` **1 of 10 failed**: pre-existing intermittent, not Table code (section 14) |
+| `waveform-legend-visibility` ×8 per test | final tip, `041aa83` | final tip 4 of 16 failed (both tests), `041aa83` 3 of 16: registered intermittent, same rate |
+| Static guards and Table backend tests (`test_frontend_table*`, `test_table_*`, `test_user_facing_copy`, `test_nf3b_frequency_call_path_guard`; 36 files) | final tip | **2,105 tests: 0 failures, 0 errors, 96 skipped** |
+| Heap plateau at the cache budget (section 11) | `576480a3` | 12 minutes, 17,431 operations, 0 errors; heap plateaus at 52.5 MiB at the 3,000,000-cell budget |
+
+### 13.5 Remaining unverified conditions
+
+* The three-browser Table inventory and the full browser suite were **not repeated** after the test-only correction (owner decision): the five final-row tests were run in Chromium only on the final tip; in Firefox and WebKit the wide and synchronised tests passed in the inventory run and the independent tests were not rerun after the correction.
+* Firefox / WebKit frame pacing, heap and long tasks; headed frame pacing on the real display.
+* A backend memory series for the final soak; a soak longer than 60 minutes; behaviour at other column counts and cell widths.
+* The WebKit inventory's 3.6-hour duration (about five times Chromium's) was not investigated.
+* The finding F-1 correction (section 12.3) is a proposal, not an implemented or verified change.
+* Any hosted or production environment: every measurement is local and synthetic.
+
+## 14. Historical failures, intermittents and observations
+
+**14.1 Classification kept accurate.** The 53 browser failures registered at the S5b closure remain **historical**. 46 of them passed in the S5c run and in a control run on `453d380`, and 48 of the S5b closure run's 55 failures pass in this run; the explanation that a stale server or port reuse caused them is an **unconfirmed hypothesis**, and **no S5c or S5c-6 production change is claimed to have fixed them.** Seven failures persist unchanged (section 13.2).
+
+**14.2 The seven-recording group in Firefox and WebKit** (`table-s5b-performance`, "seven-recording group: selection feedback, Synchronise to first usable table…"): the test calls `browserContext.newCDPSession` (line 101), which exists only in Chromium; in Firefox and WebKit it throws `CDP session is only available in Chromium` before any Table behaviour is exercised. The spec is **byte-identical to `041aa83`** (empty diff), it passes in Chromium on `041aa83`, and Firefox and WebKit fail on `041aa83` with the same error. **A test limitation of the accepted baseline, not a regression and not a product defect**; the S5b closure and S5c ran Chromium only, so it never surfaced. Not changed (a browser-specific CDP substitute would be a new test design); registered as technical debt TD-1.
+
+**14.3 Registered intermittents** (all four retained; each reproduced on an unchanged baseline): `three-phase-power` and `waveform-pane-drawer-clearance` (passed in this run), `waveform-legend-visibility` (both variants fail 3 to 4 times in 16 repeats on `041aa83` and on the final tree alike), and `table-s3-data-viewer` final native sample (**root-caused as a test race and corrected**, 12.1). Newly observed and **added to the register** with its baseline evidence: `recording_timestamp_badge_modal` "the badge follows the Start time value, is a labelled keyboard-reachable button…" (assertion `expect(received).not.toBe("rgba(0, 0, 0, 0)")`: a computed colour read before the style resolves; 1 of 5 on the final tip, 1 of 10 on `041aa83`; Recording Details, not Table).
+
+**14.4 Observations without an established cause** (honest limits):
+
+* **O-1** — 15 of 356 soak `wheel` operations timed out in Playwright's `hover` *visible and stable* check on the scroll region; no page error, console error or data difference accompanied them; not reproduced in a 3-minute wheel-only run (102 of 102). To be watched in the S5 DEV UAT with a real wheel.
+* **O-2** — the heap maxima's slow rise in the soak: explained as the cache filling to its budget (section 11); retained as a watch item.
+* **O-3** — the WebKit inventory's duration (3.6 h against 35 to 39 minutes).
+
+**14.5 Technical-debt register (S5c closure).**
+
+| ID | Item | Status |
+|---|---|---|
+| TD-1 | Table specs that use Chromium-only CDP (`table-s5b-performance` seven-recording group) fail in Firefox and WebKit; gate them to Chromium or provide a portable measurement | open, test-only |
+| TD-2 | F-1 — the final native row is only partly visible in the scaled geometry | open; **owner decision required** |
+| TD-3 | The estimate in `TableSyncLimits` over-reserves for non-coincident groups (OP-B1, section 9) | open; deferred; separate approval |
+| TD-4 | OP-F1B (viewport-aware data retrieval) not needed on the evidence of section 7; reassess after the S5 DEV UAT | deferred |
+| TD-5 | Horizontal stress scrolling of very wide tables costs more than before OP-F1A (p95 33 to 50 ms); notch scrolling is fine | accepted; watch in UAT |
+| TD-6 | No backend memory series for the final soak (the sampler timed out under load) | covered by the earlier run; repeat only if the owner wants it |
+| TD-7 | The WebKit inventory's duration | open, unexplained |
+| TD-8 | Registered intermittents (legend visibility, badge modal, three-phase power, pane drawer clearance) | open; none is Table code |
+
+## 15. DEC-222 confidentiality scan
+
+The scan result is recorded in the next commit of this branch.
+
+## 16. Files, commits and candidate identity
+
+Branch `feature/table-s5c-closure-20261210` from `041aa83`; nothing pushed, merged or deployed; the contaminated S5b lineage (`5886b15`, `5151a2b`, `1b619fc`, `aec8af8`) is **not an ancestor** (verified with `git merge-base --is-ancestor`); no history rewrite.
+
+| Commit | Content |
+|---|---|
+| `56c0c60` | DEC-221 Amendment 15; closure record opened |
+| `b7c000a` | OP-F1A (`table-grid.js`, `table-workspace.js`, `table-page.css`); the final-native-sample test-race fix; static guard updated |
+| `3bd172e` | column run placed from the last measured viewport (no forced layout in the click path); capture specs |
+| `cadc1c1` | WebKit compatibility corrections (test assumptions; no production change) |
+| `b71540e` | OP-B2 diagnostic `build_ms` timer (`table_sync_cache.py`) and its 4 tests |
+| `ed14f49`, `cf6d4b1` | soak specification debugged by trial runs |
+| `1e0e180` | closure record sections 1 to 10, sanitised before/after, overscan, network and OP-B1 evidence |
+| `376eb64` | DEC-221 Amendment 16; sanitised soak summary |
+| `576480a` | test only: final-row spec corrected; F-1 documented |
+| tip | this record, the evidence of section 11 / 12.3, the design specification, S5 plan, CURRENT_STATE and HANDOFF updates (documentation only) |
+
+**Production code that differs from `041aa83`:** four files (section 13.1). **Sanitised evidence added:** `evidence/table-s5c/s5c6a-opf1a-before-after.md`, `s5c6a-overscan-tradeoff.md`, `s5c6a-network-opf1b-assessment.md`, `s5c6c-opb1-admission.md`, `s5c6d-soak.md`, `s5c6f-cache-fill-and-scaled-end.md`. **Kept outside the repository:** every raw benchmark, trace, screenshot, memory series, regression log and JSON, and the private deny-list.
+
+## 17. S5 UAT handoff and verdict
+
+**For the S5 DEV UAT** (after owner acceptance and a separate DEV publication authorisation): (a) wide-table scrolling by hand on the real display, including horizontal scrolling with the wheel (TD-5, O-1); (b) a recording above about 363,000 rows: the final row is only partly visible until F-1 is decided (TD-2); (c) a long session with the Table state hooks watched for the data cache's cells and heap (O-2); (d) headed frame pacing, and Firefox and WebKit by hand (13.5); (e) the owner's recordings only through the private configuration (DEC-222).
+
+**Verdict: COMPLETE WITH CONDITIONS.** All authorised work is implemented and verified to the extent of section 13: OP-F1A (correct, bounded DOM, no extra requests, 2 to 6 times faster on wide tables, no cost on narrow ones), the WebKit root causes, the OP-B1 characterisation, OP-B2, the 60-minute soak, the final-native-sample test race, and a comprehensive regression whose only failures are the corrected final-row spec, seven historical failures and two registered intermittents. **It is not COMPLETE because mandatory items remain open:** finding F-1 (a pre-existing product defect in the scaled geometry that needs an owner decision), the unverified conditions of 13.5 and the open observations of 14.4. **Awaiting owner acceptance and a separate DEV publication authorisation. Nothing is pushed, merged or deployed; S6 is not started; no further performance optimisation is authorised.**

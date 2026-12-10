@@ -2,6 +2,8 @@
 
 Status: **S5c-0 to S5c-5 executed; regression completed; verdict COMPLETE WITH CONDITIONS (section 21). Nothing pushed, merged or deployed** Local only: branch `feature/table-s5c-hardening-20261209` (a sibling worktree), created from the accepted S5b candidate `453d380`. Nothing pushed, merged or deployed; DEV stays on `4db7cd911ac757580328986a7340e6c520cc1835`; PROD unchanged. Authority: [DEC-221 Amendment 14](DECISIONS.md#amendment-14-2026-12-09-s5c--s5b-accepted-complete-at-453d380-s5c-methodology-p1p8-approved-s5c-performance-scalability-and-lifecycle-hardening-authorised) (P1 to P8). Parents: [S5b final closure](TABLE_PAGE_REDESIGN_S5B_CLOSURE_2026-12-07.md), [S5b acceptance](TABLE_PAGE_REDESIGN_S5B_ACCEPTANCE_2026-12-07.md), [S5a-1 final closure](TABLE_PAGE_REDESIGN_S5A1_FINAL_CLOSURE_2026-12-07.md), [S5 plan](TABLE_PAGE_REDESIGN_S5_PLAN_2026-12-06.md), [Design Specification](TABLE_PAGE_DESIGN_SPECIFICATION.md).
 
+**Closure (2026-12-10).** The conditions of this record were taken up by S5c-6: OP-F1A, OP-B2, the WebKit root causes, the OP-B1 characterisation, the 60-minute soak and the closure regression are in the [S5c-6 closure record](TABLE_PAGE_REDESIGN_S5C_CLOSURE_2026-12-10.md) (DEC-221 Amendments 15 and 16). The measurements and conclusions in this record describe the tree `041aa83` and are not rewritten.
+
 Central principle: **measure first, optimise second, preserve engineering correctness throughout.** Tags: `[FACT]` verified in this session · `[MEASURED]` a local measurement · `[PROVISIONAL]` a target, not a capability · `[LIMIT]` a stated limitation · `[DECISION]` an owner decision · `[PROPOSAL]` needs owner approval.
 
 ## 1. Baseline, references and isolation `[FACT]`

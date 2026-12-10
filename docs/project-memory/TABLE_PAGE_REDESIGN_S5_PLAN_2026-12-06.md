@@ -151,3 +151,5 @@ Governing record: [DEC-221 Amendment 12](DECISIONS.md#amendment-12-2026-12-07-s5
 **S5b final closure (2026-12-09):** B-C1 to B-C8 are closed locally — see the [S5b final closure](TABLE_PAGE_REDESIGN_S5B_CLOSURE_2026-12-07.md). S5c, publication and PROD are not authorised.
 
 **S5c delivered (2026-12-10):** performance, scalability and lifecycle hardening executed on `feature/table-s5c-hardening-20261209`, COMPLETE WITH CONDITIONS, no production change — see the [S5c record](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md). The S5 UAT, publication and any optimisation that touches production code (OP-F1, OP-B1, OP-B2) need separate owner decisions.
+
+**S5c-6 delivered (2026-12-10):** OP-F1A (horizontal column virtualisation), OP-B2, the WebKit root causes, the OP-B1 characterisation, a 60-minute soak and a risk-based closure regression on `feature/table-s5c-closure-20261210`, COMPLETE WITH CONDITIONS — see the [S5c-6 closure record](TABLE_PAGE_REDESIGN_S5C_CLOSURE_2026-12-10.md). Open for the owner: finding F-1 (scaled-geometry final row). The S5 UAT, publication, OP-F1B and any OP-B1 estimate change need separate owner decisions.
