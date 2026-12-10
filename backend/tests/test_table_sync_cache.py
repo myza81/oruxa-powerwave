@@ -496,3 +496,41 @@ class TestPeekIsReadOnly:
         assert cache.peek(key(), frames=(Frame(),)) is None and cache.stats()["entries"] == 2      # other arrays: reported absent, NOT dropped
         after = cache.stats()
         assert {k: v for k, v in after.items() if k != "peeks"} == {k: v for k, v in before.items() if k != "peeks"} and after["peeks"] == 3
+
+
+class TestBuildDiagnosticTimer:
+    """S5c-6 OP-B2: `build_ms` is a diagnostic read from its own high-resolution timer; the queue deadlines keep the cache's `clock`, and no decision uses it."""
+
+    def test_build_ms_is_the_timer_elapsed_in_milliseconds_and_never_negative(self):
+        ticks = iter([10.0, 10.025])
+        cache = TableSyncCache(limits(), timer=lambda: next(ticks))
+        with get(cache, key(), (Frame(),)) as lease:
+            assert lease.entry.build_ms == pytest.approx(25.0)
+        assert cache.stats()["last_build_ms"] == pytest.approx(25.0)
+        real = TableSyncCache(limits())                                  # the real timer: a non-negative number of milliseconds
+        with get(real, key(), (Frame(),)) as lease:
+            assert lease.entry.build_ms >= 0.0
+
+    def test_the_timer_and_the_clock_are_independent(self):
+        # a stuck deadline clock does not change build_ms, and a stuck timer does not change the queue behaviour
+        clock_calls = []
+        cache = TableSyncCache(limits(), clock=lambda: clock_calls.append(1) or 100.0, timer=lambda: 7.0)
+        with get(cache, key(), (Frame(),)) as lease:
+            assert lease.entry.build_ms == 0.0
+        assert clock_calls, "the deadline still reads the clock"
+
+    def test_build_ms_does_not_influence_admission_or_the_cache_outcome(self):
+        slow = TableSyncCache(limits(cache_mb=16, max_entry_mb=4), timer=iter([0.0, 5000.0]).__next__)      # a build that "took" five seconds
+        fast = TableSyncCache(limits(cache_mb=16, max_entry_mb=4), timer=iter([0.0, 0.0]).__next__)
+        with get(slow, key(), (Frame(),)) as a, get(fast, key(), (Frame(),)) as b:
+            assert (a.state, a.entry.nbytes, a.entry.cached) == (b.state, b.entry.nbytes, b.entry.cached)
+        assert {k: v for k, v in slow.stats().items() if k != "last_build_ms"} == {k: v for k, v in fast.stats().items() if k != "last_build_ms"}
+
+    def test_the_default_timer_is_finer_than_the_millisecond(self):
+        # the point of the correction: the default resolves a sub-millisecond build (the monotonic clock of Windows ticks every 15.6 ms)
+        samples = set()
+        deadline = time.perf_counter() + 0.5
+        while len(samples) < 3 and time.perf_counter() < deadline:
+            samples.add(time.perf_counter())
+        steps = sorted(b - a for a, b in zip(sorted(samples), sorted(samples)[1:]))
+        assert steps and steps[0] < 1e-3

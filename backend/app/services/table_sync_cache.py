@@ -105,9 +105,10 @@ class Lease:
 
 
 class TableSyncCache:
-    def __init__(self, limits: TableSyncLimits, *, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, limits: TableSyncLimits, *, clock: Callable[[], float] = time.monotonic, timer: Callable[[], float] = time.perf_counter) -> None:
         self.limits = limits
-        self._clock = clock
+        self._clock = clock            # deadlines: the queue timeout (unchanged)
+        self._timer = timer            # DIAGNOSTICS ONLY: how long a build took (`build_ms`). A high-resolution timer: the monotonic clock ticks every 15.6 ms on Windows
         self._cond = threading.Condition()
         self._entries: OrderedDict[tuple, SyncEntry] = OrderedDict()
         self._flights: dict[tuple, _Flight] = {}
@@ -211,7 +212,7 @@ class TableSyncCache:
             self._builds_running += 1
             self._building += peak_estimate
             self._counters["peak_building_bytes"] = max(self._counters["peak_building_bytes"], self._building)
-        started = self._clock()
+        started = self._timer()
         try:
             index, nbytes = build()
         except BaseException as exc:
@@ -219,7 +220,7 @@ class TableSyncCache:
                 self._finish_flight(key, flight, peak_estimate, error=exc)
                 self._counters["build_failures"] += 1
             raise
-        build_ms = (self._clock() - started) * 1000.0
+        build_ms = (self._timer() - started) * 1000.0           # reported (diagnostics, `last_build_ms`); nothing decides anything from it
         entry = SyncEntry(key=key, index=index, nbytes=nbytes, source_ids=source_ids,
                           frame_refs=tuple(weakref.ref(f) for f in frames), build_ms=build_ms)
         with self._cond:
