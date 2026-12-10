@@ -39,7 +39,7 @@ test.describe(`S5c-2 render profile (${X.FIXTURE})`, () => {
     const result = await page.evaluate(() => { const t = window.__s5c; t.recording = false; return { prof: { ...window.__prof }, frames: t.frames.slice(), long: t.long.slice(), ack: 0 }; });
     X.emit("profile.jsonl", { benchmark: "scroll_render_profile", wheel_px: process.env.TABLE_S5C_WHEEL || "900/300", cdp_seconds: { script: m1.ScriptDuration - m0.ScriptDuration, layout: m1.LayoutDuration - m0.LayoutDuration, style: m1.RecalcStyleDuration - m0.RecalcStyleDuration, task: m1.TaskDuration - m0.TaskDuration, layouts: m1.LayoutCount - m0.LayoutCount, style_recalcs: m1.RecalcStyleCount - m0.RecalcStyleCount }, wheel_events: 120, renders: result.prof.renders - rows0.renders, sync_rows_ms_total: result.prof.syncMs - rows0.syncMs, sync_rows_ms_max: result.prof.syncMax,
       rows_rebuilt: result.prof.rowsRebuilt - rows0.rowsRebuilt, cells_built: result.prof.cellsBuilt - rows0.cellsBuilt, long_tasks: result.long.length, long_task_total_ms: result.long.reduce((a, b) => a + b, 0),
-      frame_interval_ms: X.summarise(result.frames), columns: await section.locator("thead th[data-column-key]").count(), rows_in_dom: await page.evaluate(() => document.querySelectorAll("#wwTpWorkspace tbody tr.ww-tp-row").length) });
+      frame_interval_ms: X.summarise(result.frames), columns: Number(await section.getAttribute("data-column-count")), rendered_header_cells: await section.locator("thead th[data-column-key]").count(), rows_in_dom: await page.evaluate(() => document.querySelectorAll("#wwTpWorkspace tbody tr.ww-tp-row").length) });
     expect(result.prof.renders).toBeGreaterThan(0);
   });
 });

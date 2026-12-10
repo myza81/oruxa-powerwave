@@ -124,7 +124,7 @@ test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
     }
     await settle(page, t, 800);
     const expectedColumns = active.reduce((a, s) => a + s.size, 0);
-    await expect(S.syncTable(page).locator("thead th[data-column-key]")).toHaveCount(expectedColumns, { timeout: 30000 });
+    await expect(S.syncTable(page)).toHaveAttribute("data-column-count", String(expectedColumns), { timeout: 30000 });   // the logical count: a wide table draws only a run of its columns
     X.emit("lifecycle.jsonl", { benchmark: "L3_activation_churn", actions: L3, eligibility_requests: t.eligibility - e0, expected_columns: expectedColumns, final_columns: await S.syncTable(page).locator("thead th[data-column-key]").count() });
     await record("L3 done");
 
@@ -155,7 +155,7 @@ test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
       if (active[rec].has(ch) !== target[rec].has(ch)) { await S.activateChannels(page, [ch], rec); if (active[rec].has(ch)) active[rec].delete(ch); else active[rec].add(ch); }
     }
     await settle(page, t, 600);
-    await expect(sync.locator("thead th[data-column-key]")).toHaveCount(2, { timeout: 30000 });
+    await expect(sync).toHaveAttribute("data-column-count", "2", { timeout: 30000 });
     await expect(sync).toHaveAttribute("data-row-count", String(S.unionAB().length), { timeout: 30000 });
     const union = S.unionAB();
     const stamp = (ms) => "2026-03-06 10:05:" + String(Math.floor(ms / 1000)).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
@@ -196,10 +196,10 @@ test.describe(`S5c-3 lifecycle and resilience (volume x${VOL})`, () => {
       await uploadAndReturn(page, E);
       const index = 2;
       await S.activateChannels(page, ["V1"], index);
-      await expect(S.syncTable(page).locator("thead th[data-column-key]")).toHaveCount(3, { timeout: 30000 });
+      await expect(S.syncTable(page)).toHaveAttribute("data-column-count", "3", { timeout: 30000 });
       const target = await S.hiddenTables(page).nth(2).getAttribute("data-table-id");
       await page.evaluate((sid) => performRemoveSource(sid), target);
-      await expect(S.syncTable(page).locator("thead th[data-column-key]")).toHaveCount(2, { timeout: 30000 });
+      await expect(S.syncTable(page)).toHaveAttribute("data-column-count", "2", { timeout: 30000 });
       if ((i + 1) % 10 === 0) { await settle(page, t); const p = await probe(page); X.emit("lifecycle.jsonl", { benchmark: "L6_probe", cycle: i + 1, dom_nodes: p.dom, controllers: p.controllers, retained: p.retained, stores: p.stores, heap_bytes: await heap(client) }); }
     }
     await settle(page, t);

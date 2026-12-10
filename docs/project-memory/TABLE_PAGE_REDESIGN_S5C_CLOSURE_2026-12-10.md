@@ -1,4 +1,4 @@
-﻿# Table Page Redesign â€” S5c-6 final optimisation and closure (2026-12-10)
+﻿# Table Page Redesign — S5c-6 final optimisation and closure (2026-12-10)
 
 Status: **in progress** (S5c-6A to S5c-6D). Governing decision: [DEC-221 Amendment 15](DECISIONS.md#amendment-15-2026-12-10-s5c-6--s5c-report-reviewed-d-1-to-d-4-and-op-b2-decided-s5c-6a-to-s5c-6d-final-optimisation-and-closure-authorised). Predecessor: [S5c record](TABLE_PAGE_REDESIGN_S5C_2026-12-09.md) (benchmarked reference `041aa83`).
 

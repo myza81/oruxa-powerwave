@@ -127,10 +127,9 @@ function wwTpWsHeaderTitle(info, fullRecordingTitle) {
 // only): { labels: Map(source id -> recording line), order } -- the caption is then the group header's, drawn by wwTpWsUpdateSyncHead.
 function wwTpWsReconcileTable(section, table, recording, sync) {
     const title = recording ? recording.title : "";
-    const headerRow = section.querySelector("thead tr");
-    const timeHeader = headerRow.querySelector('[data-column="timestamp"]');
-    const existing = new Map();
-    for (const th of headerRow.querySelectorAll("th[data-column-key]")) existing.set(th.getAttribute("data-column-key"), th);
+    // S5c-6 (OP-F1A): this function makes and keeps the header cell of EVERY channel column (they are not all in the DOM: the grid draws only the run of
+    // columns near the viewport and puts the cells of that run into the header row), so the cells are kept here, keyed, whether attached or not.
+    const existing = section.__tpHeaders || new Map();
 
     const headers = [];
     const infos = [];
@@ -158,12 +157,10 @@ function wwTpWsReconcileTable(section, table, recording, sync) {
         th.title = wwTpWsHeaderTitle(info, sync && sync.order.has(info.sourceId) ? sync.order.get(info.sourceId).fullTitle : null);
         headers.push(th);
     }
-    const children = [timeHeader, ...headers];
-    const current = Array.from(headerRow.children);
-    if (children.length !== current.length || children.some((node, i) => node !== current[i])) headerRow.replaceChildren(...children);
-    // the grid draws the rows under exactly these columns, in this order
-    wwTpGridSetColumns(table.id, infos.map((info) => ({
-        key: info.key, kind: info.signalType, name: info.channelName, origin: info.origin, sourceId: sync ? info.sourceId : undefined,
+    section.__tpHeaders = new Map(headers.map((th) => [th.getAttribute("data-column-key"), th]));
+    // the grid draws the rows under exactly these columns, in this order, and places their header cells (the run it draws) in the header row
+    wwTpGridSetColumns(table.id, infos.map((info, i) => ({
+        key: info.key, kind: info.signalType, name: info.channelName, origin: info.origin, sourceId: sync ? info.sourceId : undefined, header: headers[i],
     })));
 
     const heading = sync ? sync.heading : title || fallbackTitle;

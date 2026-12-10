@@ -4,7 +4,7 @@
 // wwTpGridSetColumns / wwTpGridDetach). It reads sample data only through table-data.js and text only through table-format.js; it keeps no
 // copy of a value of its own and never writes to the DOM outside the container it was attached to.
 //
-// Virtualisation (no third-party grid, no column virtualisation: measured not to be needed -- see the S3 record)
+// Virtualisation (no third-party grid; rows AND channel columns, S5c-6 OP-F1A)
 //   * Rows have one fixed height (WW_TP_GRID_ROW_HEIGHT, mirrored by --ww-tp-row-height in table-page.css). The tbody holds two spacer
 //     rows and, between them, only the rows of the visible window plus a small overscan: the DOM never grows with the recording.
 //   * Rows are keyed by their NATIVE row index. A row element is created when its index enters the window and removed when it leaves;
@@ -15,6 +15,13 @@
 //     the scroll range is held at that cap and the scroll position maps LINEARLY onto the row range (the first row at the top, the final
 //     native row at the bottom, every row reachable by scrolling or dragging the thumb); a pixel then moves a fraction of a row, never more.
 //     Nothing is truncated and nothing is silently skipped.
+//   * Columns (S5c-6, OP-F1A): a table of many channels draws only the channel columns near the viewport. The LOGICAL table is unchanged: the
+//     <colgroup> keeps one <col> per column and the table keeps its full width, so the scroll extent, the scrollbar and every column position are
+//     exactly those of the full table; the columns left and right of the rendered run are stood for by ONE gap cell per row (and one in the header)
+//     that spans them. A column scrolled out of view stays active, keeps its place and its data (the data layer still holds every selected column;
+//     nothing is requested or released by a horizontal scroll). The rendered run only moves when the viewport comes within WW_TP_GRID_COL_MARGIN
+//     columns of its edge (hysteresis: a slow scroll rewrites the rows once per several columns, not per column). A table whose columns all fit the run
+//     draws exactly the cells it always did.
 //   * Rows without data yet show a loading placeholder; they never show a value that belongs to another row, column or recording.
 //
 // Requests: after a render the window (plus a prefetch margin) is handed to wwTpDataEnsure(), throttled while scrolling so a drag
@@ -32,6 +39,8 @@ const WW_TP_GRID_PREFETCH_ROWS = 150;
 const WW_TP_GRID_MAX_SCROLL_PX = 8000000;
 const WW_TP_GRID_ENSURE_DELAY_MS = 90;
 const WW_TP_GRID_CHANNEL_COLUMN_PX = 152;
+const WW_TP_GRID_COL_OVERSCAN = 6;      // channel columns drawn beyond each edge of the viewport when the run is (re)placed
+const WW_TP_GRID_COL_MARGIN = 1;        // the run is kept while the viewport stays at least this many columns inside it
 
 const wwTpGrids = new Map();   // table id (recording source id) -> grid
 
@@ -42,6 +51,9 @@ function wwTpGridAttach(section, tableId) {
     const grid = {
         tableId, dataId: tableId, section, scroll, table,   // dataId: the store the rows come from (the table id, or a synchronised revision's data id)
         headerRow: table.querySelector("thead tr"),
+        timeHeader: table.querySelector('thead th[data-column="timestamp"]'),
+        gapHeaders: [null, null],   // the header cells that stand for the columns left / right of the rendered run
+        colFirst: 0, colLast: -1,   // the rendered run of channel columns (indices into `columns`, inclusive)
         colgroup: table.querySelector("colgroup"),
         tbody: table.querySelector("tbody"),
         status: section.querySelector(".ww-tp-table-status"),
@@ -143,15 +155,20 @@ function wwTpGridSetColumns(tableId, columns) {
     if (!grid) return;
     grid.columns = columns.map((column) => ({
         key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId || null,
+        header: column.header || null,        // the column's header cell, made and kept by table-workspace.js; the grid decides which of them are in the DOM
         colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name),
         available: column.origin === "raw",   // calculated-channel retrieval is a later slice: such a column says so instead of showing nothing
     }));
+    grid.columns.forEach((column, i) => { column.aria = ' aria-colindex="' + (i + 2) + '"'; });   // the timestamp column is column 1
+    grid.table.setAttribute("aria-colcount", String(grid.columns.length + 1));
     const sig = grid.columns.map((column) => column.key).join("\u0001");
     const changed = sig !== grid.columnsSig;
     grid.columnsSig = sig;
+    if (changed) grid.colLast = -1;                    // other columns: the rendered run is placed again
+    wwTpGridUpdateWindow(grid);                        // (the header cells are in the DOM before this call returns)
     if (changed) {
         wwTpGridSyncColgroup(grid);
-        grid.tbody.querySelectorAll("td[colspan]").forEach((td) => td.setAttribute("colspan", String(grid.columns.length + 1)));
+        grid.tbody.querySelectorAll(".ww-tp-spacer td[colspan], .ww-tp-row--empty td[colspan]").forEach((td) => td.setAttribute("colspan", String(grid.columns.length + 1)));
         grid.section.setAttribute("data-state", "loading");   // until the next render has looked at what the new columns still need
         wwTpGridQueue(grid, true);
     }
@@ -182,6 +199,71 @@ function wwTpGridApplyTimeWidth(grid, force) {
     }
     // fixed table layout needs the table's own width: the sum of the column widths (the min-width keeps it at least the container wide)
     grid.table.style.width = "calc(" + chars + "ch + 24px + " + grid.columns.length * WW_TP_GRID_CHANNEL_COLUMN_PX + "px)";
+}
+
+// ---- Column window (S5c-6, OP-F1A) ---------------------------------------------------------------------------------------------------
+// The run of channel columns to draw: the ones the viewport shows plus WW_TP_GRID_COL_OVERSCAN either side, kept as it is while the viewport stays
+// inside it (with a margin). The Timestamp column is frozen at the left edge, so a channel column k occupies x = timeWidth + k * width in the table
+// and is visible while that lies inside [scrollLeft + timeWidth, scrollLeft + clientWidth).
+function wwTpGridUpdateWindow(grid) {
+    const count = grid.columns.length;
+    let first = 0;
+    let last = count - 1;
+    if (count > 0) {
+        const per = WW_TP_GRID_CHANNEL_COLUMN_PX;
+        const timeWidth = grid.timeHeader ? grid.timeHeader.offsetWidth : 0;
+        const left = Math.max(0, grid.scroll.scrollLeft);
+        const width = grid.scroll.clientWidth || 1200;      // not laid out yet: a typical viewport (the run is placed again at the first layout)
+        const visibleFirst = Math.min(count - 1, Math.floor(left / per));
+        const visibleLast = Math.min(count - 1, Math.max(visibleFirst, Math.ceil((left + width - timeWidth) / per) - 1));
+        const keep = grid.colLast >= grid.colFirst && grid.colLast < count
+            && grid.colFirst <= Math.max(0, visibleFirst - WW_TP_GRID_COL_MARGIN) && grid.colLast >= Math.min(count - 1, visibleLast + WW_TP_GRID_COL_MARGIN);
+        if (keep) {
+            first = grid.colFirst;
+            last = grid.colLast;
+        } else {
+            first = Math.max(0, visibleFirst - WW_TP_GRID_COL_OVERSCAN);
+            last = Math.min(count - 1, visibleLast + WW_TP_GRID_COL_OVERSCAN);
+        }
+    }
+    const moved = first !== grid.colFirst || last !== grid.colLast;
+    grid.colFirst = first;
+    grid.colLast = last;
+    wwTpGridSyncHeader(grid);
+    return moved;
+}
+
+// The header row: the Timestamp header, one gap cell for the columns left of the run, the run's own headers, one gap cell for the columns right of it.
+function wwTpGridGapHeader(grid, side, span) {
+    let th = grid.gapHeaders[side];
+    if (!th) {
+        th = document.createElement("th");
+        th.className = "ww-tp-col ww-tp-col--gap";
+        th.setAttribute("aria-hidden", "true");
+        grid.gapHeaders[side] = th;
+    }
+    if (th.getAttribute("colspan") !== String(span)) th.setAttribute("colspan", String(span));
+    return th;
+}
+
+function wwTpGridSyncHeader(grid) {
+    const count = grid.columns.length;
+    const wanted = [];
+    if (grid.timeHeader) wanted.push(grid.timeHeader);
+    const partial = count > 0 && (grid.colFirst > 0 || grid.colLast < count - 1);
+    if (grid.timeHeader) { if (partial) grid.timeHeader.setAttribute("aria-colindex", "1"); else grid.timeHeader.removeAttribute("aria-colindex"); }
+    if (grid.colFirst > 0) wanted.push(wwTpGridGapHeader(grid, 0, grid.colFirst));
+    for (let i = grid.colFirst; i <= grid.colLast; i += 1) {
+        const th = grid.columns[i].header;
+        if (!th) continue;
+        if (partial) th.setAttribute("aria-colindex", String(i + 2)); else th.removeAttribute("aria-colindex");
+        wanted.push(th);
+    }
+    if (count > 0 && grid.colLast < count - 1) wanted.push(wwTpGridGapHeader(grid, 1, count - 1 - grid.colLast));
+    const current = grid.headerRow.children;
+    let same = current.length === wanted.length;
+    for (let i = 0; same && i < wanted.length; i += 1) if (current[i] !== wanted[i]) same = false;
+    if (!same) grid.headerRow.replaceChildren(...wanted);
 }
 
 // ---- Scheduling ----------------------------------------------------------------------------------------------------------------------
@@ -257,6 +339,7 @@ function wwTpGridRender(grid) {
     const m = wwTpGridMeasure(grid);
     if (grid.scroll.clientHeight === 0) { grid.visible = false; return; }
     grid.visible = true;
+    wwTpGridUpdateWindow(grid);
     grid.scaled = m.scaled;
     grid.virtualHeight = m.virtualHeight;
 
@@ -378,7 +461,8 @@ function wwTpGridSyncRows(grid, start, end, m) {
 
     const meta = wwTpDataMeta(grid.dataId);
     const formatter = meta ? wwTpFmtTimeline(meta) : null;
-    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.dataId) + "|" + grid.timeGen;
+    const signature = grid.columnsSig + "|" + wwTpDataVersion(grid.dataId) + "|" + grid.timeGen + "|" + grid.colFirst + "," + grid.colLast;
+    const partial = count > 0 && (grid.colFirst > 0 || grid.colLast < count - 1);
     const lookups = new Map();   // "column|chunk" -> the cached chunk (or the failure), looked up once per render
     const chunkOf = (colId, chunk) => {
         const key = colId + "|" + chunk;
@@ -396,28 +480,31 @@ function wwTpGridSyncRows(grid, start, end, m) {
         const chunk = Math.floor(native / WW_TP_DATA_CHUNK_ROWS);
         const within = native - chunk * WW_TP_DATA_CHUNK_ROWS;
         const stamps = formatter ? wwTpDataTimeline(grid.dataId, chunk) : undefined;
+        const timeAria = partial ? ' aria-colindex="1"' : "";
         let html = stamps && stamps[within] !== undefined
-            ? '<td class="ww-tp-cell ww-tp-cell--time">' + formatter.format(stamps[within]) + "</td>"
-            : '<td class="ww-tp-cell ww-tp-cell--time ww-tp-cell--loading"></td>';
-        for (let c = 0; c < count; c += 1) html += wwTpGridCellHtml(grid.columns[c], chunkOf(grid.columns[c].colId, chunk), within);
+            ? '<td class="ww-tp-cell ww-tp-cell--time"' + timeAria + ">" + formatter.format(stamps[within]) + "</td>"
+            : '<td class="ww-tp-cell ww-tp-cell--time ww-tp-cell--loading"' + timeAria + "></td>";
+        if (grid.colFirst > 0) html += '<td class="ww-tp-gap" colspan="' + grid.colFirst + '" aria-hidden="true"></td>';
+        for (let c = grid.colFirst; c <= grid.colLast; c += 1) html += wwTpGridCellHtml(grid.columns[c], chunkOf(grid.columns[c].colId, chunk), within, partial ? grid.columns[c].aria : "");
+        if (count > 0 && grid.colLast < count - 1) html += '<td class="ww-tp-gap" colspan="' + (count - 1 - grid.colLast) + '" aria-hidden="true"></td>';
         tr.innerHTML = html;
         tr.__sig = signature;
     }
 }
 
-function wwTpGridCellHtml(column, entry, within) {
-    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable" title="Calculated-channel data is not available in the Table yet">Unavailable</td>';
-    if (entry === "error") return '<td class="ww-tp-cell ww-tp-cell--error" title="This part of the data could not be loaded">Unavailable</td>';
-    if (!entry) return '<td class="ww-tp-cell ww-tp-cell--loading"></td>';
+function wwTpGridCellHtml(column, entry, within, aria) {
+    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable"' + aria + ' title="Calculated-channel data is not available in the Table yet">Unavailable</td>';
+    if (entry === "error") return '<td class="ww-tp-cell ww-tp-cell--error"' + aria + ' title="This part of the data could not be loaded">Unavailable</td>';
+    if (!entry) return '<td class="ww-tp-cell ww-tp-cell--loading"' + aria + "></td>";
     const state = entry.exc ? entry.exc.get(within) : undefined;
     const value = entry.values[within];
-    if (value === undefined) return '<td class="ww-tp-cell"></td>';      // beyond the chunk's last native row: nothing to show, nothing to invent
+    if (value === undefined) return '<td class="ww-tp-cell"' + aria + "></td>";      // beyond the chunk's last native row: nothing to show, nothing to invent
     const shown = wwTpFmtValue(value, state);
     if (shown.state) {
         const title = wwTpFmtStateTitle(shown.state);
-        return '<td class="ww-tp-cell ww-tp-cell--' + (shown.state === "missing" ? "missing" : "invalid") + '"' + (title ? ' title="' + title + '"' : "") + ">" + shown.text + "</td>";
+        return '<td class="ww-tp-cell ww-tp-cell--' + (shown.state === "missing" ? "missing" : "invalid") + '"' + aria + (title ? ' title="' + title + '"' : "") + ">" + shown.text + "</td>";
     }
-    return '<td class="ww-tp-cell ww-tp-cell--num">' + shown.text + "</td>";
+    return '<td class="ww-tp-cell ww-tp-cell--num"' + aria + ">" + shown.text + "</td>";
 }
 
 function wwTpGridEmptyRow(grid, show) {
@@ -489,7 +576,9 @@ function wwTpGridState(tableId) {
     if (!grid) return null;
     return {
         renderedRows: grid.rows.size, first: grid.first, last: grid.last, scaled: grid.scaled, virtualHeight: grid.virtualHeight,
-        columns: grid.columns.length, rowHeight: WW_TP_GRID_ROW_HEIGHT, visible: grid.visible,
+        columns: grid.columns.length, renderedColumns: Math.max(0, grid.colLast - grid.colFirst + 1), columnRun: { first: grid.colFirst, last: grid.colLast },
+        renderedHeaders: grid.headerRow.querySelectorAll("th.ww-tp-col--channel").length,
+        renderedCells: grid.tbody.querySelectorAll("td.ww-tp-cell").length, rowHeight: WW_TP_GRID_ROW_HEIGHT, visible: grid.visible,
         total: wwTpDataTotal(grid.dataId), dataId: grid.dataId,
         range: grid.range ? { start: grid.range.start, end: grid.range.end } : null,
         shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(grid.dataId),

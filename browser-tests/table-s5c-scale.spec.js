@@ -66,7 +66,7 @@ test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
         const windowSizes = await X.sizesOf(traffic, "window");
         X.emit("frontend.jsonl", { benchmark: "first_usable_requests", repetitions_so_far: 1, eligibility_requests: traffic.eligibility.length, window_requests: traffic.window.length,
           eligibility_response_bytes: eligSizes.map((s) => s.response), window_response_bytes: windowSizes.map((s) => s.response), rows: await S.syncTable(page).getAttribute("data-row-count"),
-          participants: n, active_columns: await S.syncTable(page).locator("thead th[data-column-key]").count() });
+          participants: n, active_columns: Number(await S.syncTable(page).getAttribute("data-column-count")) });
       }
     }
     X.emit("frontend.jsonl", { benchmark: "first_usable_table", cache_condition: "C1 (new page session, running backend)", ms: cold, summary: X.summarise(cold), index_states_seen: states.filter((_, i) => i % 2 === 0) });
@@ -132,13 +132,13 @@ test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
     const elig0 = traffic.eligibility.length;
     const recs = page.locator("#wwTpChannelGroups details.source-recording");
     const row = recs.nth(0).locator("tr.channel-row--toggle").last();
-    const cols0 = await section.locator("thead th[data-column-key]").count();
+    const cols0 = Number(await section.getAttribute("data-column-count"));      // the LOGICAL column count (S5c-6: a wide table draws only a run of its columns)
     const channelMs = [];
     for (let i = 0; i < 10; i += 1) {
       const expected = i % 2 === 0 ? cols0 - 1 : cols0;
       await page.evaluate(() => { window.__s5c.marks = {}; document.addEventListener("click", (e) => { window.__s5c.marks.click = e.timeStamp; }, { capture: true, once: true }); });
       await row.click();
-      const predicate = `(() => { const s = document.querySelector('#wwTpWorkspace > section.ww-tp-table[data-sync-group]'); return !!s && s.getAttribute('data-state') === 'ready' && s.querySelectorAll('thead th[data-column-key]').length === ${expected} && s.querySelectorAll('tbody tr.ww-tp-row').length > 0; })()`;
+      const predicate = `(() => { const s = document.querySelector('#wwTpWorkspace > section.ww-tp-table[data-sync-group]'); return !!s && s.getAttribute('data-state') === 'ready' && Number(s.getAttribute('data-column-count')) === ${expected} && s.querySelectorAll('tbody tr.ww-tp-row').length > 0; })()`;
       const done = await X.observeUntil(page, "chan", predicate, 60000);
       expect(done, "the channel-only change completed").not.toBeNull();
       channelMs.push(done - (await page.evaluate(() => window.__s5c.marks.click)));
@@ -150,7 +150,7 @@ test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
     // ---- DOM, stores and heap at the end
     const after = { heap: await heap(client), ...(await pageCounts(page)) };
     X.emit("frontend.jsonl", { benchmark: "dom_and_heap", union_rows: rows, heap_before_bytes: before.heap, heap_after_bytes: after.heap, dom_nodes: after.domNodes, rendered_rows: after.rows, rendered_cells: after.cells,
-      stores: after.stores, sync_stats: after.syncStats, participants: n, active_columns: await section.locator("thead th[data-column-key]").count() });
+      stores: after.stores, sync_stats: after.syncStats, participants: n, active_columns: Number(await section.getAttribute("data-column-count")) });
     expect(after.rows, "the rendered DOM is bounded by the window, not by the timeline").toBeLessThan(400);
   });
   test("column boundary: more active columns than one window request may carry (256) are never silently truncated", async ({ page }) => {
@@ -164,7 +164,7 @@ test.describe(`S5c-2 frontend scalability (${X.FIXTURE})`, () => {
     const state = await page.evaluate(() => {
       const s = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group]");
       const notes = Array.from(document.querySelectorAll("#wwTpWorkspace .ww-tp-sync-note, #wwTpWorkspace [data-role='note']"), (e) => e.textContent.trim()).filter(Boolean);
-      return { synced: !!s, state: s && s.getAttribute("data-state"), columns: s ? s.querySelectorAll("thead th[data-column-key]").length : 0, rows: s ? s.querySelectorAll("tbody tr.ww-tp-row").length : 0, notes,
+      return { synced: !!s, state: s && s.getAttribute("data-state"), columns: s ? Number(s.getAttribute("data-column-count")) : 0, rows: s ? s.querySelectorAll("tbody tr.ww-tp-row").length : 0, notes,
         mode: wwTpSyncSnapshot().mode, status: wwTpSyncSnapshot().controllers.map((c) => c.status) };
     });
     X.emit("frontend.jsonl", { benchmark: "column_boundary_256", requested_columns: requested, rendered_columns: state.columns, synchronised_table_shown: state.synced, table_state: state.state, rendered_rows: state.rows, notes: state.notes.slice(0, 3),

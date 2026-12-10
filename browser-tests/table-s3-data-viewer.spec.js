@@ -90,6 +90,15 @@ const ROW = 22;
 const scrollToRow = (page, row, index = 0) => scrollOf(page, index).evaluate((el, top) => { el.scrollTop = top; }, row * ROW);
 const waitLoaded = (page, index = 0) => expect(section(page, index)).toHaveAttribute("data-state", "ready");
 const stats = (page) => page.evaluate(() => wwTpDataStats());
+// The grid draws the rows of a NEW scroll position on the next animation frame, so for a few milliseconds after a scroll `data-state` still says "ready" for the PREVIOUS rows
+// (S5c-6D: reading a row index in that gap named a row that the next frame removed -- the registered intermittent failure of this file). A scroll is complete when the rows
+// drawn are the ones that position shows.
+const rowsReflectScroll = (page, index = 0) => expect.poll(() => scrollOf(page, index).evaluate((el) => {
+  const tr = el.querySelector("tbody tr.ww-tp-row");
+  const first = tr ? Number(tr.dataset.row) : -1;
+  const top = Math.floor(el.scrollTop / 22);
+  return first <= top && top - first <= 12;
+}), { message: "the rows drawn are the rows of the scroll position" }).toBe(true);
 
 async function shot(locator, name) {
   if (!EVIDENCE_DIR) return;
@@ -144,11 +153,13 @@ test.describe("native samples", () => {
     const scroll = scrollOf(page);
     for (const fraction of [0.25, 0.5, 0.8]) {
       await scroll.evaluate((el, f) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * f; }, fraction);
+      await rowsReflectScroll(page);
       await waitLoaded(page);
       const row = await section(page).locator("tbody tr.ww-tp-row").nth(3).getAttribute("data-row");
       await expect.poll(async () => (await rowText(page, Number(row))).cells[0]).toBe(String(sineValue(CHANNELS[0], Number(row), RATE)));
     }
     await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await rowsReflectScroll(page);
     await waitLoaded(page);
     await expect.poll(async () => (await rowText(page, 60000)).cells[0]).toBe(String(sineValue(CHANNELS[0], 60000, RATE)));
     const last = await section(page).locator("tbody tr.ww-tp-row").last().getAttribute("data-row");
