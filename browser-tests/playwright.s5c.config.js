@@ -21,7 +21,7 @@ const WORKSPACE = "ws-s5c";
 const [backend, frontend] = base.webServer;
 module.exports = {
   ...base,
-  testMatch: "table-s5c-*.spec.js",
+  testMatch: ["table-s5c-*.spec.js", "table-s5c6-*.spec.js"],
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
     { name: "firefox", use: { browserName: "firefox" } },

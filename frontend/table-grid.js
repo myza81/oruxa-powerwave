@@ -54,6 +54,7 @@ function wwTpGridAttach(section, tableId) {
         timeHeader: table.querySelector('thead th[data-column="timestamp"]'),
         gapHeaders: [null, null],   // the header cells that stand for the columns left / right of the rendered run
         colFirst: 0, colLast: -1,   // the rendered run of channel columns (indices into `columns`, inclusive)
+        view: null,                 // the viewport the last render measured: { left, width, timeWidth }
         colgroup: table.querySelector("colgroup"),
         tbody: table.querySelector("tbody"),
         status: section.querySelector(".ww-tp-table-status"),
@@ -205,15 +206,20 @@ function wwTpGridApplyTimeWidth(grid, force) {
 // The run of channel columns to draw: the ones the viewport shows plus WW_TP_GRID_COL_OVERSCAN either side, kept as it is while the viewport stays
 // inside it (with a margin). The Timestamp column is frozen at the left edge, so a channel column k occupies x = timeWidth + k * width in the table
 // and is visible while that lies inside [scrollLeft + timeWidth, scrollLeft + clientWidth).
-function wwTpGridUpdateWindow(grid) {
+// `measure` is true only in the render pass, which reads the layout anyway; a change of columns (made inside a click handler, with the layout possibly dirty)
+// places the run from the viewport the last render measured instead, so it never forces a layout of its own -- the render it queues corrects the run if the
+// viewport has moved since.
+function wwTpGridUpdateWindow(grid, measure) {
     const count = grid.columns.length;
     let first = 0;
     let last = count - 1;
+    if (measure) grid.view = { left: Math.max(0, grid.scroll.scrollLeft), width: grid.scroll.clientWidth || 0, timeWidth: grid.timeHeader ? grid.timeHeader.offsetWidth : 0 };
     if (count > 0) {
         const per = WW_TP_GRID_CHANNEL_COLUMN_PX;
-        const timeWidth = grid.timeHeader ? grid.timeHeader.offsetWidth : 0;
-        const left = Math.max(0, grid.scroll.scrollLeft);
-        const width = grid.scroll.clientWidth || 1200;      // not laid out yet: a typical viewport (the run is placed again at the first layout)
+        const view = grid.view || { left: 0, width: 0, timeWidth: 0 };
+        const timeWidth = view.timeWidth;
+        const left = view.left;
+        const width = view.width || 1200;                   // not laid out yet: a typical viewport (the run is placed again at the first layout)
         const visibleFirst = Math.min(count - 1, Math.floor(left / per));
         const visibleLast = Math.min(count - 1, Math.max(visibleFirst, Math.ceil((left + width - timeWidth) / per) - 1));
         const keep = grid.colLast >= grid.colFirst && grid.colLast < count
@@ -339,7 +345,7 @@ function wwTpGridRender(grid) {
     const m = wwTpGridMeasure(grid);
     if (grid.scroll.clientHeight === 0) { grid.visible = false; return; }
     grid.visible = true;
-    wwTpGridUpdateWindow(grid);
+    wwTpGridUpdateWindow(grid, true);
     grid.scaled = m.scaled;
     grid.virtualHeight = m.virtualHeight;
 
