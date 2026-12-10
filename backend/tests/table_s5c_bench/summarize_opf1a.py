@@ -65,12 +65,12 @@ def main() -> None:
             if r:
                 add(f"| {fx} | {r['logicalColumns']} | {t} | {r['renderedRows']} | {r['renderedChannelHeaders']} | {r['renderedHeaderCells']} | {r['renderedCells']} | {r['domNodes']} |")
     add("")
-    add("### Scrolling pacing (headless Chromium, 120 wheel events, one frame callback per display refresh; milliseconds between frames)")
+    add("### Scrolling pacing (headless Chromium, 120 wheel events, one frame callback per display refresh; milliseconds between frames; the _notch rows are ordinary 120 px mouse-wheel notches every 33 ms, the others are stress patterns of 300 to 900 px every 16 ms)")
     add("")
     add("| Fixture | Columns | Direction | Tree | frame p50 | frame p95 | over 33 ms | long tasks | script s | layout s | task s | window requests | DOM cells after |")
     add("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for fx in ORDER:
-        for label in ("vertical", "horizontal", "diagonal"):
+        for label in ("vertical", "horizontal", "diagonal", "vertical_notch", "horizontal_notch"):
             for t in ("baseline", "candidate"):
                 r = next((x for x in bench[t] if x["fixture"] == fx and x["benchmark"] == "scroll_pacing" and x["label"] == label), None)
                 if r:
