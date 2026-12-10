@@ -72,7 +72,7 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
 
     const failures = new Map();
     const ops = new Map();
-    const fail = (name, e) => { failures.set(name, (failures.get(name) || 0) + 1); if (failures.size < 40) console.log("SOAK-FAIL " + name + ": " + String(e && e.message || e).split("\n")[0].slice(0, 160)); };
+    const fail = (name, e) => { failures.set(name, (failures.get(name) || 0) + 1); if (failures.get(name) <= 3) console.log("SOAK-FAIL " + name + ": " + String(e && e.message || e).split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 6).join(" | ").slice(0, 700)); };
     const sidebar = (station) => page.locator("#wwTpChannelGroups details.source-recording").filter({ has: page.locator(`tr.channel-row--toggle[data-source-name="${station}"]`) });
     const groupButtons = (station, label) => sidebar(station).locator("button", { hasText: label });
     const clickAll = async (station, label) => { const b = groupButtons(station, label); const n = await b.count(); for (let k = 0; k < n; k += 1) await b.nth(k).click(); };
@@ -135,7 +135,8 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
         const [a, b] = first && second && first.row > second.row ? [second, first] : [first, second];          // From must not be after To, or Apply stays disabled (as it should)
         if (a && b && a.row !== b.row) { await sync.locator('.ww-tp-table-toolbar [data-role="from"]').fill(a.time); await sync.locator('.ww-tp-table-toolbar [data-role="to"]').fill(b.time); await sync.locator('.ww-tp-table-toolbar [data-action="apply"]').click(); await page.waitForTimeout(300); }
         if (a && rnd() < 0.5) { await sync.locator('.ww-tp-table-toolbar [data-action="goto"]').click(); await sync.locator('[data-role="goto-input"]').fill(a.time); await sync.locator('[data-action="goto-go"]').click(); await page.waitForTimeout(200); }
-        await sync.locator('.ww-tp-table-toolbar [data-action="reset"]').click();
+        const reset = sync.locator('.ww-tp-table-toolbar [data-action="reset"]');
+        if (await reset.isEnabled()) await reset.click();                                  // Reset is disabled while no range is applied, which is correct
       },
       interrupt: async () => { await syncOff(); await S.syncBtn(page).click(); await page.waitForTimeout(rnd() * 60); if (rnd() < 0.5) await S.syncBtn(page).click(); else await toggle("STN_W1", "A07"); },
       source: async () => {
@@ -150,7 +151,8 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
       },
     };
     const weights = [["vertical", 0.22], ["horizontal", 0.12], ["combined", 0.12], ["wheel", 0.06], ["channel", 0.08], ["participant", 0.05], ["sync", 0.06], ["navigate", 0.06], ["range", 0.07], ["interrupt", 0.03], ["source", 0.02]];
-    const pick = () => { let r = rnd(); for (const [name, w] of weights) { if (r < w) return name; r -= w; } return "vertical"; };
+    const only = process.env.TABLE_S5C_SOAK_ONLY;
+    const pick = () => { if (only) return only; let r = rnd(); for (const [name, w] of weights) { if (r < w) return name; r -= w; } return "vertical"; };
 
     const probe = (minute) => page.evaluate(() => {
       const snap = wwTpSyncSnapshot();
