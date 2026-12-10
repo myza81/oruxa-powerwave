@@ -144,7 +144,9 @@ async function waveformSnapshot(page) {
       const proto = Object.getPrototypeOf(v);
       if (proto !== Object.prototype && proto !== null) return `[${Object.prototype.toString.call(v)}]`;   // DOM nodes, Plotly handles, timers
       const o = {};
-      for (const k of Object.keys(v)) o[k] = plain(v[k]);
+      // `legendFitFrame` is the handle of a requestAnimationFrame the Waveform's own legend fit has scheduled (null, or a frame number such as 55): a transient timer, not
+      // analysis state. It is set while the fit frame is pending after the page becomes visible again, which depends on engine timing (S5c-6B: WebKit)
+      for (const k of Object.keys(v)) if (k !== "legendFitFrame") o[k] = plain(v[k]);
       return o;
     };
     const keys = ["displayed", "viewport", "timeGroupViewports", "timeGroupCursorState", "annotations", "alignmentOffsets",

@@ -57,7 +57,7 @@ async function activateById(page, id, names) {
   if (!(await source.evaluate((el) => el.open))) await source.locator(":scope > summary").click();
   for (const name of names) {
     const row = source.locator(`tr.channel-row--toggle[data-channel-name="${name}"]`);
-    if (!(await row.isVisible())) await source.locator("details.channel-group:not([open]) > summary").first().click();
+    if (await row.evaluate((el) => { const group = el.closest("details.channel-group"); return !!group && !group.open; })) await source.locator("details.channel-group:not([open]) > summary").first().click();   // the group's state, not isVisible() (WebKit keeps a layout box in a closed <details>)
     await row.click();
   }
 }

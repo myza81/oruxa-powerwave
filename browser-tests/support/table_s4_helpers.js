@@ -64,7 +64,9 @@ const waitLoaded = (page, index = 0) => expect(section(page, index)).toHaveAttri
 async function activate(page, names, sourceIndex = 0) {
   for (const name of names) {
     const row = tableRow(page, name, sourceIndex);
-    if (!(await row.isVisible())) {   // a digital channel sits in a collapsed channel group
+    // a digital channel sits in a collapsed channel group. The group's own state decides, not Playwright's isVisible(): the rows of a closed <details> keep a layout box in
+    // WebKit, so isVisible() is true there although the row cannot be hit (S5c-6B: the click then reported the sidebar as intercepting it)
+    if (await row.evaluate((el) => { const group = el.closest("details.channel-group"); return !!group && !group.open; })) {
       await page.locator("#wwTpChannelGroups details.source-recording").nth(sourceIndex).locator("details.channel-group:not([open]) > summary").first().click();
     }
     await row.click();
