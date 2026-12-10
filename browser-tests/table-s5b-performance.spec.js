@@ -19,7 +19,7 @@ const median = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2
 test.describe("S5b local performance and resource behaviour", () => {
   test.setTimeout(420000);
 
-  test("seven-recording group: selection feedback, Synchronise to first usable table, request counts, cycles, scrolling and cleanup", async ({ page }) => {
+  test("seven-recording group: selection feedback, Synchronise to first usable table, request counts, cycles, scrolling and cleanup", async ({ page, browserName }) => {
     const seen = { eligibility: [], window: [], range: [], nearest: [] };
     const builds = [];
     page.on("request", (request) => {
@@ -98,8 +98,11 @@ test.describe("S5b local performance and resource behaviour", () => {
     report("scroll_to_rows_drawn_ms", { median: median(scrollTimes), max: Math.max(...scrollTimes), positions: scrollTimes.length });
 
     // ---- M6: repeated Synchronise / Unsynchronise cycles: retained stores and JS heap stay bounded
-    const cdp = await page.context().newCDPSession(page);
-    const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); return (await cdp.send("Runtime.getHeapUsage")).usedSize; };
+    // The JS heap is measured through the Chrome DevTools Protocol, which only Chromium offers (`newCDPSession` throws "CDP session is only available in Chromium" in
+    // Firefox and WebKit, and before S5c-6 that stopped the whole scenario in them). The functional scenario -- the cycles, the retained stores, the controllers -- runs in
+    // every engine; only the heap figure and its bound are Chromium-specific, so the capability is gated explicitly on the engine, not on a try / catch.
+    const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+    const heap = async () => { if (!cdp) return null; await cdp.send("HeapProfiler.collectGarbage"); return (await cdp.send("Runtime.getHeapUsage")).usedSize; };
     const baseline = await heap();
     const cycles = [];
     for (let i = 0; i < 6; i += 1) {
@@ -111,10 +114,10 @@ test.describe("S5b local performance and resource behaviour", () => {
       const stats = await page.evaluate(() => ({ stores: wwTpDataStats().stores, cells: wwTpDataStats().cells, controllers: wwTpSyncSnapshot().controllers.length, retained: wwTpSyncSnapshot().retained.length }));
       cycles.push({ ...stats, heap: await heap() });
     }
-    report("synchronise_unsynchronise_cycles", { cycles, baselineHeap: baseline, growthBytes: cycles[cycles.length - 1].heap - baseline });
+    report("synchronise_unsynchronise_cycles", { cycles, baselineHeap: baseline, growthBytes: cdp ? cycles[cycles.length - 1].heap - baseline : null, heapMeasured: !!cdp, engine: browserName });
     for (const c of cycles) { expect(c.controllers).toBe(1); expect(c.retained).toBe(0); }
     expect(Math.max(...cycles.map((c) => c.stores))).toBeLessThanOrEqual(cycles[0].stores + 1);   // no accumulation of prepared revisions
-    expect(cycles[cycles.length - 1].heap - baseline).toBeLessThan(80 * 1024 * 1024);
+    if (cdp) expect(cycles[cycles.length - 1].heap - baseline).toBeLessThan(80 * 1024 * 1024);   // Chromium only (see above)
 
     // ---- M7: obsolete work and cleanup
     const stats = await page.evaluate(() => ({ data: wwTpDataStats(), sync: wwTpSyncSnapshot().stats }));
