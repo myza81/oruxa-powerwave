@@ -22,6 +22,7 @@ const REC = [
   { item: { station: "STN_W3", date: DATE, clock: "10:05:20.000000", file: "soak_w3", rateHz: 500, durationS: 40 }, channels: channelSet(48, "C") },
   { item: { station: "STN_N1", date: DATE, clock: "10:05:05.000000", file: "soak_n1", rateHz: 1000, durationS: 30 }, channels: channelSet(4, "D") },
 ];
+const STATIONS = REC.map((r) => r.item.station);                  // the sidebar orders recordings by station, so a recording is addressed by its station, never by position
 const EXTRA = { item: { station: "STN_X1", date: DATE, clock: "10:05:12.000000", file: "soak_x1", rateHz: 1000, durationS: 10 }, channels: channelSet(2, "E") };
 const lcg = (seed) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 
@@ -42,7 +43,7 @@ async function heap(client) {
 test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
   test.skip(!SOAK_MIN, "set TABLE_S5C_SOAK_MIN to run the soak");
   test.setTimeout((SOAK_MIN + 45) * 60000);
-  test.use({ actionTimeout: 30000 });
+  test.use({ actionTimeout: 15000 });
 
   test("mixed engineering workflow, bounded state, no error", async ({ page }) => {
     const t = { outstanding: 0, tableRequests: 0, errors: [], consoleErrors: [], appErrors: 0, backendErrors: 0, eligibility: 0, window: 0, index: { built: 0, hit: 0, last_bytes: null, max_bytes: 0 } };
@@ -72,9 +73,16 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
     const failures = new Map();
     const ops = new Map();
     const fail = (name, e) => { failures.set(name, (failures.get(name) || 0) + 1); if (failures.size < 40) console.log("SOAK-FAIL " + name + ": " + String(e && e.message || e).split("\n")[0].slice(0, 160)); };
-    const sidebar = (i) => page.locator("#wwTpChannelGroups details.source-recording").nth(i);
-    const groupButtons = (i, label) => sidebar(i).locator("button", { hasText: label });
-    const clickAll = async (i, label) => { const b = groupButtons(i, label); const n = await b.count(); for (let k = 0; k < n; k += 1) await b.nth(k).click(); };
+    const sidebar = (station) => page.locator("#wwTpChannelGroups details.source-recording").filter({ has: page.locator(`tr.channel-row--toggle[data-source-name="${station}"]`) });
+    const groupButtons = (station, label) => sidebar(station).locator("button", { hasText: label });
+    const clickAll = async (station, label) => { const b = groupButtons(station, label); const n = await b.count(); for (let k = 0; k < n; k += 1) await b.nth(k).click(); };
+    // "Hide all" is offered only when EVERY channel of a group is active, so a partly active recording is first made fully active and then hidden
+    const clear = async (station) => { await clickAll(station, "Show all"); await clickAll(station, "Hide all"); };
+    const toggle = async (station, name) => {
+      const row = sidebar(station).locator(`tr.channel-row--toggle[data-channel-name="${name}"]`);
+      if (await row.evaluate((el) => { const g = el.closest("details.channel-group"); return !!g && !g.open; })) await sidebar(station).locator("details.channel-group:not([open]) > summary").first().click();
+      await row.click();
+    };
     const tableCount = () => page.locator("#wwTpWorkspace > section.ww-tp-table:not([hidden])").count();
     const syncTable = () => S.syncTable(page);
     const scrollTarget = () => page.locator("#wwTpWorkspace > section.ww-tp-table:not([hidden]) .ww-tp-table-scroll").first();
@@ -84,11 +92,11 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
 
     // phases: "wide" (every channel of the three wide recordings and the narrow one) and "narrow" (two channels of two recordings)
     let phase = "none";
-    const toWide = async () => { await syncOff(); for (let i = 0; i < 4; i += 1) { await clickAll(i, "Hide all"); await clickAll(i, "Show all"); } await syncOn(); phase = "wide"; };
+    const toWide = async () => { await syncOff(); for (const st of STATIONS) { await clickAll(st, "Hide all"); await clickAll(st, "Show all"); } await syncOn(); phase = "wide"; };
     const toNarrow = async () => {
       await syncOff();
-      for (let i = 0; i < 4; i += 1) await clickAll(i, "Hide all");
-      await S.activateChannels(page, ["A00", "A01"], 0); await S.activateChannels(page, ["B00", "B01"], 1);
+      for (const st of STATIONS) await clear(st);
+      await toggle("STN_W1", "A00"); await toggle("STN_W1", "A01"); await toggle("STN_W2", "B00"); await toggle("STN_W2", "B01");
       await syncOn(); phase = "narrow";
     };
     const reload = async () => {                                                        // after a workspace reset the recordings are uploaded again
@@ -101,33 +109,42 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
     await toWide();
     await settle();
 
-    const rowTime = async () => page.evaluate(() => { const rows = Array.from(document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table[data-sync-group] tbody tr.ww-tp-row")); const tr = rows[Math.floor(rows.length / 2)]; return tr ? tr.firstElementChild.textContent : null; });
+    // a timestamp the Apply / Go to Time inputs accept: the table's own date (the header says it) and the time of a row
+    const rowTime = async () => page.evaluate(() => {
+      const section = document.querySelector("#wwTpWorkspace > section.ww-tp-table[data-sync-group]");
+      if (!section) return null;
+      const rows = Array.from(section.querySelectorAll("tbody tr.ww-tp-row"));
+      const tr = rows[Math.floor(rows.length / 2)];
+      const sub = section.querySelector('thead th[data-column="timestamp"] .ww-tp-col-sub');
+      const date = sub && /\d{4}-\d{2}-\d{2}/.exec(sub.textContent);
+      return tr && tr.firstElementChild.textContent ? { row: Number(tr.getAttribute("data-row")), time: (date ? date[0] + " " : "") + tr.firstElementChild.textContent } : null;
+    });
     const operations = {
       vertical: async () => { await scrollTarget().evaluate((el, f) => { el.scrollTop = f * (el.scrollHeight - el.clientHeight); }, rnd()); },
       horizontal: async () => { await scrollTarget().evaluate((el, f) => { el.scrollLeft = f * (el.scrollWidth - el.clientWidth); }, rnd()); },
       combined: async () => { const f = [rnd(), rnd()]; await scrollTarget().evaluate((el, g) => { el.scrollTop = g[0] * (el.scrollHeight - el.clientHeight); el.scrollLeft = g[1] * (el.scrollWidth - el.clientWidth); }, f); },
       wheel: async () => { await scrollTarget().hover(); for (let k = 0; k < 12; k += 1) { await page.mouse.wheel((rnd() - 0.5) * 900, (rnd() - 0.3) * 900); await page.waitForTimeout(16); } },
-      channel: async () => { const i = Math.floor(rnd() * 3); const name = ["A", "B", "C"][i] + String(Math.floor(rnd() * 48)).padStart(2, "0"); await S.activateChannels(page, [name], i); await page.waitForTimeout(rnd() < 0.5 ? 40 : 250); },
-      participant: async () => { const i = 3; await clickAll(i, (await groupButtons(i, "Hide all").count()) ? "Hide all" : "Show all"); await page.waitForTimeout(200); },
+      channel: async () => { const i = Math.floor(rnd() * 3); const name = ["A", "B", "C"][i] + String(Math.floor(rnd() * 48)).padStart(2, "0"); await toggle(STATIONS[i], name); await page.waitForTimeout(rnd() < 0.5 ? 40 : 250); },
+      participant: async () => { const st = "STN_N1"; await clickAll(st, (await groupButtons(st, "Hide all").count()) ? "Hide all" : "Show all"); await page.waitForTimeout(200); },
       sync: async () => { await S.syncBtn(page).click(); await page.waitForTimeout(250); await S.syncBtn(page).click(); await page.waitForTimeout(100); },
       navigate: async () => { await page.locator("#mainNavWaveformBtn").click(); await page.waitForTimeout(rnd() < 0.5 ? 60 : 400); await page.locator("#mainNavTablePageBtn").click(); await expect(page.locator("#pageTable")).toBeVisible(); },
       range: async () => {
         const sync = syncTable();
         if (!(await sync.count())) return;
-        const a = await rowTime(); await operations.vertical(); await page.waitForTimeout(150); const b = await rowTime();
-        if (a && b) { await sync.locator('.ww-tp-table-toolbar [data-role="from"]').fill(a); await sync.locator('.ww-tp-table-toolbar [data-role="to"]').fill(b); await sync.locator('.ww-tp-table-toolbar [data-action="apply"]').click(); await page.waitForTimeout(300); }
-        if (rnd() < 0.5) { await sync.locator('.ww-tp-table-toolbar [data-action="goto"]').click(); await sync.locator('[data-role="goto-input"]').fill(a || ""); await sync.locator('[data-action="goto-go"]').click(); await page.waitForTimeout(200); }
+        const first = await rowTime(); await operations.vertical(); await page.waitForTimeout(150); const second = await rowTime();
+        const [a, b] = first && second && first.row > second.row ? [second, first] : [first, second];          // From must not be after To, or Apply stays disabled (as it should)
+        if (a && b && a.row !== b.row) { await sync.locator('.ww-tp-table-toolbar [data-role="from"]').fill(a.time); await sync.locator('.ww-tp-table-toolbar [data-role="to"]').fill(b.time); await sync.locator('.ww-tp-table-toolbar [data-action="apply"]').click(); await page.waitForTimeout(300); }
+        if (a && rnd() < 0.5) { await sync.locator('.ww-tp-table-toolbar [data-action="goto"]').click(); await sync.locator('[data-role="goto-input"]').fill(a.time); await sync.locator('[data-action="goto-go"]').click(); await page.waitForTimeout(200); }
         await sync.locator('.ww-tp-table-toolbar [data-action="reset"]').click();
       },
-      interrupt: async () => { await syncOff(); await S.syncBtn(page).click(); await page.waitForTimeout(rnd() * 60); if (rnd() < 0.5) await S.syncBtn(page).click(); else await S.activateChannels(page, ["A07"], 0); },
+      interrupt: async () => { await syncOff(); await S.syncBtn(page).click(); await page.waitForTimeout(rnd() * 60); if (rnd() < 0.5) await S.syncBtn(page).click(); else await toggle("STN_W1", "A07"); },
       source: async () => {
         await page.locator("#mainNavRecordingDetailsBtn").click();
         await H.upload(page, EXTRA.item, EXTRA.channels, []);
         await page.locator("#mainNavTablePageBtn").click(); await expect(page.locator("#pageTable")).toBeVisible();
         await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
-        const index = await page.locator("#wwTpChannelGroups details.source-recording").count() - 1;
-        await S.activateChannels(page, ["E00"], index); await page.waitForTimeout(400);
-        const id = await page.locator("#wwTpChannelGroups details.source-recording").nth(index).getAttribute("data-source-id");
+        await toggle("STN_X1", "E00"); await page.waitForTimeout(400);
+        const id = await sidebar("STN_X1").getAttribute("data-source-id");
         await page.evaluate((sid) => performRemoveSource(sid), id);
         await page.waitForTimeout(300);
       },
@@ -179,9 +196,13 @@ test.describe("S5c-6D 60-minute mixed-workflow soak", () => {
     // ---- the final state is still exact: an independent table of one wide recording against the generator's own values
     await page.locator("#mainNavTablePageBtn").click();
     await syncOff();
-    for (let i = 0; i < 4; i += 1) await clickAll(i, "Hide all");
-    await S.activateChannels(page, ["A03"], 0);
-    await expect(page.locator("#wwTpWorkspace > section.ww-tp-table:not([hidden])").first()).toHaveAttribute("data-state", "ready", { timeout: 30000 });
+    for (const st of STATIONS) await clear(st);
+    await toggle("STN_W1", "A03");
+    const finalTable = page.locator("#wwTpWorkspace > section.ww-tp-table:not([hidden])").first();
+    await expect(finalTable).toHaveAttribute("data-state", "ready", { timeout: 30000 });
+    await finalTable.locator(".ww-tp-table-scroll").evaluate((el) => { el.scrollTop = 0; el.scrollLeft = 0; });
+    await expect(finalTable.locator('tbody tr[data-row="0"]')).toHaveCount(1, { timeout: 30000 });
+    await expect(finalTable.locator("tbody td.ww-tp-cell--loading")).toHaveCount(0, { timeout: 30000 });
     const sine = (c, row, rate) => Math.round(Math.sin(2 * Math.PI * c.frequencyHz * (row / rate) + (c.phaseShiftRad || 0)) * 30000) * (c.amplitude / 30000);
     const finalRows = await page.evaluate(() => Array.from(document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table:not([hidden]) tbody tr.ww-tp-row")).slice(0, 5).map((tr) => ({ row: Number(tr.getAttribute("data-row")), text: tr.children[1].textContent })));
     const finalExact = finalRows.length > 0 && finalRows.every((r) => r.text === String(sine(REC[0].channels[3], r.row, 2000)));
