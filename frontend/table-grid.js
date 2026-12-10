@@ -37,6 +37,7 @@ const WW_TP_GRID_ROW_HEIGHT = 22;
 const WW_TP_GRID_OVERSCAN_ROWS = 8;
 const WW_TP_GRID_PREFETCH_ROWS = 150;
 const WW_TP_GRID_MAX_SCROLL_PX = 8000000;
+const WW_TP_GRID_END_RAMP_PX = 8 * WW_TP_GRID_ROW_HEIGHT;   // scaled geometry: the distance before the end of the scroll range over which the window is lifted (see wwTpGridEndLift)
 const WW_TP_GRID_ENSURE_DELAY_MS = 90;
 const WW_TP_GRID_CHANNEL_COLUMN_PX = 152;
 const WW_TP_GRID_COL_OVERSCAN = 6;      // channel columns drawn beyond each edge of the viewport when the run is (re)placed
@@ -327,13 +328,28 @@ function wwTpGridMeasure(grid) {
     return { total, recordingTotal, base: grid.range ? grid.range.start : 0, rowCount, headerHeight, viewport, visibleRows, bodyHeight, scaled, virtualHeight: scaled ? WW_TP_GRID_MAX_SCROLL_PX : bodyHeight };
 }
 
-// The first row at the top of the viewport, from the scroll position.
-function wwTpGridTopRow(grid, m) {
-    const scrollTop = grid.scroll.scrollTop;
+// The first row at the top of the viewport for a scroll position (a pure function of the measures and the position: the render, the timestamp anchor and Go to
+// Time all read it, so the forward map and its inverse cannot disagree).
+function wwTpGridMappedRow(m, scrollTop) {
     if (!m.scaled) return Math.min(Math.max(0, m.rowCount - 1), Math.floor(scrollTop / WW_TP_GRID_ROW_HEIGHT));
     const maxScroll = Math.max(1, m.virtualHeight - m.viewport);
     const fraction = Math.min(1, Math.max(0, scrollTop / maxScroll));
     return Math.round(fraction * Math.max(0, m.rowCount - m.visibleRows));
+}
+
+function wwTpGridTopRow(grid, m) {
+    return wwTpGridMappedRow(m, grid.scroll.scrollTop);
+}
+
+// Scaled geometry only. The window of ceil(viewport / row height) rows that ends at the final row is taller than the viewport by `overshoot` (0 .. 21 px), so with
+// the first row of the window at the top edge the final row would end below the extent (S5c-6, finding F-1: the final row only partly visible, the extent growing at
+// every gesture at the end). Over the last WW_TP_GRID_END_RAMP_PX of the scroll range the window is therefore lifted by up to `overshoot`, continuously: at the end of
+// the range the final row ends exactly at the end of the extent, and nowhere does a drawn row lie beyond it. Elsewhere the window is aligned to the top edge as before.
+function wwTpGridEndLift(m, scrollTop) {
+    if (!m.scaled) return 0;
+    const maxScroll = Math.max(1, m.virtualHeight - m.viewport);
+    const overshoot = m.visibleRows * WW_TP_GRID_ROW_HEIGHT - m.viewport;
+    return overshoot * Math.min(1, Math.max(0, 1 - (maxScroll - scrollTop) / WW_TP_GRID_END_RAMP_PX));
 }
 
 function wwTpGridRender(grid) {
@@ -358,14 +374,21 @@ function wwTpGridRender(grid) {
         if (topNs !== undefined) grid.lastAnchor = { row: nativeTop, elapsedNs: topNs, dataId: grid.dataId };
     }
     let start = Math.max(0, top - WW_TP_GRID_OVERSCAN_ROWS);
-    const end = Math.min(m.rowCount - 1, top + m.visibleRows + WW_TP_GRID_OVERSCAN_ROWS);
+    let end = Math.min(m.rowCount - 1, top + m.visibleRows + WW_TP_GRID_OVERSCAN_ROWS);
 
-    // Where the first rendered row sits inside the tbody. Exact when unscaled; when scaled the window rides along with the scroll position.
-    let offset = m.scaled ? grid.scroll.scrollTop - (top - start) * WW_TP_GRID_ROW_HEIGHT : start * WW_TP_GRID_ROW_HEIGHT;
+    // Where the first rendered row sits inside the tbody. Exact when unscaled; when scaled the window rides along with the scroll position (lifted over the last
+    // stretch of the range, see wwTpGridEndLift).
+    let offset = m.scaled ? grid.scroll.scrollTop - wwTpGridEndLift(m, grid.scroll.scrollTop) - (top - start) * WW_TP_GRID_ROW_HEIGHT : start * WW_TP_GRID_ROW_HEIGHT;
     if (offset < 0) {
         const drop = Math.ceil(-offset / WW_TP_GRID_ROW_HEIGHT);
         start += drop;
         offset += drop * WW_TP_GRID_ROW_HEIGHT;
+    }
+    if (m.scaled) {
+        // The spacers and the rows add up to the extent exactly: whole pixels, and no row that would end beyond it (an overscan row below the last visible one has no
+        // room at the end of the range, and a row beyond the extent made the scroll height grow at every gesture there).
+        offset = Math.round(offset);
+        end = Math.min(end, start + Math.floor((m.virtualHeight - offset) / WW_TP_GRID_ROW_HEIGHT) - 1);
     }
     const count = Math.max(0, end - start + 1);
     const bottom = Math.max(0, m.virtualHeight - offset - count * WW_TP_GRID_ROW_HEIGHT);
@@ -633,21 +656,34 @@ function wwTpGridScrollToRow(tableId, nativeRow, options) {
     const position = nativeRow - m.base;
     if (m.total === null || position < 0 || position >= m.rowCount) return false;
     const maxScroll = Math.max(0, m.virtualHeight - m.viewport);
-    let top;
     if (!m.scaled) {
-        top = position * WW_TP_GRID_ROW_HEIGHT;
+        grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, Math.round(position * WW_TP_GRID_ROW_HEIGHT)));
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+            const first = wwTpGridTopRow(grid, m);
+            if (first === position || (position > m.rowCount - m.visibleRows && first <= position)) break;   // at the top, or as near the top as the end allows
+            const step = first > position ? -1 : 1;
+            const before = grid.scroll.scrollTop;
+            grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, before + step));
+            if (grid.scroll.scrollTop === before) break;
+        }
     } else {
-        const span = Math.max(1, m.rowCount - m.visibleRows);
-        top = Math.min(1, Math.max(0, position / span)) * maxScroll;
-    }
-    grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, Math.round(top)));
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-        const first = wwTpGridTopRow(grid, m);
-        if (first === position || (position > m.rowCount - m.visibleRows && first <= position)) break;   // at the top, or as near the top as the end allows
-        const step = first > position ? -1 : 1;
-        const before = grid.scroll.scrollTop;
-        grid.scroll.scrollTop = Math.min(maxScroll, Math.max(0, before + step));
-        if (grid.scroll.scrollTop === before) break;
+        // The inverse of the forward map wwTpGridMappedRow, exactly: the smallest whole scroll position whose first row is the target (the map is monotonic), or the
+        // end of the range when no position reaches it (the last rows share the final window). Over the last stretch of the range the window is lifted, so a row
+        // at the top edge would be partly under the header: Go to Time (which highlights its target) then places the target as the SECOND row, completely visible;
+        // a restored anchor (no highlight) keeps its row at the top, so restoring it again is a fixed point.
+        const smallest = (target) => {
+            let low = 0;
+            let high = Math.floor(maxScroll);
+            if (wwTpGridMappedRow(m, high) < target) return high;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                if (wwTpGridMappedRow(m, middle) >= target) high = middle; else low = middle + 1;
+            }
+            return low;
+        };
+        let at = smallest(position);
+        if (position > 0 && (!options || options.highlight !== false) && wwTpGridEndLift(m, at) >= 1) at = smallest(position - 1);
+        grid.scroll.scrollTop = at;
     }
     if (!options || options.highlight !== false) grid.targetRow = nativeRow;   // Go to Time highlights its row; a restored anchor does not
     wwTpGridQueue(grid, true);

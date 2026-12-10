@@ -94,17 +94,10 @@ test.describe("S5c-6D the final native sample is reachable and correct", () => {
           expect(seen.scaled, where).toBe(scaled);
           expect(seen.lastRow, `the final native row is drawn (${where})`).toBe(total - 1);
           expect(seen.lastRowLoading, where).toBe(0);
-          if (!scaled) {
-            expect(seen.lastRowBottom, `the final row is inside the viewport (${where})`).toBeLessThanOrEqual(seen.boxBottom + 1);
-            expect(seen.lastRowTop, where).toBeGreaterThanOrEqual(seen.boxTop);
-          } else {
-            // FINDING F-1 (S5c-6 closure record, pre-existing at 041aa83, owner decision pending): in the SCALED geometry the final native row is drawn, with its own values and
-            // timestamp (asserted below), but only a sliver of it lies inside the viewport -- it overhangs the bottom edge by the part of the last window the spacers cannot hold.
-            // This test documents the current behaviour (the row is drawn, its top edge is inside the viewport) and records the visible height; it must be tightened to the
-            // exact-geometry assertion above when the owner approves a correction.
-            expect(seen.lastRowTop, `the final row starts inside the viewport (${where})`).toBeLessThan(seen.boxBottom);
-            test.info().annotations.push({ type: "F-1 visible height of the final row (px of 22)", description: String(Math.round((Math.min(seen.lastRowBottom, seen.boxBottom) - seen.lastRowTop) * 10) / 10) });
-          }
+          // the final row lies completely inside the viewport, in the exact AND the scaled geometry (finding F-1, corrected in S5c-6: the scaled geometry used to leave
+          // only a sliver of it visible; the full geometry matrix is table-s5c6-scroll-geometry.spec.js)
+          expect(seen.lastRowBottom, `the final row is inside the viewport (${where})`).toBeLessThanOrEqual(seen.boxBottom + 1);
+          expect(seen.lastRowTop, where).toBeGreaterThanOrEqual(seen.boxTop);
           expect(seen.lastRowCells.slice(1), `the final row's values (${where})`).toEqual(expectedEnd(seen, item.rateHz, CH));
           // the timestamp: (rows - 1) / rate after the first row's (the first row is read after returning to the start)
           await table(page).locator(".ww-tp-table-scroll").evaluate((el) => { el.scrollTop = 0; });

@@ -182,7 +182,7 @@ test.describe("scroll geometry", () => {
       const row = el.querySelector('tr[data-row="4999999"]').getBoundingClientRect();
       return { overflow: row.bottom - el.getBoundingClientRect().bottom, top: row.top - el.getBoundingClientRect().top };
     });
-    expect(final.overflow).toBeLessThanOrEqual(ROW);                              // the last row is on screen (within one row of the box edge)
+    expect(final.overflow).toBeLessThanOrEqual(1);                                // the last row is completely on screen (S5c-6, F-1: it used to be allowed to overhang by up to one row)
     // and back to the very top
     await scrollOf(page).evaluate((el) => { el.scrollTop = 0; });
     await expect.poll(async () => Math.min(...(await renderedRows(page)))).toBe(0);
