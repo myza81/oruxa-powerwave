@@ -241,6 +241,43 @@ test.describe("S5c-6 F-1: scroll geometry at, around and above the scaling thres
     expect(f.drawn && f.top >= f.visTop - G.TOL && f.bottom <= f.visBottom + G.TOL, failure("a scaled range that does not start at the first row: the final row is completely visible", s.view, f)).toBe(true);
   });
 
+  test("Apply and Reset of a time range through the toolbar change the scroll geometry; the end is correct before, inside and after", async ({ page }) => {
+    // The recording starts at 10:06:00.000000 and has 5,000 samples per second: row n is n * 200 us later. A range holds the native samples From <= timestamp <= To.
+    const rows = 400001;
+    await open(page, rows);
+    const bar = (what) => page.locator(`${G.SECTION} .ww-tp-table-toolbar ${what}`).first();
+    const apply = async (from, to) => { await bar('[data-role="from"]').fill(from); await bar('[data-role="to"]').fill(to); await bar('[data-action="apply"]').click(); };
+    const shownRows = (n) => expect(page.locator(G.SECTION).first()).toHaveAttribute("data-shown-row-count", String(n), { timeout: 30000 });
+    const expectEnd = async (shown, base, label) => {
+      await G.toEnd(page);
+      const s = await G.settle(page);
+      expect(s.settled, `${label}: settled`).toBe(true);
+      expect(s.view.scaled, `${label}: ${shown} rows are ${isScaled(shown) ? "scaled" : "exact"}`).toBe(isScaled(shown));
+      const f = await G.finalRowReport(page, G.SECTION, base);
+      expect(f.drawn && f.top >= f.visTop - G.TOL && f.bottom <= f.visBottom + G.TOL && f.hitTop && f.hitBottom, failure(`${label}: the final row is completely visible`, s.view, f)).toBe(true);
+      const extent = s.view.scrollHeight;
+      await G.toEnd(page);
+      await G.toEnd(page);
+      expect((await G.afterFrames(page, 20)).scrollHeight, `${label}: the extent is stable`).toBe(extent);
+    };
+    await expectEnd(rows, 0, "the complete recording");
+    await apply("2026-03-06 10:06:00.000000", "2026-03-06 10:06:20.000000");              // rows 0 .. 100,000: exact
+    await shownRows(100001);
+    await expectEnd(100001, 0, "a range from the start, 100,001 rows");
+    await bar('[data-action="reset"]').click();                                              // back to 400,001: scaled
+    await shownRows(rows);
+    await expectEnd(rows, 0, "after Reset");
+    await apply("2026-03-06 10:06:06.000000", "2026-03-06 10:08:00.000000");              // rows 30,000 .. the end (the To is after the recording): 370,001 rows, scaled
+    await shownRows(370001);
+    await expectEnd(370001, 30000, "a scaled range that starts at row 30,000");
+    await apply("2026-03-06 10:06:06.000000", "2026-03-06 10:07:00.000000");              // rows 30,000 .. 300,000: 270,001 rows, exact
+    await shownRows(270001);
+    await expectEnd(270001, 30000, "a range inside the recording, 270,001 rows");
+    await bar('[data-action="reset"]').click();
+    await shownRows(rows);
+    await expectEnd(rows, 0, "after the second Reset");
+  });
+
   test("a wide table: the final row and the final column together, and horizontal scrolling while at the final row", async ({ page }) => {
     const rows = EXACT_MAX + 1;
     const channels = wide(14);
