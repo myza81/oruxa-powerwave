@@ -30295,6 +30295,20 @@ Source: owner instruction "Table Page Redesign — S5c-6 Final Optimisation and 
 
 Execution: S5c-6A (OP-F1A), S5c-6B (WebKit), S5c-6C (OP-B1 characterisation), S5c-6D (integrated 60-minute soak, final-native-sample investigation, full regression, DEC-222 scan, closure record). Separate approval stays required for OP-F1B, any OP-B1 estimate change, backend resource defaults, other backend production changes, O3 / cache architecture, a permanent coalescing change, material API changes, new dependencies and material product-design changes. Not authorised: engineering-policy, Time Group, importer, Waveform-feature, IC01 / IC03 and Timestamp Display Standardisation changes, S6–S9, legacy Table retirement, VPS changes, publication, push, merge, DEV or PROD deployment.
 
+### Amendment 16 (2026-12-10, S5c-6) — risk-based, proportionate regression strategy adopted for the S5c closure (owner-approved governance decision)
+
+Source: owner instruction of 2026-12-10 issued while the final comprehensive regression of the S5c-6 candidate was running. The owner considers the regression execution time excessive and adopts a more proportionate, risk-based strategy. Record: [TABLE_PAGE_REDESIGN_S5C_CLOSURE_2026-12-10.md](TABLE_PAGE_REDESIGN_S5C_CLOSURE_2026-12-10.md). This **supersedes** the requirement of Amendment 15 / the S5c-6 brief to repeat comprehensive regression runs after every minor closure correction. It does not relax any engineering-correctness, resource-safety, lifecycle or confidentiality requirement.
+
+- **`[DECISION]` The comprehensive regression that is already running is completed.** The full Chromium browser run on the candidate is continued to completion; it is the original comprehensive regression for the closure.
+- **`[DECISION]` Test-only corrections and documentation changes do not trigger a repeat of the full backend regression, the full browser regression, the complete three-browser Table inventory or the 60-minute soak.** They are verified by targeted runs of the affected tests only.
+- **`[DECISION]` A production-code change is verified by regression coverage proportionate to its affected scope**, determined from the change (the call paths and the tests that exercise them) before the run.
+- **`[DECISION]` A material engineering or architectural change may still require comprehensive regression**; the justification is stated to the owner before any further lengthy full run is started.
+- **`[DECISION]` The soak memory observations are assessed from the existing evidence and proportionate targeted measurements; the entire soak is not automatically repeated.**
+- **`[DECISION]` The final report distinguishes** (i) the results of the original comprehensive regression, (ii) subsequent test-only corrections, (iii) targeted verification after corrections, (iv) the exact tested production-tree identities and (v) the remaining unverified conditions.
+- **Not authorised by this amendment:** further performance optimisation, publication, push, merge, deployment (DEV or PROD) and S6 implementation. Amendment 15 and its boundaries stand.
+
+Impact: process and governance only; no runtime, API or product behaviour change.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.
