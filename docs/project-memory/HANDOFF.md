@@ -16,7 +16,7 @@ Last updated: **2026-12-11** — Table Page Redesign S6 per-table export impleme
 
 [DECISION] S6-0 accepted COMPLETE; E-1 to E-5 approved as amended ([DEC-221 Amendment 20](DECISIONS.md)); S6-1 to S6-3 authorised for local implementation and targeted validation.
 
-- [DONE] Branch `feature/table-s6-export-20261211` (worktree `oruxa-powerwave-table-s6`): decisions commit, backend commit, frontend commit and the validation / documentation commit; the record is [TABLE_PAGE_REDESIGN_S6_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_2026-12-11.md) (architecture and feasibility, file structure, timestamps, precision, limits, tickets, validation, performance, risks).
+- [DONE] Branch `feature/table-s6-export-20261211` (worktree `oruxa-powerwave-table-s6`): decisions (`3a27df0`), backend (`a49a147`), frontend (`6bc3b23`), review fixes (`714a8fc`, the tested production code) and the documentation commits; the record is [TABLE_PAGE_REDESIGN_S6_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_2026-12-11.md) (architecture and feasibility, file structure, timestamps, precision, limits, tickets, validation, performance, risks).
 - [DONE] Verified locally: the exported files equal the native data cell by cell (CSV and XLSX parsed back by independent readers; timestamps reconstruct the canonical keys); 2,349 number golden vectors from the real `table-format.js`; O3 reuse with zero rebuilds; lifecycle aborts; tickets; limits; Chromium, Firefox and WebKit native downloads.
 - [OPEN] Real Microsoft Excel, the DEV proxy and the DEV VPS capacity are DEV UAT items (record section 13). Excel keeps about 15 significant digits: CSV is the lossless format.
 - [NEXT] Owner review; a separate DEV publication authorisation (not given). Nothing is pushed, merged or deployed.
