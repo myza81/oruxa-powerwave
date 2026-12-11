@@ -101,7 +101,7 @@ test.describe("synchronised table: composition, header, columns and values", () 
     await expect(head.locator(".ww-tp-sync-origin-value")).toHaveText("2026-03-06 10:05:00.000");
     await expect(head.locator(".ww-tp-sync-participants")).toHaveText("2 recordings");
     await expect(table.locator(".ww-tp-table-toolbar")).toHaveCount(1);  // the S4 controls are reused
-    await expect(table.locator('.ww-tp-table-toolbar [data-action="export"]')).toBeDisabled();
+    await expect(table.locator('.ww-tp-table-toolbar [data-action="export"]')).toBeEnabled();      // S6: a ready synchronised table can be exported
   });
 
   test("columns follow the global activation order, Timestamp is first, and the header has two lines", async ({ page }) => {

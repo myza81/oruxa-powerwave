@@ -44,10 +44,14 @@ def test_the_toolbar_markup_has_the_six_per_table_controls_and_no_id() -> None:
     code = TIME_JS.read_text(encoding="utf-8")
     start = code.index("function wwTpTimeToolbarHtml()")
     markup = code[start : code.index("\n}\n", start)]
-    for role in ('data-role="from"', 'data-role="to"', 'data-action="apply"', 'data-action="reset"', 'data-action="goto"', 'data-action="export"'):
+    for role in ('data-role="from"', 'data-role="to"', 'data-action="apply"', 'data-action="reset"', 'data-action="goto"'):
         assert role in markup, role
+    assert "wwTpExportButtonHtml()" in markup, "the sixth control, Export, is built by table-export.js (S6) at the same place in the toolbar"
+    assert 'data-action="export"' in (FRONTEND_DIR / "table-export.js").read_text(encoding="utf-8")
     assert " id=" not in markup, "per-table controls carry no id, so any number of tables can coexist"
-    assert re.search(r'data-action="export"[^>]*\bdisabled\b', markup), "Export is present but disabled until S6"
+    export_markup = (FRONTEND_DIR / "table-export.js").read_text(encoding="utf-8")
+    assert re.search(r'data-action="export"[^>]*\bdisabled\b', export_markup), "Export is present and starts disabled, like the other controls, until the table's samples have loaded (S6)"
+    assert 'data-action="export"' not in markup and "wwTpExportStatusHtml()" in markup
     # no control is created for synchronisation or any other later slice
     assert "synchronise" not in markup.lower()
 

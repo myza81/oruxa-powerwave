@@ -5,7 +5,7 @@
 //   * only Synchronise at workspace level (disabled until S5); none of the superseded global controls (From / To / Apply / Reset / Go to Time /
 //     Export) remains, and an empty workspace shows no table toolbar at all;
 //   * every displayed table has its own toolbar -- From, To, Apply, Reset, Go to Time and Export -- directly under its identification header,
-//     outside the virtualised sample region; Export is present and disabled until S6;
+//     outside the virtualised sample region; Export (S6, table-export.js) is enabled once the table's samples have loaded;
 //   * the toolbar is stationary while the table's own sample grid scrolls, and moves together with its table when the outer workspace scrolls;
 //   * a single row of controls at a wide desktop width with From / To / Apply / Reset on the left and Go to Time / Export on the right; a
 //     responsive arrangement at narrow widths with nothing clipped and no workspace-level horizontal scroll;
@@ -57,7 +57,7 @@ test.describe("workspace level", () => {
 });
 
 test.describe("per-table toolbar", () => {
-  test("every table has the six controls, Export is disabled, and the toolbar sits under the identification header", async ({ page }) => {
+  test("every table has the six controls, Export is enabled once the samples have loaded, and the toolbar sits under the identification header", async ({ page }) => {
     await H.openTable(page, [H.SHORT, H.OTHER]);
     await H.activate(page, ["V1"], 0);
     await H.activate(page, ["V1"], 1);
@@ -66,7 +66,7 @@ test.describe("per-table toolbar", () => {
     await expect(page.locator(".ww-tp-table-toolbar")).toHaveCount(2);
     for (const index of [0, 1]) {
       for (const role of ROLES) await expect(control(page, index, role)).toHaveCount(1);
-      await expect(control(page, index, "export")).toBeDisabled();
+      await expect(control(page, index, "export")).toBeEnabled();                 // S6: the per-table export is available (it was disabled until S6)
       await expect(control(page, index, "export")).toBeVisible();
       await expect(control(page, index, "from")).toBeEnabled();
       await expect(control(page, index, "goto")).toBeEnabled();
@@ -176,7 +176,7 @@ test.describe("per-table toolbar", () => {
   }
 
   for (const theme of ["light", "dark"]) {
-    test(`the toolbar follows the ${theme} theme tokens, including an applied range and a disabled Export`, async ({ page }) => {
+    test(`the toolbar follows the ${theme} theme tokens, including an applied range and an available Export`, async ({ page }) => {
       await H.openTable(page, [H.SHORT], { width: 1280, height: 700 });
       await H.activate(page, ["V1", "I1"]);
       await H.waitLoaded(page);
@@ -191,7 +191,7 @@ test.describe("per-table toolbar", () => {
         const exportButton = el.querySelector('[data-action="export"]');
         return { inputBorder: css(input, "borderTopColor"), inputText: css(input, "color"), inputBackground: css(input, "backgroundColor"), exportOpacity: css(exportButton, "opacity"), page: css(document.body, "backgroundColor") };
       });
-      expect(Number(colours.exportOpacity)).toBeLessThan(0.6);                 // disabled reads as inactive in both themes
+      expect(Number(colours.exportOpacity)).toBeGreaterThan(0.9);              // an available Export reads as active in both themes
       expect(colours.inputText).not.toBe(colours.inputBackground);             // legible
       await shot(H.section(page, 0), `toolbar-applied-${theme}.png`);
     });

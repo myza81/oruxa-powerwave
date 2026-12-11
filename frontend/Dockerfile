@@ -32,6 +32,8 @@ COPY table-grid.js /usr/share/nginx/html/table-grid.js
 # Table time controls (Table Page Redesign S4): the per-table From / To / Apply / Reset and Go to Time. Loaded by index.html before
 # table-workspace.js, which builds every table's toolbar from it; without it DEV / PROD would 404 and no table could be created.
 COPY table-time.js /usr/share/nginx/html/table-time.js
+# Per-table export (S6): table-time.js's toolbar calls it (wwTpExportButtonHtml); without it DEV / PROD would 404 and no table toolbar could be built.
+COPY table-export.js /usr/share/nginx/html/table-export.js
 # Synchronised tables (S5b): table-sync.js is loaded by index.html before table-workspace.js; without it DEV / PROD would 404 and Synchronise would do nothing.
 COPY table-sync.js /usr/share/nginx/html/table-sync.js
 

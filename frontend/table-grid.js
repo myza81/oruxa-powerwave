@@ -638,6 +638,13 @@ function wwTpGridSetRange(tableId, range) {
     return !same;
 }
 
+// The table's complete LOGICAL column list in order -- not the run of columns currently in the DOM (OP-F1A draws only that run). Used by the per-table export,
+// which must contain every active column whether or not it is near the viewport. A copy: a caller cannot change the grid through it.
+function wwTpGridLogicalColumns(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    return grid ? grid.columns.map((column) => ({ key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId, available: column.available })) : [];
+}
+
 function wwTpGridRange(tableId) {
     const grid = wwTpGrids.get(tableId);
     return grid && grid.range ? { start: grid.range.start, end: grid.range.end } : null;

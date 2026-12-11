@@ -1,0 +1,463 @@
+// Per-table export (Table Page Redesign, Slice S6): the Export popover, the request, the generation status and the native download of ONE table.
+//
+// A classic script loaded by index.html after table-time.js (which builds every table's toolbar, owns the table's time state and calls the functions below
+// with its lifecycle) and before table-workspace.js. Owner decisions: DEC-221 Amendment 20 (E-1 to E-5).
+//
+// What this file is: a request builder and a status display. It generates NO file, formats NO value or timestamp and reads NO rendered cell or cached data
+// window. The backend builds the CSV or XLSX from the same retrieval services the table itself calls (app.services.table_export_service); this file only says
+// WHICH table was exported: its logical columns in order (wwTpGridLogicalColumns -- the complete list, including the columns outside the rendered window),
+// the user's own applied From / To (or "entire table"), the revision the table was read under, the display timezone and the format. The rows the backend
+// writes are the rows it resolves from those, never a row number computed here.
+//
+// Delivery: POST starts a background generation (a completed file, never held in browser memory); this file polls its status (GET, with the page session like
+// every other Table call); when the file is ready it triggers a NATIVE browser download of the short-lived ticket URL and always leaves a Download button in
+// the status line (a download started long after the click can be blocked by a browser, and the button is then a user gesture). The application never claims
+// the browser finished the download: "ready" means the file exists on the server and "download started" means the request was handed to the browser.
+//
+// State: one export per table, in this file's own map (nothing is persisted and nothing is shared with the Waveform). Presentation changes while an export is
+// being generated -- scrolling, another channel, another range, another timezone, another page -- do not touch the request already sent: the backend holds its
+// own snapshot. Removing the table's recordings or resetting the workspace aborts the backend job, which this file then reports.
+
+const WW_TP_EXPORT_POLL_MS = 500;
+const WW_TP_EXPORT_POLL_MAX_MS = 1500;
+const WW_TP_EXPORT_MAX_POLL_FAILURES = 4;
+
+const wwTpExportStates = new Map();   // table id -> export state
+let wwTpExportSequence = 0;
+
+// ---- Markup (called by table-time.js's toolbar builder; no id is created) ---------------------------------------------------------------------------
+
+function wwTpExportButtonHtml() {
+    return '<div class="ww-tp-export-wrap">' +
+        '<button type="button" data-action="export" aria-haspopup="dialog" aria-expanded="false" title="Export this table" disabled>Export</button>' +
+        '<div class="ww-tp-export" role="dialog" aria-label="Export table" hidden>' +
+        '<fieldset class="ww-tp-export-group"><legend>Format</legend>' +
+        '<label><input type="radio" data-role="export-format" value="csv" checked> CSV</label>' +
+        '<label><input type="radio" data-role="export-format" value="xlsx"> Excel (.xlsx)</label></fieldset>' +
+        '<fieldset class="ww-tp-export-group" data-role="export-range-group"><legend>Time range</legend>' +
+        '<label><input type="radio" data-role="export-scope" value="applied" checked> <span data-role="export-applied-text"></span></label>' +
+        '<label><input type="radio" data-role="export-scope" value="entire"> <span data-role="export-entire-text"></span></label></fieldset>' +
+        '<p class="ww-tp-export-line" data-role="export-entire-line"></p>' +
+        '<p class="ww-tp-export-line" data-role="export-summary"></p>' +
+        '<p class="ww-tp-export-line ww-tp-export-hint" data-role="export-hint"></p>' +
+        '<p class="ww-tp-export-error" data-role="export-error" role="alert" hidden></p>' +
+        '<div class="ww-tp-export-actions"><button type="button" data-action="export-go">Export</button>' +
+        '<button type="button" data-action="export-cancel">Cancel</button></div>' +
+        '</div></div>';
+}
+
+function wwTpExportStatusHtml() {
+    return '<div class="ww-tp-export-status" data-role="export-status" role="status" aria-live="polite" hidden>' +
+        '<span data-role="export-status-text"></span>' +
+        '<button type="button" data-action="export-download" hidden>Download</button>' +
+        '<button type="button" data-action="export-stop" hidden>Cancel export</button>' +
+        '<button type="button" data-action="export-dismiss" hidden>Dismiss</button></div>';
+}
+
+// ---- State -----------------------------------------------------------------------------------------------------------------------------------
+
+function wwTpExportAttach(state) {
+    wwTpExportDetach(state.tableId);
+    const section = state.section;
+    const exp = {
+        tableId: state.tableId, state, section, live: true, name: "ww-tp-export-" + (++wwTpExportSequence),
+        format: "csv", scope: "applied", open: false, usable: false,
+        validate: { token: 0, controller: null, result: null, error: null, pending: false },
+        phase: "idle",                  // idle | starting | generating | ready | ended
+        job: null, text: "", kind: "info", ticketUntil: 0, pollToken: 0, pollTimer: null, pollController: null, failures: 0, downloaded: false,
+        refs: {
+            wrap: section.querySelector(".ww-tp-export-wrap"), button: section.querySelector('[data-action="export"]'), popover: section.querySelector(".ww-tp-export"),
+            go: section.querySelector('[data-action="export-go"]'), error: section.querySelector('[data-role="export-error"]'),
+            summary: section.querySelector('[data-role="export-summary"]'), hint: section.querySelector('[data-role="export-hint"]'),
+            rangeGroup: section.querySelector('[data-role="export-range-group"]'), entireLine: section.querySelector('[data-role="export-entire-line"]'),
+            appliedText: section.querySelector('[data-role="export-applied-text"]'), entireText: section.querySelector('[data-role="export-entire-text"]'),
+            status: section.querySelector('[data-role="export-status"]'), statusText: section.querySelector('[data-role="export-status-text"]'),
+            download: section.querySelector('[data-action="export-download"]'), stop: section.querySelector('[data-action="export-stop"]'),
+            dismiss: section.querySelector('[data-action="export-dismiss"]'),
+        },
+    };
+    for (const input of section.querySelectorAll('.ww-tp-export input[type="radio"]')) {
+        input.name = exp.name + "-" + input.getAttribute("data-role");
+    }
+    section.addEventListener("change", (event) => wwTpExportOnChange(exp, event));
+    wwTpExportStates.set(state.tableId, exp);
+    return exp;
+}
+
+// The table goes away (deselected, workspace reset). A generating export is NOT cancelled by navigation or by the table's removal from view; it keeps being
+// followed so that a file nobody can download any more is removed from the server as soon as it is ready.
+function wwTpExportDetach(tableId) {
+    const exp = wwTpExportStates.get(tableId);
+    if (!exp) return;
+    exp.live = false;
+    wwTpExportStates.delete(tableId);
+    if (exp.validate.controller) { try { exp.validate.controller.abort(); } catch (error) { /* done */ } }
+    if (exp.phase === "ready" && exp.job) wwTpExportDiscard(exp.job.id);
+}
+
+function wwTpExportSnapshot(tableId) {
+    const exp = wwTpExportStates.get(tableId);
+    if (!exp) return null;
+    return { phase: exp.phase, open: exp.open, format: exp.format, scope: exp.scope, text: exp.text, kind: exp.kind, job: exp.job ? { id: exp.job.id, status: exp.job.status, rows_written: exp.job.rows_written, rows_total: exp.job.rows_total } : null,
+        validate: exp.validate.result, error: exp.validate.error, downloaded: exp.downloaded };
+}
+
+// ---- The logical table (never the DOM) ---------------------------------------------------------------------------------------------------------
+
+// What the table is, cheaply (drawn on every redraw of the controls): its group, its time metadata and its logical columns.
+function wwTpExportBasics(state) {
+    const group = wwTpTimeGroup(state);
+    const meta = wwTpDataMeta(wwTpTimeData(state));
+    const grid = typeof wwTpGridLogicalColumns === "function" ? wwTpGridLogicalColumns(state.tableId) : [];
+    return { group, meta, grid, columnCount: grid.length, calculated: grid.some((column) => !column.available) };
+}
+
+// The request's description of the table, with the display names and recording labels (built only when the popover opens or an export is requested).
+function wwTpExportTableInfo(state) {
+    const { group, meta, grid, calculated } = wwTpExportBasics(state);
+    const order = typeof wwTpWsRecordingOrder === "function" ? wwTpWsRecordingOrder() : new Map();
+    const ids = group ? group.participantIds : wwTpSelTables().map((table) => table.id);
+    const labels = typeof wwTpWsRecordingLabels === "function" ? wwTpWsRecordingLabels(ids, order) : new Map();
+    const columns = grid.map((column) => {
+        const info = wwTpSelColumnInfo(column.key);
+        const sourceId = column.sourceId || state.tableId;
+        return {
+            source_id: sourceId, kind: column.available ? column.kind : "calculated", name: column.name,
+            display_name: info ? info.displayName : column.name, recording_label: labels.get(sourceId) || "",
+        };
+    });
+    let label = "table";
+    if (group) label = (state.section.getAttribute("aria-label") || "Synchronised group").replace(/\s+table$/, "");
+    else label = order.has(state.tableId) ? order.get(state.tableId).station : (wwTpSelColumnInfo(grid.length ? grid[0].key : "") || {}).sourceName || "table";
+    return { group, meta, columns, label, calculated, columnCount: columns.length };
+}
+
+// The rows of the two scopes, from state the table already holds: the applied native row interval and the table's total rows (never counted from cells).
+function wwTpExportCounts(state, info) {
+    const total = info.meta ? info.meta.total_row_count : 0;
+    const applied = state.applied ? state.applied.rowEnd - state.applied.rowStart : null;
+    return { total, applied };
+}
+
+function wwTpExportBody(state, info, format, scope) {
+    const body = {
+        columns: info.columns, scope, format, display_timezone: wwDisplayTimezone(), table_label: info.label,
+    };
+    if (scope === "applied" && state.applied) { body.start = state.applied.from; body.end = state.applied.to; }
+    if (info.group) {
+        Object.assign(body, { table: "synchronised", group_id: info.group.groupId, participant_ids: info.group.participantIds, expected_group_revision: info.group.revision });
+    } else {
+        Object.assign(body, { table: "independent", source_id: state.tableId, expected_time_reference_revision: info.meta ? info.meta.time_reference_revision : null });
+    }
+    return body;
+}
+
+// ---- Requests --------------------------------------------------------------------------------------------------------------------------------
+
+function wwTpExportUrl(suffix) {
+    return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/table-exports" + (suffix || "");
+}
+
+async function wwTpExportRequest(method, suffix, body, signal) {
+    try {
+        const response = await fetch(wwTpExportUrl(suffix), {
+            method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, signal,
+        });
+        const text = await response.text();
+        if (signal && signal.aborted) return { aborted: true };
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch (error) { /* keep the status */ }
+        if (!response.ok) {
+            const detail = json && json.detail ? json.detail : null;
+            return { ok: false, status: response.status, code: detail && detail.code ? detail.code : null,
+                message: detail && detail.message ? detail.message : "The export request failed (" + response.status + ").",
+                retryAfter: Number(detail && detail.details && detail.details.retry_after_s) || Number(response.headers.get("Retry-After")) || null };
+        }
+        return { ok: true, data: json };
+    } catch (error) {
+        if (signal && signal.aborted) return { aborted: true };
+        if (error && error.name === "AbortError") return { aborted: true };
+        return { ok: false, status: 0, code: null, message: "The server could not be reached.", network: true };
+    }
+}
+
+// ---- The popover -----------------------------------------------------------------------------------------------------------------------------
+
+function wwTpExportEligibility(state, info) {
+    if (!info.meta) return { ok: false, reason: "Available once the table's samples have loaded." };
+    if (state.section.hasAttribute("data-sync-updating")) return { ok: false, reason: "The synchronised table is being updated." };
+    if (info.columnCount === 0) return { ok: false, reason: "Select at least one channel to export." };
+    if (info.calculated) return { ok: false, reason: "This table contains a calculated channel, which cannot be exported yet. Remove it to export the raw channels." };
+    return { ok: true, reason: "" };
+}
+
+function wwTpExportOpen(exp) {
+    const state = exp.state;
+    if (!wwTpExportEligibility(state, wwTpExportBasics(state)).ok) return;
+    exp.scope = state.applied ? "applied" : "entire";
+    exp.open = true;
+    exp.validate.result = null;
+    exp.validate.error = null;
+    wwTpExportRender(exp);
+    wwTpExportValidate(exp);
+    const first = exp.refs.popover.querySelector("input:checked") || exp.refs.go;
+    if (first) first.focus();
+}
+
+function wwTpExportClose(exp, restoreFocus) {
+    if (!exp.open) return;
+    exp.open = false;
+    exp.validate.token += 1;
+    if (exp.validate.controller) { try { exp.validate.controller.abort(); } catch (error) { /* done */ } exp.validate.controller = null; }
+    wwTpExportRender(exp);
+    if (restoreFocus) exp.refs.button.focus();
+}
+
+function wwTpExportOnChange(exp, event) {
+    const role = event.target && event.target.getAttribute && event.target.getAttribute("data-role");
+    if (role === "export-format") exp.format = event.target.value;
+    else if (role === "export-scope") exp.scope = event.target.value;
+    else return;
+    wwTpExportRender(exp);
+    wwTpExportValidate(exp);
+}
+
+// A bounded check of what this export would contain (counts, file name, limits) -- nothing is generated and the popover opens without waiting for it.
+async function wwTpExportValidate(exp) {
+    const state = exp.state;
+    const info = wwTpExportTableInfo(state);
+    const counts = wwTpExportCounts(state, info);
+    if (exp.scope === "applied" && state.applied && counts.applied === 0) { exp.validate.result = null; exp.validate.error = "The applied time range holds no samples, so there is nothing to export."; wwTpExportRender(exp); return; }
+    if (exp.validate.controller) { try { exp.validate.controller.abort(); } catch (error) { /* done */ } }
+    const controller = new AbortController();
+    exp.validate.controller = controller;
+    const token = ++exp.validate.token;
+    exp.validate.pending = true;
+    exp.validate.error = null;
+    wwTpExportRender(exp);
+    const result = await wwTpExportRequest("POST", "/validate", wwTpExportBody(state, info, exp.format, exp.scope), controller.signal);
+    if (!exp.open || token !== exp.validate.token || result.aborted) return;
+    exp.validate.pending = false;
+    exp.validate.controller = null;
+    if (result.ok) { exp.validate.result = result.data; exp.validate.error = null; }
+    else { exp.validate.result = null; exp.validate.error = result.message; }
+    wwTpExportRender(exp);
+}
+
+// ---- Starting, following and downloading ------------------------------------------------------------------------------------------------------
+
+async function wwTpExportGo(exp) {
+    const state = exp.state;
+    if (exp.phase === "starting" || exp.phase === "generating") return;                 // never a duplicate submission
+    const info = wwTpExportTableInfo(state);
+    if (!wwTpExportEligibility(state, info).ok || !exp.validate.result) return;
+    const body = wwTpExportBody(state, info, exp.format, exp.scope);
+    exp.phase = "starting";
+    exp.kind = "info";
+    exp.text = "Starting export…";
+    exp.downloaded = false;
+    wwTpExportClose(exp, false);
+    wwTpExportRender(exp);
+    const result = await wwTpExportRequest("POST", "", body, null);
+    if (!result.ok) {
+        wwTpExportEnd(exp, "error", result.code === "table_export_busy" && result.retryAfter ? result.message + " (try again in about " + result.retryAfter + " s)" : result.message);
+        return;
+    }
+    exp.job = result.data;
+    exp.phase = "generating";
+    exp.failures = 0;
+    wwTpExportPoll(exp, ++exp.pollToken, WW_TP_EXPORT_POLL_MS);
+}
+
+function wwTpExportPoll(exp, token, delay) {
+    exp.pollTimer = setTimeout(async () => {
+        if (token !== exp.pollToken) return;
+        const controller = new AbortController();
+        exp.pollController = controller;
+        const result = await wwTpExportRequest("GET", "/" + encodeURIComponent(exp.job.id), null, controller.signal);
+        if (token !== exp.pollToken) return;
+        if (result.aborted) { wwTpExportEnd(exp, "info", "The export was stopped because the workspace was reset."); return; }
+        if (!result.ok) {
+            if (result.status === 404 || result.status === 410) { wwTpExportEnd(exp, "error", "The export is no longer available. Export again."); return; }
+            exp.failures += 1;
+            if (exp.failures >= WW_TP_EXPORT_MAX_POLL_FAILURES) { wwTpExportEnd(exp, "error", result.message); return; }
+            wwTpExportPoll(exp, token, Math.min(WW_TP_EXPORT_POLL_MAX_MS, delay * 2));
+            return;
+        }
+        exp.failures = 0;
+        exp.job = result.data;
+        const job = result.data;
+        if (job.status === "generating") {
+            wwTpExportRender(exp);
+            wwTpExportPoll(exp, token, Math.min(WW_TP_EXPORT_POLL_MAX_MS, Math.round(delay * 1.2)));
+        } else if (job.status === "ready") {
+            wwTpExportReady(exp);
+        } else {
+            wwTpExportEnd(exp, job.status === "cancelled" ? "info" : "error", job.error_message || ("The export " + job.status + "."));
+        }
+    }, delay);
+}
+
+function wwTpExportReady(exp) {
+    const job = exp.job;
+    if (!exp.live) { wwTpExportDiscard(job.id); return; }                 // nobody can download it any more
+    exp.phase = "ready";
+    exp.kind = "info";
+    exp.ticketUntil = Date.now() + (job.ticket_expires_in_s || 0) * 1000;
+    exp.text = "Export ready: " + job.filename + " (" + job.rows_total.toLocaleString("en-US") + " rows × " + job.columns.toLocaleString("en-US") + " channels). ";
+    wwTpExportTrigger(exp);
+    wwTpExportRender(exp);
+    clearTimeout(exp.expiryTimer);
+    exp.expiryTimer = setTimeout(() => {
+        if (exp.phase === "ready" && exp.job === job) wwTpExportEnd(exp, "info", "The download link expired. Export again to download the file.");
+    }, Math.max(1000, exp.ticketUntil - Date.now()));
+}
+
+// A native browser download of the ticket URL (never a fetch into memory). The server's `Content-Disposition: attachment` names the file.
+function wwTpExportTrigger(exp) {
+    if (!exp.job || !exp.job.download_path) return;
+    const link = document.createElement("a");
+    link.href = apiBaseUrl() + exp.job.download_path;
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    exp.downloaded = true;
+}
+
+function wwTpExportEnd(exp, kind, text) {
+    exp.pollToken += 1;
+    clearTimeout(exp.pollTimer);
+    clearTimeout(exp.expiryTimer);
+    exp.phase = "ended";
+    exp.kind = kind;
+    exp.text = text;
+    exp.job = exp.job && exp.job.status === "ready" ? Object.assign({}, exp.job, { download_path: null }) : exp.job;
+    wwTpExportRender(exp);
+}
+
+async function wwTpExportDiscard(jobId) {
+    try { await wwTpExportRequest("DELETE", "/" + encodeURIComponent(jobId), null, null); } catch (error) { /* the server removes an expired file by itself */ }
+}
+
+function wwTpExportStop(exp) {
+    if (exp.phase !== "generating" || !exp.job) return;
+    exp.text = "Cancelling the export…";
+    wwTpExportRender(exp);
+    wwTpExportRequest("DELETE", "/" + encodeURIComponent(exp.job.id), null, null);   // the next poll reports `cancelled`
+}
+
+function wwTpExportDismiss(exp) {
+    const job = exp.job;
+    const wasReady = exp.phase === "ready";
+    exp.pollToken += 1;
+    clearTimeout(exp.pollTimer);
+    clearTimeout(exp.expiryTimer);
+    exp.phase = "idle";
+    exp.text = "";
+    exp.job = null;
+    if (wasReady && job) wwTpExportDiscard(job.id);                     // the file has been handed to the browser: free the server's copy
+    wwTpExportRender(exp);
+}
+
+// ---- Events from table-time.js -----------------------------------------------------------------------------------------------------------------
+
+function wwTpExportOnClick(state, action) {
+    const exp = wwTpExportStates.get(state.tableId);
+    if (!exp) return false;
+    if (action === "export") { if (exp.open) wwTpExportClose(exp, true); else wwTpExportOpen(exp); }
+    else if (action === "export-go") wwTpExportGo(exp);
+    else if (action === "export-cancel") wwTpExportClose(exp, true);
+    else if (action === "export-download") wwTpExportTrigger(exp);
+    else if (action === "export-stop") wwTpExportStop(exp);
+    else if (action === "export-dismiss") wwTpExportDismiss(exp);
+    else return false;
+    if (action === "export-download") wwTpExportRender(exp);
+    return true;
+}
+
+// Escape closes an open export popover wherever the keyboard focus is: a radio button does not take focus when it is clicked in Safari / WebKit, so the key
+// would otherwise never reach the table's own handler.
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const exp of wwTpExportStates.values()) {
+        if (!exp.open) continue;
+        event.preventDefault();
+        wwTpExportClose(exp, true);
+        return;
+    }
+});
+
+// A click outside an open export popover closes it (one listener for the page).
+document.addEventListener("pointerdown", (event) => {
+    for (const exp of wwTpExportStates.values()) {
+        if (exp.open && !exp.refs.wrap.contains(event.target)) wwTpExportClose(exp, false);
+    }
+});
+
+// Bring the Export button, the popover and the status line in line with the table (called by table-time.js whenever it redraws its controls).
+function wwTpExportSync(state, usable) {
+    const exp = wwTpExportStates.get(state.tableId);
+    if (!exp) return;
+    exp.usable = usable;
+    wwTpExportRender(exp);
+}
+
+function wwTpExportRender(exp) {
+    if (!exp.live) return;
+    const state = exp.state;
+    const refs = exp.refs;
+    const basics = wwTpExportBasics(state);
+    const eligibility = wwTpExportEligibility(state, basics);
+    const counts = wwTpExportCounts(state, basics);
+    const busy = exp.phase === "starting" || exp.phase === "generating";
+    // The table's controls are redrawn on every data event: draw nothing when nothing this file shows has changed.
+    const result = exp.validate.result;
+    const signature = [exp.usable, eligibility.ok, eligibility.reason, busy, exp.open, exp.phase, exp.kind, exp.text, exp.format, exp.scope, !!state.applied, counts.applied, counts.total,
+        exp.job ? exp.job.status + exp.job.rows_written + "/" + exp.job.rows_total : "", result ? result.rows + "x" + result.columns : "", exp.validate.pending, exp.validate.error, exp.downloaded].join("|");
+    if (signature === exp.signature) return;
+    exp.signature = signature;
+    refs.button.disabled = !exp.usable || !eligibility.ok || busy;
+    refs.button.title = busy ? "An export of this table is being generated" : !exp.usable || !eligibility.ok ? (eligibility.reason || "Available once the table's samples have loaded") : "Export this table to CSV or Excel";
+    refs.button.setAttribute("aria-expanded", exp.open ? "true" : "false");
+    if (exp.open && !eligibility.ok) { exp.open = false; }
+    refs.popover.hidden = !exp.open;
+    if (exp.open) {
+        const hasApplied = !!state.applied;
+        if (!hasApplied) exp.scope = "entire";
+        refs.rangeGroup.hidden = !hasApplied;
+        refs.entireLine.hidden = hasApplied;
+        refs.appliedText.textContent = hasApplied ? "Applied time range — " + counts.applied.toLocaleString("en-US") + (counts.applied === 1 ? " row" : " rows") : "";
+        refs.entireText.textContent = "Entire table — " + counts.total.toLocaleString("en-US") + (counts.total === 1 ? " row" : " rows");
+        refs.entireLine.textContent = "Entire table — " + counts.total.toLocaleString("en-US") + (counts.total === 1 ? " row" : " rows");
+        for (const input of refs.popover.querySelectorAll('input[data-role="export-format"]')) input.checked = input.value === exp.format;
+        for (const input of refs.popover.querySelectorAll('input[data-role="export-scope"]')) input.checked = input.value === exp.scope;
+        refs.summary.textContent = result
+            ? result.rows.toLocaleString("en-US") + (result.rows === 1 ? " row" : " rows") + " × " + result.columns.toLocaleString("en-US") + (result.columns === 1 ? " channel" : " channels") + " plus the timestamp"
+            : exp.validate.pending ? "Checking…" : "";
+        refs.hint.textContent = exp.format === "xlsx"
+            ? "Excel keeps about 15 significant digits. Choose CSV when the exact numerical values must be preserved. Timestamps are written as text."
+            : "Values and timestamps are written at full precision.";
+        const error = exp.validate.error;
+        refs.error.hidden = !error;
+        refs.error.textContent = error || "";
+        refs.go.disabled = !result || !!error || exp.validate.pending || busy;
+        refs.go.setAttribute("aria-busy", busy ? "true" : "false");
+    }
+    const showStatus = exp.phase !== "idle";
+    refs.status.hidden = !showStatus;
+    refs.status.setAttribute("data-kind", exp.kind);
+    let text = exp.text;
+    if (exp.phase === "generating" && exp.job) {
+        const total = exp.job.rows_total || 0;
+        const done = exp.job.rows_written || 0;
+        text = "Generating file… " + (total > 0 ? Math.min(100, Math.floor((done * 100) / total)) + "% (" + done.toLocaleString("en-US") + " of " + total.toLocaleString("en-US") + " rows)" : "");
+    }
+    if (exp.phase === "ready") text += exp.downloaded ? "The download was started; if nothing happened, use Download." : "Use Download to save it.";
+    refs.statusText.textContent = text;
+    refs.download.hidden = exp.phase !== "ready";
+    refs.stop.hidden = exp.phase !== "generating";
+    refs.dismiss.hidden = exp.phase === "starting" || exp.phase === "generating" || exp.phase === "idle";
+    state.section.setAttribute("data-export-phase", exp.phase);
+}

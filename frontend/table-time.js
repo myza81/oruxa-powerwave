@@ -1,4 +1,4 @@
-// Per-table time controls (Table Page Redesign, Slice S4): From / To / Apply / Reset, Go to Time and the (disabled) Export of ONE table.
+// Per-table time controls (Table Page Redesign, Slice S4): From / To / Apply / Reset, Go to Time and Export of ONE table (the export itself is table-export.js, S6).
 //
 // A classic script loaded by index.html after table-grid.js and before table-workspace.js, which puts one toolbar into every table container
 // (wwTpTimeToolbarHtml) and calls wwTpTimeAttach / wwTpTimeDetach with the container's lifecycle. Owner decision (DEC-221 Amendment 5): every
@@ -157,7 +157,8 @@ function wwTpTimeToolbarHtml() {
         '<button type="button" data-action="goto-cancel">Cancel</button>' +
         '<p class="ww-tp-goto-error" data-role="goto-error" role="alert" hidden></p>' +
         '</div></div>' +
-        '<button type="button" data-action="export" title="Export is not available yet" disabled>Export</button>' +
+        wwTpExportButtonHtml() +
+        wwTpExportStatusHtml() +
         '</div>' +
         '<div class="ww-tp-table-note" data-role="note" role="status" aria-live="polite" hidden></div>';
 }
@@ -172,7 +173,7 @@ function wwTpTimeNewState(tableId, section) {
             from: ref("from"), to: ref("to"), note: ref("note"), gotoInput: ref("goto-input"), gotoLabel: ref("goto-label"),
             gotoError: ref("goto-error"), popover: section.querySelector(".ww-tp-goto"),
             apply: section.querySelector('[data-action="apply"]'), reset: section.querySelector('[data-action="reset"]'),
-            goto: section.querySelector('[data-action="goto"]'), export: section.querySelector('[data-action="export"]'),
+            goto: section.querySelector('[data-action="goto"]'),
         },
         meta: null,                        // the table-window `time` block this state last saw (identity = one revision of one recording)
         zone: null,                        // the display timezone the texts were last drawn in
@@ -220,6 +221,7 @@ function wwTpTimeAttach(section, tableId) {
     section.addEventListener("input", (event) => wwTpTimeOnInput(state, event));
     section.addEventListener("keydown", (event) => wwTpTimeOnKey(state, event));
     state.unsubscribe = wwTpDataSubscribe((event) => wwTpTimeOnData(state, event));
+    wwTpExportAttach(state);          // S6: the table's export (popover, status line); it reads this state and never changes it
     wwTpTimeSync(state);
     return state;
 }
@@ -230,6 +232,7 @@ function wwTpTimeDetach(tableId) {
     state.live = false;
     for (const key of Object.keys(state.controllers)) if (state.controllers[key]) { try { state.controllers[key].abort(); } catch (error) { /* done */ } }
     if (state.unsubscribe) state.unsubscribe();
+    wwTpExportDetach(tableId);
     wwTpTimeStates.delete(tableId);
 }
 
@@ -259,6 +262,7 @@ function wwTpTimeOnClick(state, event) {
     const button = event.target.closest && event.target.closest("[data-action]");
     if (!button || button.disabled || !state.section.contains(button)) return;
     const action = button.getAttribute("data-action");
+    if (action.startsWith("export")) { wwTpExportOnClick(state, action); return; }
     if (action === "apply") wwTpTimeApply(state);
     else if (action === "reset") wwTpTimeReset(state);
     else if (action === "goto") { if (state.refs.popover.hidden) wwTpTimeOpenGoto(state); else wwTpTimeCloseGoto(state, true); }
@@ -635,7 +639,7 @@ function wwTpTimeSync(state, options) {
     refs.reset.title = state.applied ? "Show the complete recording again" : state.dirty ? "Discard the typed times" : "No time range is applied";
     refs.goto.disabled = !usable;
     refs.goto.title = usable ? "Scroll this table to the sample nearest a time" : "Available once the table's samples have loaded";
-    refs.export.disabled = true;
+    wwTpExportSync(state, usable);                                                  // S6: Export is available once the table's samples have loaded
 
     const note = wwTpTimeNote(state, meta);
     refs.note.hidden = !note;

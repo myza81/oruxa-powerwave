@@ -1643,7 +1643,8 @@ class TableExportBusyError(TableExportError):
     code = "table_export_busy"
 
     def __init__(self, message: str, *, retry_after_s: int = 10, details: dict | None = None) -> None:
-        super().__init__(message, details=details)
+        # also in the body: a cross-origin browser cannot read the `Retry-After` header (it is not a CORS-exposed header), but it can read this
+        super().__init__(message, details={**(details or {}), "retry_after_s": retry_after_s})
         self.retry_after_s = retry_after_s
 
 

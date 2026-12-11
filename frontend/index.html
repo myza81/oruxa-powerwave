@@ -70135,6 +70135,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Table time controls (Table Page Redesign S4): each table's own From / To / Apply / Reset, Go to Time and Export. Builds the toolbar
          markup table-workspace.js puts into every container, so it must load before table-workspace.js and after table-grid.js. -->
     <script src="table-time.js"></script>
+    <!-- Per-table export (Table Page Redesign S6): the Export popover, request, status and native download. table-time.js builds its markup and calls it,
+         so it loads after table-time.js (function declarations are hoisted across classic scripts at call time) and before table-workspace.js. -->
+    <script src="table-export.js"></script>
     <!-- Synchronised tables (S5b): global Synchronise mode, group preparation and request coordination. Draws nothing itself; table-workspace.js draws
          what it decides, so it loads before table-workspace.js and after table-time.js. -->
     <script src="table-sync.js"></script>

@@ -483,6 +483,25 @@ class TestSynchronisedCsv:
             assert job["status"] == "ready" and job["rows_total"] == rows
 
 
+class TestSynchronisedTimeOfDay:
+    def test_a_time_of_day_group_crossing_midnight_keeps_an_unambiguous_chronological_key(self, client):
+        hour = 3600 * NS_PER_SECOND
+        a_keys = [23 * hour + 50 * 60 * NS_PER_SECOND + i * 5 * 60 * NS_PER_SECOND for i in range(5)]               # 23:50, 23:55, 00:00 (next day), 00:05, 00:10
+        b_keys = [23 * hour + 52 * 60 * NS_PER_SECOND + i * 5 * 60 * NS_PER_SECOND for i in range(4)]               # 23:52, 23:57, 00:02, 00:07
+        add(client, "A", a_keys, kind="time_of_day", analog={"VA": np.arange(5.0)})
+        add(client, "B", b_keys, kind="time_of_day", analog={"VA": np.arange(4.0) + 100})
+        revision = prepared_revision(client)
+        job = run_export(client, synchronised("A", ["A", "B"], cols(("A", "analog", "VA"), ("B", "analog", "VA")), expected_group_revision=revision))
+        rows = read_csv(download(client, job))
+        union = sorted(set(a_keys) | set(b_keys))
+        assert rows[0][0] == "Time of day (no calendar date; D0 is the recording's reference day)"
+        assert [parse_time_of_day(r[0]) for r in rows[1:]] == union                                                  # unwrapped, strictly increasing, every key exact
+        assert [r[0] for r in rows[1:4]] == ["D0 23:50:00", "D0 23:52:00", "D0 23:55:00"]
+        assert rows[5][0].startswith("D1 00:00:00") and not any(r[0][0] in "=+-@" for r in rows[1:])
+        assert len({r[0] for r in rows[1:]}) == len(union)                                                           # a repeated clock time is not a repeated key
+        assert [r[1] for r in rows[1:4]] == ["0", "", "1"] and [r[2] for r in rows[1:4]] == ["", "100", ""]
+
+
 # ======================================================================================================================================================
 # XLSX
 # ======================================================================================================================================================
