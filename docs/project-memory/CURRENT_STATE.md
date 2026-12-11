@@ -9,7 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S5 COMPLETE and OWNER UAT ACCEPTED (2026-12-11); S6-0 readiness (export) in progress, no S6 code
+## Table Page Redesign — S6 per-table export implemented LOCALLY (2026-12-11); awaiting owner acceptance and DEV publication authorisation
+
+[DECISION] The owner accepted S6-0 and approved E-1 to E-5 as amended ([DEC-221 Amendment 20](DECISIONS.md)); S6-1 to S6-3 were authorised locally. [DONE] Branch `feature/table-s6-export-20261211`: backend (`table_export_service.py`, `table_export_format.py`, `table_exports.py`, `TableExportLimits`), frontend (`table-export.js`, the Export popover and status line, `wwTpGridLogicalColumns`), tests (84 new backend tests (31 formatter, 53 service and API), 9 static guards, 10 browser specs on Chromium, Firefox and WebKit) and the record [TABLE_PAGE_REDESIGN_S6_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_2026-12-11.md). CSV and Excel; independent and synchronised tables; applied range or entire table; lossless canonical timestamps; completed file + short-lived ticket + native download; bounded, one-at-a-time generation; provisional DEV limits below the owner's ceilings (CSV 20,000,000 and XLSX 4,000,000 data cells).
+[OPEN] **Not established locally (DEV UAT / deployment verification):** real Microsoft Excel behaviour, the DEV proxy's streaming and timeouts, DEV VPS capacity. Production sizing is a separate mandatory activity. Integration of S3 to S6 into `main` remains a separate gated step.
+[NEXT] Owner review and acceptance, then a separate DEV publication authorisation. Not authorised: push, merge, deployment, S7 to S9, calculated-channel export, legacy Table retirement.
+
+## Table Page Redesign — S5 COMPLETE and OWNER UAT ACCEPTED (2026-12-11); S6-0 readiness (export) completed and accepted
 
 [DECISION] The owner completed hands-on UAT of the S5 build on DEV and confirmed that UAT passes ([DEC-221 Amendment 19](DECISIONS.md#amendment-19-2026-12-11-s5-complete-and-owner-uat-accepted-s6-0-readiness-and-design-assessment-only-authorised)). Accepted deployed candidate: `uat/dev-table-s5-20261211` @ `f91e898`; accepted S5c source `a60a48b`; `backend/app` `56a2dda6addf7089c3fb73415a17162577b5eafc`, `frontend/` `9ca24813be48f029354f865ad70692ef3739af1c`. No individual UAT results were supplied and none are recorded. All accepted watch items and technical debt are preserved ([closure record, section 21](TABLE_PAGE_REDESIGN_S5C_CLOSURE_2026-12-10.md#21-owner-hands-on-uat-acceptance-2026-12-11)).
 [DONE] Preserved: the published UAT branch at `f91e898`; the S4 rollback branch `uat/dev-table-s4-20261206` at `4db7cd9` (rollback = Deploy Powerwave on that ref, never `main`); `main` (`930c782`), PROD, IC01, IC03, Timestamp Display Standardisation.

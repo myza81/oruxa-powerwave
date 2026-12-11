@@ -8,7 +8,19 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-11** — Table Page Redesign S5 owner UAT acceptance and S6-0 readiness (first section below); earlier the same day: S5 final acceptance, DEV publication and deployment record; previously **2026-12-10** — Table Page Redesign S5c-6 final optimisation and closure (first section below); earlier the same day: S5c hardening; previously **2026-12-06** — Table Page Redesign Slice S4 implemented locally (first section below); earlier the same day: publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-11** — Table Page Redesign S6 per-table export implemented locally (first section below); earlier the same day: S5 owner UAT acceptance and S6-0 readiness; earlier the same day: S5 final acceptance, DEV publication and deployment record; previously **2026-12-10** — Table Page Redesign S5c-6 final optimisation and closure (first section below); earlier the same day: S5c hardening; previously **2026-12-06** — Table Page Redesign Slice S4 implemented locally (first section below); earlier the same day: publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+
+---
+
+## Table Page Redesign — S6 per-table export implemented locally (2026-12-11)
+
+[DECISION] S6-0 accepted COMPLETE; E-1 to E-5 approved as amended ([DEC-221 Amendment 20](DECISIONS.md)); S6-1 to S6-3 authorised for local implementation and targeted validation.
+
+- [DONE] Branch `feature/table-s6-export-20261211` (worktree `oruxa-powerwave-table-s6`): decisions commit, backend commit, frontend commit and the validation / documentation commit; the record is [TABLE_PAGE_REDESIGN_S6_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_2026-12-11.md) (architecture and feasibility, file structure, timestamps, precision, limits, tickets, validation, performance, risks).
+- [DONE] Verified locally: the exported files equal the native data cell by cell (CSV and XLSX parsed back by independent readers; timestamps reconstruct the canonical keys); 2,349 number golden vectors from the real `table-format.js`; O3 reuse with zero rebuilds; lifecycle aborts; tickets; limits; Chromium, Firefox and WebKit native downloads.
+- [OPEN] Real Microsoft Excel, the DEV proxy and the DEV VPS capacity are DEV UAT items (record section 13). Excel keeps about 15 significant digits: CSV is the lossless format.
+- [NEXT] Owner review; a separate DEV publication authorisation (not given). Nothing is pushed, merged or deployed.
+- Preserved: `uat/dev-table-s5-20261211` @ `f91e898`; rollback branch `uat/dev-table-s4-20261206` @ `4db7cd9` (rollback = Deploy Powerwave on that ref, `target=dev`, never `main`); `main`; PROD; IC01; IC03; Timestamp Display Standardisation.
 
 ---
 
