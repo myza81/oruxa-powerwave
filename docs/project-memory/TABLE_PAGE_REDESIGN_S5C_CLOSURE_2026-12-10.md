@@ -451,3 +451,13 @@ DEV was on `4db7cd9` before this deployment. **Rollback = Deploy Powerwave dispa
 ### 20.4 Status
 
 The project is at **S5 owner hands-on UAT**. Watch items are those of section 19 and the owner UAT checklist of the deployment report: final-row visibility on a table above about 363,000 rows; Apply, Reset and Go to Time (independent and synchronised); Synchronise / Unsynchronise; wide-table horizontal scrolling on a real display; Table / Waveform navigation and workspace reset; Firefox and WebKit by hand; a long-session heap watch. Not started and not authorised: S6 to S9, retirement of the legacy Table, further optimisation, merge to `main`, PROD, further pushes. Awaiting the owner's UAT findings.
+
+## 21. Owner hands-on UAT acceptance (2026-12-11)
+
+The owner completed hands-on UAT of the S5 build on DEV and **confirmed that UAT passes**; S5 is recorded as **COMPLETE and OWNER UAT ACCEPTED** (DEC-221 Amendment 19). Accepted deployed candidate: branch `uat/dev-table-s5-20261211` at `f91e898`; accepted S5c source `a60a48b`; `backend/app` `56a2dda6addf7089c3fb73415a17162577b5eafc`; `frontend/` `9ca24813be48f029354f865ad70692ef3739af1c`.
+
+* **What is and is not recorded.** This section records the owner's overall confirmation. The owner supplied no individual UAT measurements or per-item results, so none is recorded or inferred. Section 20.2 stays as the history of the deployment-time verification: it lists the browser interaction checks that the verification machine could not perform; the owner's hands-on UAT is the verification of that kind. No item of the section 20.2 list is marked individually as passed here.
+* **Preserved watch items and accepted technical debt** are those of sections 18.11 and 19, unchanged. No further S5 optimisation or regression is required.
+* **Preserved references.** The published UAT branch stays at `f91e898`; the S4 rollback branch `uat/dev-table-s4-20261206` stays at `4db7cd9` (rollback is Deploy Powerwave on that ref, `target=dev`, not `main`); `main`, PROD, IC01, IC03 and Timestamp Display Standardisation are untouched.
+* **Integration is a separate, gated step (`[OPEN]`, not performed).** `main` is `930c782` and contains none of S3 to S5. A merge to `main` auto-deploys DEV and would overwrite the accepted UAT build; PROD requires production sizing first; the IC01 reconciliation (DECISIONS O-12) is pending. Nothing has been merged, pushed or deployed by this acceptance.
+* **Next.** S6 (per-table export) readiness and design assessment only: [TABLE_PAGE_REDESIGN_S6_0_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_0_2026-12-11.md), on the separate S6 branch.

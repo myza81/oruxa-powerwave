@@ -487,6 +487,8 @@ additive windowed API (**gate O-3/O-4/O-5/O-10**; contract kind-agnostic `raw|ca
 interactions → S8 calculated channels (additive full-resolution endpoint; channel-level provenance only) → S9 hardening and
 final UAT.
 
+**Status as of 2026-12-11 (added by the S5 acceptance, DEC-221 Amendment 19).** S1 to S5 are built and owner-accepted: S3 (owner UAT passed, DEC-221 Amendment 5), S4 (owner acceptance recorded), S5 synchronised tables (S5a-1, S5b, S5c: accepted COMPLETE at `a60a48b`; owner hands-on UAT of the DEV build confirmed as passed on 2026-12-11; deployed candidate `uat/dev-table-s5-20261211` @ `f91e898`). The "BUILT locally" wording of the slice labels above is the original record and is superseded by this note. **S6 export is at S6-0 (readiness and design assessment only):** the design decisions are `[PROPOSAL]` / `[OPEN]` in [TABLE_PAGE_REDESIGN_S6_0_2026-12-11.md](TABLE_PAGE_REDESIGN_S6_0_2026-12-11.md); the per-table Export button stays disabled until S6 is implemented; the approved export requirements of sections 4, 6.5 and 8.2 (full precision, O-3 tokens, streaming, no whole-table buffering) remain binding.
+
 ## 15. S3 data service contract [FACT, as built 2026-12-05; the parameters marked PROPOSAL are implementation choices]
 
 Additive; the existing `GET /api/v1/workspaces/{workspace_id}/sources/{source_id}/table` (Canonical Table View and Split View, including `center_time`) is not read, called or
