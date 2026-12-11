@@ -20,6 +20,11 @@
 // being generated -- scrolling, another channel, another range, another timezone, another page, Unsynchronise or removing the table's last channel -- do not
 // touch the request already sent: the backend holds its own snapshot, and when the file is ready it is downloaded even though its table is no longer on screen
 // (the user asked for it). Removing a participating recording or resetting the workspace aborts the backend job, which this file then reports.
+//
+// Workspace binding: every export remembers the workspace it was requested in and builds every later request (status, cancel, dismiss) from THAT id, never from
+// whichever workspace is current. "Start new workspace" rotates the id; an export that still follows its old workspace afterwards (a poll timer, a request that was
+// in flight, an expiry timer) stops silently -- it neither asks the new workspace about a job that is not there nor shows a message, a Download button or a download
+// in it. The backend has already aborted or removed that export and invalidated its ticket (the workspace reset hook).
 
 const WW_TP_EXPORT_POLL_MS = 500;
 const WW_TP_EXPORT_POLL_MAX_MS = 1500;
@@ -113,7 +118,7 @@ function wwTpExportRehome(kind, text) {
 function wwTpExportSnapshot(tableId) {
     const exp = wwTpExportStates.get(tableId);
     if (!exp) return null;
-    return { phase: exp.phase, open: exp.open, format: exp.format, scope: exp.scope, text: exp.text, kind: exp.kind, job: exp.job ? { id: exp.job.id, status: exp.job.status, rows_written: exp.job.rows_written, rows_total: exp.job.rows_total } : null,
+    return { phase: exp.phase, workspaceId: exp.workspaceId || null, open: exp.open, format: exp.format, scope: exp.scope, text: exp.text, kind: exp.kind, job: exp.job ? { id: exp.job.id, status: exp.job.status, rows_written: exp.job.rows_written, rows_total: exp.job.rows_total } : null,
         validate: exp.validate.result, error: exp.validate.error, downloaded: exp.downloaded };
 }
 
@@ -169,13 +174,18 @@ function wwTpExportBody(state, info, format, scope) {
 
 // ---- Requests --------------------------------------------------------------------------------------------------------------------------------
 
-function wwTpExportUrl(suffix) {
-    return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/table-exports" + (suffix || "");
+function wwTpExportUrl(suffix, workspaceId) {
+    return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId || currentWorkspaceId()) + "/table-exports" + (suffix || "");
 }
 
-async function wwTpExportRequest(method, suffix, body, signal) {
+// True once the workspace the export was requested in is no longer the current one ("Start new workspace" happened).
+function wwTpExportStale(exp) {
+    return !!exp.workspaceId && exp.workspaceId !== currentWorkspaceId();
+}
+
+async function wwTpExportRequest(method, suffix, body, signal, workspaceId) {
     try {
-        const response = await fetch(wwTpExportUrl(suffix), {
+        const response = await fetch(wwTpExportUrl(suffix, workspaceId), {
             method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, signal,
         });
         const text = await response.text();
@@ -267,13 +277,19 @@ async function wwTpExportGo(exp) {
     const info = wwTpExportTableInfo(state);
     if (!wwTpExportEligibility(state, info).ok || !exp.validate.result) return;
     const body = wwTpExportBody(state, info, exp.format, exp.scope);
+    exp.workspaceId = currentWorkspaceId();
     exp.phase = "starting";
     exp.kind = "info";
     exp.text = "Starting export…";
     exp.downloaded = false;
     wwTpExportClose(exp, false);
     wwTpExportRender(exp);
-    const result = await wwTpExportRequest("POST", "", body, null);
+    const result = await wwTpExportRequest("POST", "", body, null, exp.workspaceId);
+    if (wwTpExportStale(exp)) {                                                          // the workspace was replaced while the request was in flight
+        if (result.ok && result.data && result.data.id) wwTpExportDiscard(result.data.id, exp.workspaceId);
+        wwTpExportEnd(exp, "info", "");
+        return;
+    }
     if (!result.ok) {
         wwTpExportEnd(exp, "error", result.code === "table_export_busy" && result.retryAfter ? result.message + " (try again in about " + result.retryAfter + " s)" : result.message);
         return;
@@ -287,10 +303,12 @@ async function wwTpExportGo(exp) {
 function wwTpExportPoll(exp, token, delay) {
     exp.pollTimer = setTimeout(async () => {
         if (token !== exp.pollToken) return;
+        if (wwTpExportStale(exp)) { wwTpExportEnd(exp, "info", ""); return; }
         const controller = new AbortController();
         exp.pollController = controller;
-        const result = await wwTpExportRequest("GET", "/" + encodeURIComponent(exp.job.id), null, controller.signal);
+        const result = await wwTpExportRequest("GET", "/" + encodeURIComponent(exp.job.id), null, controller.signal, exp.workspaceId);
         if (token !== exp.pollToken) return;
+        if (wwTpExportStale(exp)) { wwTpExportEnd(exp, "info", ""); return; }
         if (result.aborted) { wwTpExportEnd(exp, "info", "The export was stopped because the workspace was reset."); return; }
         if (!result.ok) {
             if (result.status === 404 || result.status === 410) { wwTpExportEnd(exp, "error", "The export is no longer available. Export again."); return; }
@@ -315,6 +333,7 @@ function wwTpExportPoll(exp, token, delay) {
 
 function wwTpExportReady(exp) {
     const job = exp.job;
+    if (wwTpExportStale(exp)) { wwTpExportEnd(exp, "info", ""); return; }                // never a download in a replaced workspace
     if (!exp.live) {                                                       // its table is gone, the file is not: deliver what was asked for
         wwTpExportTrigger(exp);
         wwTpExportRehome("info", "Export ready: " + job.filename + ". The download was started.");
@@ -328,6 +347,7 @@ function wwTpExportReady(exp) {
     wwTpExportRender(exp);
     clearTimeout(exp.expiryTimer);
     exp.expiryTimer = setTimeout(() => {
+        if (wwTpExportStale(exp)) { wwTpExportEnd(exp, "info", ""); return; }
         if (exp.phase === "ready" && exp.job === job) wwTpExportEnd(exp, "info", "The download link expired. Export again to download the file.");
     }, Math.max(1000, exp.ticketUntil - Date.now()));
 }
@@ -357,6 +377,13 @@ function wwTpExportDownloadsLeft(exp) {
 }
 
 function wwTpExportEnd(exp, kind, text) {
+    if (wwTpExportStale(exp)) {                                                         // an export of a replaced workspace: stop quietly, show nothing anywhere
+        exp.pollToken += 1;
+        clearTimeout(exp.pollTimer);
+        clearTimeout(exp.expiryTimer);
+        if (exp.live) { exp.phase = "idle"; exp.text = ""; exp.job = null; wwTpExportRender(exp); }
+        return;
+    }
     if (!exp.live) { exp.pollToken += 1; clearTimeout(exp.pollTimer); clearTimeout(exp.expiryTimer); wwTpExportRehome(kind, text); return; }
     exp.pollToken += 1;
     clearTimeout(exp.pollTimer);
@@ -368,15 +395,15 @@ function wwTpExportEnd(exp, kind, text) {
     wwTpExportRender(exp);
 }
 
-async function wwTpExportDiscard(jobId) {
-    try { await wwTpExportRequest("DELETE", "/" + encodeURIComponent(jobId), null, null); } catch (error) { /* the server removes an expired file by itself */ }
+async function wwTpExportDiscard(jobId, workspaceId) {
+    try { await wwTpExportRequest("DELETE", "/" + encodeURIComponent(jobId), null, null, workspaceId); } catch (error) { /* the server removes an expired file by itself */ }
 }
 
 function wwTpExportStop(exp) {
     if (exp.phase !== "generating" || !exp.job) return;
     exp.text = "Cancelling the export…";
     wwTpExportRender(exp);
-    wwTpExportRequest("DELETE", "/" + encodeURIComponent(exp.job.id), null, null);   // the next poll reports `cancelled`
+    wwTpExportRequest("DELETE", "/" + encodeURIComponent(exp.job.id), null, null, exp.workspaceId);   // the next poll reports `cancelled`
 }
 
 function wwTpExportDismiss(exp) {
@@ -388,7 +415,7 @@ function wwTpExportDismiss(exp) {
     exp.phase = "idle";
     exp.text = "";
     exp.job = null;
-    if (wasReady && job) wwTpExportDiscard(job.id);                     // the file has been handed to the browser: free the server's copy
+    if (wasReady && job) wwTpExportDiscard(job.id, exp.workspaceId);                     // the file has been handed to the browser: free the server's copy
     wwTpExportRender(exp);
 }
 
@@ -483,7 +510,10 @@ function wwTpExportRender(exp) {
     if (exp.phase === "generating" && exp.job) {
         const total = exp.job.rows_total || 0;
         const done = exp.job.rows_written || 0;
-        text = "Generating file… " + (total > 0 ? Math.min(100, Math.floor((done * 100) / total)) + "% (" + done.toLocaleString("en-US") + " of " + total.toLocaleString("en-US") + " rows)" : "");
+        // Every row has been written but the file is not complete: an Excel workbook is compressed and saved only now. An indeterminate message, never "100 %",
+        // and never "ready" -- that is only said once the server reports the finished file.
+        if (total > 0 && done >= total) text = "Finalising " + (exp.job.format === "xlsx" ? "Excel" : "CSV") + " file…";
+        else text = "Generating file… " + (total > 0 ? Math.floor((done * 100) / total) + "% (" + done.toLocaleString("en-US") + " of " + total.toLocaleString("en-US") + " rows)" : "");
     }
     if (exp.phase === "ready") {
         text += !wwTpExportDownloadsLeft(exp) ? "The download was started; the link has been used as often as allowed, so export again to get another copy."

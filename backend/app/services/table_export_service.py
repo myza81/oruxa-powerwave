@@ -111,6 +111,37 @@ from app.services.workspace_session import page_session_id
 
 logger = logging.getLogger(__name__)
 
+
+# ---- the ticket in the application's access log ------------------------------------------------------------------------------------
+
+_TICKET_IN_PATH = re.compile(r"(/table-exports/downloads/)[^/?#\s\"]+")
+
+
+def redact_download_ticket(text: str) -> str:
+    """A download ticket is a bearer credential carried in the URL path (a navigation cannot carry a header), so the request line that uvicorn's access log
+    writes would contain it for as long as the log is kept. The ticket is replaced by a fixed marker; the rest of the path is untouched."""
+    return _TICKET_IN_PATH.sub(r"\1<redacted>", text)
+
+
+class TicketRedactionFilter(logging.Filter):
+    """Rewrites the request path of uvicorn's access records (`record.args == (client, method, full_path, http_version, status)`; the tuple keeps its shape, which
+    `uvicorn.logging.AccessFormatter` unpacks) and any pre-formatted message, so no handler of the logger ever sees a ticket."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(redact_download_ticket(a) if isinstance(a, str) else a for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = redact_download_ticket(record.msg)
+        return True
+
+
+def install_access_log_redaction() -> None:
+    """Idempotent; called by `create_app`. uvicorn's access log is on by default (`backend/Dockerfile` does not disable it)."""
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, TicketRedactionFilter) for f in access_logger.filters):
+        access_logger.addFilter(TicketRedactionFilter())
+
+
 FORMAT_CSV = "csv"
 FORMAT_XLSX = "xlsx"
 SCOPE_APPLIED = "applied"
@@ -814,6 +845,35 @@ class TableExportRuntime:
         if self._clock() - started > self.limits.generation_timeout_s:
             raise TableExportResourceLimitError("The export took longer than the time allowed on this server and was stopped.")
 
+    def _account_actual_bytes(self, job: ExportJob) -> None:
+        """The reservation made at admission is an ESTIMATE (bytes per cell); this makes the storage budget a mechanism rather than a heuristic. Before every chunk
+        the bytes really on disk for this job (the part file and, for XLSX, openpyxl's temporary sheet XML) are added to the accounting: the reservation never
+        stays below them, and an export that has grown past the budget -- or into the free-disk reserve -- stops, removes its directory and publishes no file.
+        An XLSX is projected with the workbook it has yet to zip, so the peak of its final save is inside the check."""
+        assert job.directory is not None
+        actual = 0
+        try:
+            actual = sum(entry.stat().st_size for entry in job.directory.iterdir() if entry.is_file())
+        except OSError:
+            pass
+        if job.plan.spec.fmt == FORMAT_XLSX:
+            actual += job.plan.cell_count * self.limits.xlsx_final_bytes_per_cell
+        with self._lock:
+            if actual > job.reserved:
+                job.reserved = actual
+            over_budget = self._retained_bytes() > self.limits.storage_budget_bytes
+        if over_budget:
+            raise TableExportResourceLimitError(
+                f"The export has grown beyond the {self.limits.storage_budget_mb:,} MiB of export storage allowed on this server and was stopped; no file was produced. "
+                "Apply a shorter time range or select fewer channels.", details={"actual_bytes": actual, "storage_budget_bytes": self.limits.storage_budget_bytes})
+        try:
+            free = shutil.disk_usage(self.root).free
+        except OSError:
+            return
+        if free < self.limits.min_free_disk_bytes:
+            raise TableExportResourceLimitError("The server is running out of disk space; the export was stopped and no file was produced.",
+                                                details={"actual_bytes": actual})
+
     def _generate(self, job: ExportJob, registry: WorkspaceRegistry, sync_runtime: TableSyncRuntime) -> None:
         plan = job.plan
         page_session_id.set(job.page_session)
@@ -832,6 +892,7 @@ class TableExportRuntime:
             def before_chunk() -> None:
                 nonlocal chunk_index
                 self._check_live(job, started)
+                self._account_actual_bytes(job)
                 if self.chunk_hook is not None:
                     self.chunk_hook(job, chunk_index)
                 chunk_index += 1
@@ -843,6 +904,7 @@ class TableExportRuntime:
                 with self._lock:
                     job.rows_written = writer.rows
             self._check_live(job, started)
+            self._account_actual_bytes(job)
             writer.close()
             if writer.rows != plan.row_count:
                 raise TableExportInvalidatedError("The export did not read every requested row; no file was produced.")

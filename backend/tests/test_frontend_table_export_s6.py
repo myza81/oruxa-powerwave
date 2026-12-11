@@ -104,3 +104,32 @@ def test_a_removed_table_does_not_cancel_or_discard_an_export() -> None:
     ready = code[code.index("function wwTpExportReady("): code.index("function wwTpExportNavigate(")]
     assert "if (!exp.live)" in ready and "wwTpExportTrigger(exp)" in ready.split("exp.phase = \"ready\"")[0], "a file whose table is gone is still delivered"
     assert "wwTpExportDiscard(" not in ready, "only an explicit Dismiss frees the server's copy"
+
+
+def test_every_export_request_after_the_start_is_bound_to_the_workspace_it_was_requested_in() -> None:
+    """"Start new workspace" rotates the id. A poll, a cancel, a dismiss or an expiry timer that still follows the old export must not ask the NEW workspace (a
+    404 there was shown as a message in the new workspace's table), must not show anything and must not download."""
+    code = _code(EXPORT_JS)
+    assert code.count("exp.workspaceId = currentWorkspaceId()") == 1, "taken once, when Export is confirmed"
+    url = code[code.index("function wwTpExportUrl("): code.index("function wwTpExportStale(")]
+    assert "workspaceId || currentWorkspaceId()" in url
+    for call in ('wwTpExportRequest("POST", "", body, null, exp.workspaceId)', 'null, controller.signal, exp.workspaceId)', 'null, null, exp.workspaceId)',
+                 "wwTpExportDiscard(job.id, exp.workspaceId)"):
+        assert call in code, call
+    assert "wwTpExportRequest(\"DELETE\", \"/\" + encodeURIComponent(jobId), null, null, workspaceId)" in code
+    poll = code[code.index("function wwTpExportPoll("): code.index("function wwTpExportReady(")]
+    assert poll.count("wwTpExportStale(exp)") == 2, "before the request and after it"
+    ready = code[code.index("function wwTpExportReady("): code.index("function wwTpExportNavigate(")]
+    assert ready.index("wwTpExportStale(exp)") < ready.index("wwTpExportTrigger(exp)"), "never a download in a replaced workspace"
+    assert "if (wwTpExportStale(exp)) { wwTpExportEnd(exp, \"info\", \"\"); return; }" in ready.split("exp.expiryTimer = setTimeout")[1], "the expiry timer"
+    end = code[code.index("function wwTpExportEnd("): code.index("async function wwTpExportDiscard(")]
+    assert end.index("wwTpExportStale(exp)") < end.index("wwTpExportRehome(kind, text)"), "a stale end is never re-homed into a table of the new workspace"
+
+
+def test_the_status_says_finalising_once_every_row_is_written_and_never_a_percentage_of_one_hundred() -> None:
+    code = _code(EXPORT_JS)
+    render = code[code.index("function wwTpExportRender("):]
+    assert 'text = "Finalising " + (exp.job.format === "xlsx" ? "Excel" : "CSV") + " file…"' in render
+    assert "done >= total" in render and "Math.min(100" not in render, "100 % is never shown for a file that is not finished"
+    assert render.index("Finalising") < render.index("Generating file…"), "the finalising message takes precedence once all rows are written"
+    assert "Export ready" in code and code.count('exp.phase = "ready"') == 1, "ready is only ever entered from the server's `ready` status"

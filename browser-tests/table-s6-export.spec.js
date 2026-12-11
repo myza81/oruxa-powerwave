@@ -375,3 +375,204 @@ test.describe("Wide table and synchronised table", () => {
     await expect(page.locator(".ww-tp-export-status:not([hidden])")).toContainText("Export ready");           // reported in a table that is still on screen
   });
 });
+
+// ---- S6 closure: the status while a workbook is finalised, the app's own "Start new workspace", presentation-only removal -----------------------------------------
+
+const LONG = { station: "STN_L", date: "06/03/2026", clock: "10:07:00.000000", file: "long", rateHz: 20000, durationS: 20 };       // 400,001 rows: a workbook that takes a while
+
+// The app's own reset. The old "Start new workspace" button no longer exists (UX-3), but the function the dialog calls and the dialog itself do: this confirms,
+// then waits for the DELETE of the old workspace and for the identity to be replaced.
+async function startNewWorkspaceThroughDialog(page) {
+  const oldId = await page.evaluate(() => currentWorkspaceId());
+  await page.evaluate(() => startNewWorkspace());
+  await expect(page.locator("#newWorkspaceConfirmOverlay")).toBeVisible();
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === "/api/v1/workspaces/" + oldId);
+  await page.locator("#newWorkspaceConfirmStartBtn").click();
+  expect([200, 204]).toContain((await deleted).status());
+  await expect.poll(() => page.evaluate(() => currentWorkspaceId())).not.toBe(oldId);
+  return oldId;
+}
+
+async function reopenTableInNewWorkspace(page, item = H.SHORT) {
+  await page.locator("#mainNavRecordingDetailsBtn").click();
+  await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item")).toHaveCount(0);                      // the old workspace's recordings are gone before the new one is counted
+  await H.upload(page, item);
+  await page.locator("#mainNavTablePageBtn").click();
+  await expect(page.locator("#pageTable")).toBeVisible();
+  await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
+  await H.activate(page, ["V1", "I1"]);
+  await H.waitLoaded(page);
+}
+
+function trackExportRequests(page) {
+  const seen = { urls: [], session: null };
+  page.on("request", (request) => {
+    if (/\/table-exports/.test(request.url())) {
+      seen.urls.push(request.method() + " " + request.url());
+      seen.session = seen.session || request.headers()["x-powerwave-session"] || null;
+    }
+  });
+  return seen;
+}
+
+// A server-side read as the page that started the export (its page-session header), outside the page's own fetch wrapper.
+async function serverView(page, seen, url) {
+  const response = await page.request.get(url, { headers: { "X-Powerwave-Session": seen.session }, failOnStatusCode: false });
+  let body = null;
+  try { body = await response.json(); } catch (error) { /* a download or an empty body */ }
+  return { status: response.status(), body };
+}
+
+const tableIdOf = (page, index = 0) => page.locator("#wwTpWorkspace > section.ww-tp-table").nth(index).getAttribute("data-table-id");
+
+test.describe("Status while finalising, workspace reset and presentation-only removal", () => {
+  test.beforeEach(async ({ page }) => {
+    await H.openTable(page, [H.SHORT]);
+    await H.activate(page, ["V1", "I1"]);
+    await H.waitLoaded(page);
+  });
+
+  for (const format of ["xlsx", "csv"]) {
+    test(`${format}: when every row is written the status says Finalising, never 100 % or ready, and Download appears only with the finished file`, async ({ page }) => {
+      let polls = 0;
+      let proceed;
+      const gate = new Promise((resolve) => { proceed = resolve; });
+      await page.route("**/table-exports/*", async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        polls += 1;
+        if (polls > 2) { await gate; return route.continue(); }
+        const real = await route.fetch();                                                                       // the real job, made to look like one that is not finished
+        const job = await real.json();
+        return route.fulfill({ response: real, json: { ...job, status: "generating", rows_written: polls === 1 ? job.rows_total - 1 : job.rows_total,
+          download_path: null, downloads_left: null, ticket_expires_in_s: null, size: null } });
+      });
+      await openExport(page);
+      await popover(page).locator(`input[data-role="export-format"][value="${format}"]`).check();
+      await expect(popover(page).locator('[data-role="export-summary"]')).toContainText("rows");
+      await popover(page).locator('[data-action="export-go"]').click();
+      await expect(statusLine(page)).toContainText("Generating file… 99% (10,000 of 10,001 rows)");              // rows still being processed: a percentage, never 100
+      await expect(statusLine(page)).toContainText(format === "xlsx" ? "Finalising Excel file…" : "Finalising CSV file…");
+      await expect(statusLine(page)).not.toContainText(/100\s*%|ready/i);
+      await expect(statusLine(page).locator('[data-action="export-download"]')).toBeHidden();                   // the file is not offered before the server says it is complete
+      await expect(H.section(page)).toHaveAttribute("data-export-phase", "generating");
+      const downloading = page.waitForEvent("download");
+      proceed();
+      await downloading;                                                                                       // "ready" -> the download is handed to the browser
+      await expect(statusLine(page)).toContainText("Export ready");
+      await expect(statusLine(page)).toContainText("The download was started");                                // handed over; the application never claims it was saved
+      await expect(H.section(page)).toHaveAttribute("data-export-phase", "ready");
+    });
+  }
+
+  test("an export that is ready but not yet downloaded is removed by the app's own Start new workspace; nothing stale appears in the new workspace", async ({ page }) => {
+    const seen = trackExportRequests(page);
+    const gate = await holdStatusPolls(page);
+    await openExport(page);
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page)).toContainText(/Generating|Starting/);
+    await page.waitForTimeout(1500);                                                                            // the job completes on the server while the page's poll is held
+    const job = await page.evaluate(() => {
+      const snapshot = wwTpExportSnapshot(document.querySelector("#wwTpWorkspace > section.ww-tp-table").getAttribute("data-table-id"));
+      return { id: snapshot.job.id, workspace: snapshot.workspaceId, api: apiBaseUrl() };
+    });
+    const status = job.api + "/api/v1/workspaces/" + encodeURIComponent(job.workspace) + "/table-exports/" + job.id;
+    const ready = await serverView(page, seen, status);
+    expect(ready.status).toBe(200);
+    expect(ready.body.status).toBe("ready");
+    const ticketUrl = job.api + ready.body.download_path;                                                       // never written to a file or a log: it is only used below
+    const oldId = await startNewWorkspaceThroughDialog(page);
+    expect(oldId).toBe(job.workspace);
+    const newId = await page.evaluate(() => currentWorkspaceId());
+    seen.urls.length = 0;
+    expect((await serverView(page, seen, ticketUrl)).status).toBe(404);                                         // the ticket no longer exists
+    const after = await serverView(page, seen, status);
+    expect(after.status).toBe(200);
+    expect(after.body.status).toBe("invalidated");                                                              // the file of the old workspace is gone
+    expect(after.body.download_path).toBeNull();
+    expect(await page.evaluate(() => wwTpExportStates.size)).toBe(0);                                           // no table, no export state in the page
+    await reopenTableInNewWorkspace(page);
+    await expect(statusLine(page)).toBeHidden();
+    await expect(exportButton(page)).toBeEnabled();
+    const downloading = page.waitForEvent("download", { timeout: 3000 }).then(() => "downloaded", () => "none");
+    gate.release();
+    await page.waitForTimeout(2500);                                                                            // every timer the old export could still have had has fired by now
+    expect(await downloading).toBe("none");
+    await expect(statusLine(page)).toBeHidden();
+    expect(await page.evaluate((id) => wwTpExportSnapshot(id).phase, await tableIdOf(page))).toBe("idle");
+    expect(seen.urls.filter((url) => url.includes("/workspaces/" + encodeURIComponent(newId) + "/table-exports") && !url.includes("/validate")),
+      "no export request ever targets the new workspace").toEqual([]);
+  });
+
+  test("an export that was delivered keeps a link-expiry timer; after Start new workspace that timer must say nothing in the new workspace", async ({ page }) => {
+    const seen = trackExportRequests(page);
+    await page.route("**/table-exports/*", async (route) => {                                                   // the ticket is shown as living 9 s, so its expiry timer is still pending
+      if (route.request().method() !== "GET") return route.continue();
+      const real = await route.fetch();
+      const json = await real.json();
+      if (json.status === "ready") json.ticket_expires_in_s = 9;
+      return route.fulfill({ response: real, json });
+    });
+    await exportNow(page, { format: "csv" });
+    await expect(statusLine(page)).toContainText("Export ready");
+    const readyAt = Date.now();
+    await startNewWorkspaceThroughDialog(page);
+    const newId = await page.evaluate(() => currentWorkspaceId());
+    seen.urls.length = 0;
+    await reopenTableInNewWorkspace(page);
+    await page.waitForTimeout(Math.max(0, 11_500 - (Date.now() - readyAt)));                                    // well past the old export's expiry
+    await expect(statusLine(page)).toBeHidden();                                                                // no "The download link expired" in a workspace that never had the export
+    expect(await page.evaluate((id) => wwTpExportSnapshot(id).phase, await tableIdOf(page))).toBe("idle");
+    expect(seen.urls.filter((url) => url.includes("/workspaces/" + encodeURIComponent(newId) + "/table-exports") && !url.includes("/validate"))).toEqual([]);
+  });
+
+  test("an export that is still being generated is aborted by the app's own Start new workspace: no file, no download, no state in the new workspace", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.locator("#mainNavRecordingDetailsBtn").click();
+    await H.upload(page, LONG);
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    await H.activate(page, ["V1", "V2", "I1"], 1);                                                              // the long recording is the second source
+    await H.waitLoaded(page, 1);
+    const seen = trackExportRequests(page);
+    await openExport(page, 1);
+    await popover(page, 1).locator('input[data-role="export-format"][value="xlsx"]').check();
+    await expect(popover(page, 1).locator('[data-role="export-summary"]')).toContainText("rows");
+    await popover(page, 1).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page, 1)).toContainText(/Generating file… [1-9]\d?%/, { timeout: 60_000 });          // genuinely mid-generation
+    const job = await page.evaluate(() => {
+      const section = [...document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table")].find((el) => wwTpExportSnapshot(el.getAttribute("data-table-id")).job);
+      const snapshot = wwTpExportSnapshot(section.getAttribute("data-table-id"));
+      return { id: snapshot.job.id, workspace: snapshot.workspaceId, api: apiBaseUrl(), written: snapshot.job.rows_written, total: snapshot.job.rows_total };
+    });
+    expect(job.written).toBeLessThan(job.total);
+    const status = job.api + "/api/v1/workspaces/" + encodeURIComponent(job.workspace) + "/table-exports/" + job.id;
+    let downloaded = false;
+    page.on("download", () => { downloaded = true; });
+    await startNewWorkspaceThroughDialog(page);
+    const newId = await page.evaluate(() => currentWorkspaceId());
+    seen.urls.length = 0;
+    await expect.poll(async () => (await serverView(page, seen, status)).body.status, { timeout: 60_000, intervals: [250] }).toBe("invalidated");   // aborted, not finished
+    expect((await serverView(page, seen, status)).body.download_path).toBeNull();
+    await reopenTableInNewWorkspace(page);
+    await page.waitForTimeout(2500);
+    await expect(statusLine(page)).toBeHidden();
+    expect(downloaded).toBe(false);
+    expect(await page.evaluate(() => wwTpExportStates.size)).toBe(1);                                           // the new table's own, idle, state
+    expect(seen.urls.filter((url) => url.includes("/workspaces/" + encodeURIComponent(newId) + "/table-exports") && !url.includes("/validate"))).toEqual([]);
+  });
+
+  test("removing the table through presentation alone (deselecting its channels) does not invalidate the export: the file of the snapshot is still delivered", async ({ page }) => {
+    const gate = await holdStatusPolls(page);
+    await openExport(page);
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page)).toContainText(/Generating|Starting/);
+    await page.waitForTimeout(1500);
+    await H.activate(page, ["V1", "I1"]);                                                                       // the rows are toggles: both channels off -> the table leaves the page
+    await expect(page.locator("#wwTpWorkspace > section.ww-tp-table")).toHaveCount(0);
+    const downloading = page.waitForEvent("download");
+    gate.release();
+    const rows = await csvOf(await downloading);
+    expect(rows[0]).toEqual(["Timestamp (Asia/Kuala_Lumpur)", "V1 (kV) — STN_A", "I1 (A) — STN_A"]);          // the snapshot taken at the click, not what is on screen now
+    expect(rows).toHaveLength(10_002);
+  });
+});

@@ -46,7 +46,7 @@ from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.table_sync_cache import TableSyncRuntime
-from app.services.table_export_service import TableExportRuntime
+from app.services.table_export_service import TableExportRuntime, install_access_log_redaction
 from app.services.per_unit_registry import PerUnitRegistry
 from app.services.preparation_session_registry import PreparationSessionRegistry
 from app.services.compliance_alignment_registry import ComplianceAlignmentRegistry
@@ -179,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.table_export.shutdown()
 
     app = FastAPI(title="Powerwave API", lifespan=lifespan)
+    install_access_log_redaction()      # Table Page Redesign S6: a download ticket (a bearer credential in the URL path) never reaches the access log
     app.state.settings = settings
     # DEC-198 Amendment 5: one signer per process, built before the app serves anything -- a deployed
     # build without RELAY_REVIEW_SIGNING_KEY fails here, at start-up, never on a later request.
