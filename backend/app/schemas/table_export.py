@@ -72,7 +72,7 @@ class TableExportPlanOut(BaseModel):
 
 class TableExportJobOut(BaseModel):
     id: str
-    status: Literal["generating", "ready", "failed", "cancelled", "expired", "delivered", "invalidated"]
+    status: Literal["generating", "ready", "failed", "cancelled", "expired", "invalidated"]
     format: Literal["csv", "xlsx"]
     rows_total: int
     rows_written: int
@@ -82,6 +82,7 @@ class TableExportJobOut(BaseModel):
     size: int | None = None
     download_path: str | None = Field(None, description="Relative path of the native download (a short-lived ticket); present only while `ready`.")
     ticket_expires_in_s: int | None = None
+    downloads_left: int | None = Field(None, description="How many more times the ticket can be redeemed (an interrupted transfer is retried); present only while `ready`.")
     error_code: str | None = None
     error_message: str | None = None
     error_details: dict = Field(default_factory=dict)

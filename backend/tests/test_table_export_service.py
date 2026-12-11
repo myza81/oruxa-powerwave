@@ -808,18 +808,18 @@ class TestTickets:
             now[0] += 10_000
             assert client.get(f"{BASE_URL}/{job['id']}", headers=H).status_code == 404                  # the record itself is dropped later
 
-    def test_an_interrupted_transfer_may_be_retried_a_bounded_number_of_times_and_a_complete_one_consumes_the_ticket(self, client, single, runtime):
+    def test_an_interrupted_or_a_completed_transfer_leaves_the_file_for_the_bounded_retries_and_the_dismissal(self, client, single, runtime):
         job = run_export(client, independent("S1", cols(("S1", "analog", "IA"))))
         ticket = job["download_path"].rsplit("/", 1)[1]
         first = runtime.open_download(ticket, WS)
-        first.release(False)                                                                    # the client went away before the end: nothing is consumed
+        first.release(False)                                                                    # the client went away before the end
         second = runtime.open_download(ticket, WS)
+        second.release(True)                                                                     # sent to its end: the server cannot know the browser saved it, so the file stays
         assert runtime.get(job["id"], WS, SESSION).status == "ready" and second.path.is_file()
-        second.release(True)                                                                     # sent to its end: consumed, file removed
-        assert runtime.get(job["id"], WS, SESSION).status == "delivered" and not second.path.exists()
-        with pytest.raises(Exception):
-            runtime.open_download(ticket, WS)
-        assert client.get(job["download_path"]).status_code == 404
+        assert client.get(job["download_path"]).status_code == 200                               # the Download button still works (third and last redemption)
+        with pytest.raises(svc.TableExportGoneError):
+            runtime.open_download(ticket, WS)                                                    # the bounded redemption count is exhausted
+        assert client.delete(f"{BASE_URL}/{job['id']}", headers=H).json()["status"] == "cancelled" and list(runtime.root.iterdir()) == []   # Dismiss frees the file
 
     def test_the_redemption_count_is_bounded(self, client, single, runtime):
         job = run_export(client, independent("S1", cols(("S1", "analog", "IA"))))
@@ -838,12 +838,26 @@ class TestTickets:
             add(client, "S1", [BASE + i * MS for i in range(4)])
             job = run_export(client, independent("S1", cols(("S1", "analog", "VA"))))
             handle = runtime.open_download(job["download_path"].rsplit("/", 1)[1], WS)
-            now[0] += 500
+            now[0] += 100                                                                        # the ticket (60 s) has expired, the transfer is alive
+            handle.touch()
+            now[0] += 100
             runtime.purge()
             assert handle.path.is_file()
             handle.release(False)
             runtime.purge()
             assert not handle.path.exists()
+
+    def test_a_hold_that_stops_sending_is_a_dead_connection_and_no_longer_protects_the_file(self, tmp_path):
+        with TestClient(create_app(make_settings(tmp_path, ticket_ttl_s=60))) as client:
+            runtime = client.app.state.table_export
+            now = [0.0]
+            runtime._clock = lambda: now[0]
+            add(client, "S1", [BASE + i * MS for i in range(4)])
+            job = run_export(client, independent("S1", cols(("S1", "analog", "VA"))))
+            handle = runtime.open_download(job["download_path"].rsplit("/", 1)[1], WS)
+            now[0] += svc.TRANSFER_STALL_S + 61                                                   # nothing was sent for longer than the stall limit
+            runtime.purge()
+            assert not handle.path.exists() and runtime.stats()["jobs"] >= 1 and runtime.stats()["completed_files"] == 0
 
     def test_the_download_headers_are_attachment_no_store_no_referrer(self, client, single):
         job = run_export(client, independent("S1", cols(("S1", "analog", "IA")), format="xlsx"))
@@ -851,3 +865,63 @@ class TestTickets:
         assert response.headers["content-disposition"].startswith("attachment; filename=\"") and response.headers["x-content-type-options"] == "nosniff"
         assert "no-store" in response.headers["cache-control"] and response.headers["referrer-policy"] == "no-referrer"
         assert int(response.headers["content-length"]) == len(response.content) == job["size"]
+
+
+class TestOverARealSocket:
+    """The download over a real HTTP connection (uvicorn and httpx, not the in-process TestClient): what a browser that stops reading actually does."""
+
+    @pytest.fixture
+    def live(self, tmp_path):
+        import socket
+
+        import httpx
+        import uvicorn
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        app = create_app(make_settings(tmp_path))
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert server.started
+        n = 60_000
+        app.state.workspace_registry.add(make_active("BIG", [BASE + i * 1000 for i in range(n)], workspace_id=WS, analog={f"C{j}": np.random.default_rng(j).normal(0, 1, n) for j in range(8)}))
+        client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60.0, headers=H)
+        try:
+            yield app, client
+        finally:
+            client.close()
+            server.should_exit = True
+            thread.join(timeout=10)
+
+    def test_a_connection_closed_after_the_first_chunk_leaves_the_export_ready_and_a_second_download_complete(self, live):
+        app, client = live
+        runtime = app.state.table_export
+        body = independent("BIG", cols(*[("BIG", "analog", f"C{j}") for j in range(8)]))
+        job = client.post(f"/api/v1/workspaces/{WS}/table-exports", json=body).json()
+        while True:
+            status = client.get(f"/api/v1/workspaces/{WS}/table-exports/{job['id']}").json()
+            if status["status"] != "generating":
+                break
+            time.sleep(0.05)
+        assert status["status"] == "ready" and status["size"] > 5 * 1024 * 1024
+        with client.stream("GET", status["download_path"]) as response:
+            assert response.status_code == 200
+            first = next(response.iter_bytes(64 * 1024))
+            assert first.startswith(b"\xef\xbb\xbf")
+        record = runtime.get(job["id"], WS, SESSION)
+        assert record.status == "ready" and record.redemptions == 1 and record.file.is_file()    # the interrupted transfer consumed nothing
+        again = client.get(status["download_path"])
+        assert again.status_code == 200 and len(again.content) == status["size"]                  # the retry delivers the complete file
+        assert int(again.headers["content-length"]) == status["size"] and again.content.count(b"\r\n") == 60_001
+        assert runtime.get(job["id"], WS, SESSION).status == "ready"                               # a completed transfer does not consume it either
+        # The framework may keep the interrupted response's generator suspended for a while (see the router): whatever hold it left is dropped once the
+        # transfer has been silent for longer than the stall limit, and the file is still there until its ticket expires.
+        real = time.monotonic
+        runtime._clock = lambda: real() + svc.TRANSFER_STALL_S + 10
+        runtime.purge()
+        assert runtime.get(job["id"], WS, SESSION).active_downloads == 0 and runtime.get(job["id"], WS, SESSION).status == "ready"

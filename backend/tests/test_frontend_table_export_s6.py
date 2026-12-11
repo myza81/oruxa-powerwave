@@ -68,7 +68,8 @@ def test_no_value_or_timestamp_is_formatted_or_file_buffered_in_the_browser() ->
     code = _code(EXPORT_JS)
     for forbidden in ("new Blob", "createObjectURL", "FileReader", ".blob()", ".arrayBuffer()", "wwTpFmtValue", "wwTpFmtTimeline", "wwTpFmtWallClock", "Intl.", "toFixed", "toPrecision"):
         assert forbidden not in code, forbidden
-    assert code.count("link.click()") == 1 and "link.href = apiBaseUrl() + exp.job.download_path" in code, "a native download of the ticket URL"
+    assert code.count('createElement("iframe")') == 1 and "frame.src = url" in code and "wwTpExportNavigate(apiBaseUrl() + exp.job.download_path)" in code, "a native download of the ticket URL in a hidden frame"
+    assert 'createElement("a")' not in code and ".click()" not in code, "never a navigation of the application's own page: a non-attachment answer must not replace it"
     assert "download_path" in code and ".download =" not in code, "the server's Content-Disposition names the file"
 
 
@@ -96,8 +97,10 @@ def test_the_existing_toolbar_contract_is_kept() -> None:
     assert "refs.export" not in code, "the Export button is owned by table-export.js"
 
 
-def test_a_removed_table_does_not_cancel_a_generating_export() -> None:
+def test_a_removed_table_does_not_cancel_or_discard_an_export() -> None:
     code = _code(EXPORT_JS)
-    detach = code[code.index("function wwTpExportDetach("): code.index("function wwTpExportSnapshot(")]
-    assert "wwTpExportStop" not in detach and 'method' not in detach and "DELETE" not in detach.replace("wwTpExportDiscard", ""), "navigation and removal never cancel generation"
-    assert 'exp.phase === "ready"' in detach and "wwTpExportDiscard(" in detach, "only a finished file nobody can download is removed from the server"
+    detach = code[code.index("function wwTpExportDetach("): code.index("function wwTpExportRehome(")]
+    assert "DELETE" not in detach and "wwTpExportDiscard" not in detach and "wwTpExportStop" not in detach, "navigation, Unsynchronise and removal never cancel or discard"
+    ready = code[code.index("function wwTpExportReady("): code.index("function wwTpExportNavigate(")]
+    assert "if (!exp.live)" in ready and "wwTpExportTrigger(exp)" in ready.split("exp.phase = \"ready\"")[0], "a file whose table is gone is still delivered"
+    assert "wwTpExportDiscard(" not in ready, "only an explicit Dismiss frees the server's copy"

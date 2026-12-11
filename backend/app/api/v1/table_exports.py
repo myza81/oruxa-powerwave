@@ -13,7 +13,8 @@ their tickets. See that module for the architecture; summarised here:
 
 The status and cancel calls carry the page-session header like every other Table call, and answer only for the page session that started the export. The
 download is a plain browser navigation that cannot carry a custom header, so its credential is the ticket: 256 random bits, valid for the workspace in its path
-only, expiring, usable a bounded number of times (an interrupted transfer may be retried) and consumed by a transfer sent to its end. The workspace id is
+only, expiring and usable a bounded number of times (an interrupted transfer may be retried, and the Download button works again); the file stays until the ticket
+expires or the export is dismissed -- the server cannot tell a saved download from one that stopped after the last byte was written. The workspace id is
 itself the only credential the platform has today (there is no user authentication yet); the ticket gives no wider access than the file it names.
 """
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 import logging
 from typing import AsyncIterator
 
+import anyio
 from anyio import to_thread
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -162,9 +164,15 @@ async def download_table_export(
                     if not chunk:
                         completed = True
                         break
+                    handle.touch()
                     yield chunk
         finally:
-            await to_thread.run_sync(handle.release, completed)
+            # Best effort. A client that disconnects cancels the task that consumes this generator, but the middleware stack leaves the generator itself suspended
+            # until it is closed or garbage collected (observed over a real socket: the close can come seconds later, or not promptly at all). An await inside a
+            # cancelled scope raises again at once, so the release is shielded. A hold that is never released is dropped by the runtime once nothing has been sent
+            # for TRANSFER_STALL_S, so a dead connection can never keep a file for ever.
+            with anyio.CancelScope(shield=True):
+                await to_thread.run_sync(handle.release, completed)
 
     disposition = f'attachment; filename="{handle.filename}"'
     return StreamingResponse(body(), media_type=handle.content_type, headers={

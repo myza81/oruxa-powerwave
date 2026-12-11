@@ -15,8 +15,10 @@ Architecture (DEC-221 Amendment 20, E-4 / E-5):
      session the Table's own windows use is the page session the export uses -- the same O3 union index is hit, not rebuilt.
   3. COMPLETION: the writer is closed, the row and column counts are verified, the part file is renamed to its final name, a ticket is issued.
   4. DELIVERY: a plain GET of the ticket streams the completed file with `Content-Disposition: attachment`. The ticket is an unguessable 256-bit capability scoped to
-     the workspace in the path; it expires; an interrupted transfer may be retried a bounded number of times; a transfer sent to its end consumes it.
-  5. CLEANUP: every failure path removes the job's directory (including openpyxl's temporary sheet XML, which is routed into it); expired, consumed, cancelled and
+     the workspace in the path; it expires; it may be redeemed a bounded number of times (an interrupted transfer is retried, and the Download button of the status
+     line works again), and the file stays until the ticket expires, the user dismisses the export or a participating recording changes. The server cannot tell a
+     browser that saved the file from one that stopped reading just after the last byte was written, so a completed transfer deliberately does not consume the ticket.
+  5. CLEANUP: every failure path removes the job's directory (including openpyxl's temporary sheet XML, which is routed into it); expired, dismissed, cancelled and
      invalidated files are removed; the whole export directory is purged at start-up and shut-down (it belongs to this module alone).
 
 Nothing here is durable: jobs, tickets and files live only for the life of the process (the platform keeps recordings in memory, DEC-015).
@@ -128,6 +130,8 @@ CONTENT_TYPES = {
 #: Largest number of columns one export request may carry (a request-size bound; the real limits are the cell cap and the XLSX worksheet limit).
 MAX_EXPORT_COLUMNS = 20_000
 _BUSY_RETRIES = 6
+#: A download that has sent nothing for this long is treated as dead (the client left without the server noticing); its hold no longer protects the file.
+TRANSFER_STALL_S = 180.0
 
 
 # ---- the request and its immutable snapshot ----------------------------------------------------------------------------------------
@@ -619,7 +623,6 @@ STATUS_READY = "ready"
 STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
 STATUS_EXPIRED = "expired"
-STATUS_DELIVERED = "delivered"
 STATUS_INVALIDATED = "invalidated"
 
 
@@ -644,6 +647,7 @@ class ExportJob:
     ticket: str | None = None
     redemptions: int = 0
     active_downloads: int = 0
+    last_transfer_at: float = 0.0
     cancel: threading.Event = field(default_factory=threading.Event)
     invalidated: bool = False
 
@@ -659,6 +663,7 @@ class DownloadHandle:
     filename: str
     content_type: str
     release: Callable[[bool], None]
+    touch: Callable[[], None]                 # called as each chunk is sent: a hold that stops being touched is a dead connection
 
 
 class TableExportRuntime:
@@ -673,7 +678,7 @@ class TableExportRuntime:
         self._jobs: dict[str, ExportJob] = {}
         self._tickets: dict[str, str] = {}
         self._active: ExportJob | None = None
-        self._counters = {"started": 0, "completed": 0, "failed": 0, "cancelled": 0, "invalidated": 0, "expired": 0, "delivered": 0, "busy_refusals": 0}
+        self._counters = {"started": 0, "completed": 0, "failed": 0, "cancelled": 0, "invalidated": 0, "expired": 0, "transfers_sent": 0, "busy_refusals": 0}
         #: test seam: called with (job, chunk_index) before every chunk is read
         self.chunk_hook: Callable[[ExportJob, int], None] | None = None
 
@@ -730,6 +735,8 @@ class TableExportRuntime:
     def _purge_locked(self) -> None:
         now = self._clock()
         for job in list(self._jobs.values()):
+            if job.active_downloads and now - job.last_transfer_at > TRANSFER_STALL_S:
+                job.active_downloads = 0                       # the transfer's connection died without releasing its hold: it must not keep a file for ever
             if job.status == STATUS_READY and job.ready_at is not None and now - job.ready_at > self.limits.ticket_ttl_s and job.active_downloads == 0:
                 self._remove_files(job)
                 self._finish(job, STATUS_EXPIRED, code="table_export_gone", message="The export expired; start it again.")
@@ -915,6 +922,7 @@ class TableExportRuntime:
                 "id": job.id, "status": job.status, "format": job.plan.spec.fmt, "rows_total": job.plan.row_count, "rows_written": job.rows_written,
                 "columns": job.plan.column_count, "cells": job.plan.cell_count, "filename": job.filename, "size": job.size or None,
                 "ticket": job.ticket if job.status == STATUS_READY else None, "ticket_expires_in_s": remaining,
+                "downloads_left": max(0, self.limits.max_redemptions - job.redemptions) if job.status == STATUS_READY else None,
                 "error_code": job.error_code, "error_message": job.error_message, "error_details": job.error_details,
             }
 
@@ -948,17 +956,19 @@ class TableExportRuntime:
                     raise
             job.redemptions += 1
             job.active_downloads += 1
+            job.last_transfer_at = self._clock()
             path, size = job.file, job.size
 
-        def release(completed: bool) -> None:
+        def touch() -> None:
+            job.last_transfer_at = self._clock()
+
+        def release(sent_to_the_end: bool) -> None:
             with self._lock:
                 job.active_downloads = max(0, job.active_downloads - 1)
-                if completed and job.status == STATUS_READY:
-                    self._remove_files(job)
-                    self._finish(job, STATUS_DELIVERED)
-                    self._counters["delivered"] += 1
+                if sent_to_the_end:
+                    self._counters["transfers_sent"] += 1            # a statistic only: the file stays until its ticket expires or the export is dismissed
 
-        return DownloadHandle(path=path, size=size, filename=job.filename, content_type=CONTENT_TYPES[job.plan.spec.fmt], release=release)
+        return DownloadHandle(path=path, size=size, filename=job.filename, content_type=CONTENT_TYPES[job.plan.spec.fmt], release=release, touch=touch)
 
     # ---- workspace lifecycle ------------------------------------------------------------------------------------------------------
 

@@ -11,12 +11,15 @@
 //
 // Delivery: POST starts a background generation (a completed file, never held in browser memory); this file polls its status (GET, with the page session like
 // every other Table call); when the file is ready it triggers a NATIVE browser download of the short-lived ticket URL and always leaves a Download button in
-// the status line (a download started long after the click can be blocked by a browser, and the button is then a user gesture). The application never claims
-// the browser finished the download: "ready" means the file exists on the server and "download started" means the request was handed to the browser.
+// the status line (a download started long after the click can be blocked by a browser, and the button is then a user gesture). The download is a navigation of
+// a HIDDEN FRAME, never of the application's own page: a response that is not an attachment (a link that has expired, a removed recording) lands, harmlessly,
+// inside the invisible frame and the application stays where it is. The application never claims the browser finished the download: "ready" means the file
+// exists on the server and "download started" means the request was handed to the browser.
 //
 // State: one export per table, in this file's own map (nothing is persisted and nothing is shared with the Waveform). Presentation changes while an export is
-// being generated -- scrolling, another channel, another range, another timezone, another page -- do not touch the request already sent: the backend holds its
-// own snapshot. Removing the table's recordings or resetting the workspace aborts the backend job, which this file then reports.
+// being generated -- scrolling, another channel, another range, another timezone, another page, Unsynchronise or removing the table's last channel -- do not
+// touch the request already sent: the backend holds its own snapshot, and when the file is ready it is downloaded even though its table is no longer on screen
+// (the user asked for it). Removing a participating recording or resetting the workspace aborts the backend job, which this file then reports.
 
 const WW_TP_EXPORT_POLL_MS = 500;
 const WW_TP_EXPORT_POLL_MAX_MS = 1500;
@@ -64,7 +67,7 @@ function wwTpExportAttach(state) {
         format: "csv", scope: "applied", open: false, usable: false,
         validate: { token: 0, controller: null, result: null, error: null, pending: false },
         phase: "idle",                  // idle | starting | generating | ready | ended
-        job: null, text: "", kind: "info", ticketUntil: 0, pollToken: 0, pollTimer: null, pollController: null, failures: 0, downloaded: false,
+        job: null, text: "", kind: "info", ticketUntil: 0, pollToken: 0, pollTimer: null, pollController: null, failures: 0, downloaded: false, triggers: 0,
         refs: {
             wrap: section.querySelector(".ww-tp-export-wrap"), button: section.querySelector('[data-action="export"]'), popover: section.querySelector(".ww-tp-export"),
             go: section.querySelector('[data-action="export-go"]'), error: section.querySelector('[data-role="export-error"]'),
@@ -84,15 +87,27 @@ function wwTpExportAttach(state) {
     return exp;
 }
 
-// The table goes away (deselected, workspace reset). A generating export is NOT cancelled by navigation or by the table's removal from view; it keeps being
-// followed so that a file nobody can download any more is removed from the server as soon as it is ready.
+// The table goes away (Unsynchronise, its last channel deselected, a workspace reset). A starting or generating export is NOT cancelled and is still followed: when
+// its file is ready it is downloaded (the user asked for it), and an end that is not a download is shown in another table's status line. A file that is already
+// ready stays on the server until its ticket expires.
 function wwTpExportDetach(tableId) {
     const exp = wwTpExportStates.get(tableId);
     if (!exp) return;
     exp.live = false;
     wwTpExportStates.delete(tableId);
     if (exp.validate.controller) { try { exp.validate.controller.abort(); } catch (error) { /* done */ } }
-    if (exp.phase === "ready" && exp.job) wwTpExportDiscard(exp.job.id);
+}
+
+// The status of an export whose own table is gone, shown in the first table of the page that has no export of its own in progress (if there is none, nobody is
+// looking at an export, and nothing is shown).
+function wwTpExportRehome(kind, text) {
+    for (const other of wwTpExportStates.values()) {
+        if (other.phase === "starting" || other.phase === "generating" || other.phase === "ready") continue;
+        other.phase = "ended"; other.kind = kind; other.text = text; other.job = null;
+        wwTpExportRender(other);
+        return true;
+    }
+    return false;
 }
 
 function wwTpExportSnapshot(tableId) {
@@ -300,7 +315,11 @@ function wwTpExportPoll(exp, token, delay) {
 
 function wwTpExportReady(exp) {
     const job = exp.job;
-    if (!exp.live) { wwTpExportDiscard(job.id); return; }                 // nobody can download it any more
+    if (!exp.live) {                                                       // its table is gone, the file is not: deliver what was asked for
+        wwTpExportTrigger(exp);
+        wwTpExportRehome("info", "Export ready: " + job.filename + ". The download was started.");
+        return;
+    }
     exp.phase = "ready";
     exp.kind = "info";
     exp.ticketUntil = Date.now() + (job.ticket_expires_in_s || 0) * 1000;
@@ -313,20 +332,32 @@ function wwTpExportReady(exp) {
     }, Math.max(1000, exp.ticketUntil - Date.now()));
 }
 
-// A native browser download of the ticket URL (never a fetch into memory). The server's `Content-Disposition: attachment` names the file.
+// A native browser download of the ticket URL (never a fetch into memory), by navigating a hidden frame: the server's `Content-Disposition: attachment` makes the
+// browser save the file, and a response that is NOT an attachment cannot replace the application's page. The frame is removed after a while.
+function wwTpExportNavigate(url) {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.display = "none";
+    frame.src = url;
+    document.body.appendChild(frame);
+    setTimeout(() => frame.remove(), 120000);
+}
+
 function wwTpExportTrigger(exp) {
     if (!exp.job || !exp.job.download_path) return;
-    const link = document.createElement("a");
-    link.href = apiBaseUrl() + exp.job.download_path;
-    link.rel = "noopener";
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    wwTpExportNavigate(apiBaseUrl() + exp.job.download_path);
     exp.downloaded = true;
+    exp.triggers += 1;
+}
+
+// Whether the Download button can still do something: the ticket has not been redeemed as often as the server allows (a count the server reports).
+function wwTpExportDownloadsLeft(exp) {
+    return !!exp.job && !!exp.job.download_path && exp.triggers < (exp.job.downloads_left === null || exp.job.downloads_left === undefined ? 1 : exp.job.downloads_left);
 }
 
 function wwTpExportEnd(exp, kind, text) {
+    if (!exp.live) { exp.pollToken += 1; clearTimeout(exp.pollTimer); clearTimeout(exp.expiryTimer); wwTpExportRehome(kind, text); return; }
     exp.pollToken += 1;
     clearTimeout(exp.pollTimer);
     clearTimeout(exp.expiryTimer);
@@ -415,7 +446,7 @@ function wwTpExportRender(exp) {
     // The table's controls are redrawn on every data event: draw nothing when nothing this file shows has changed.
     const result = exp.validate.result;
     const signature = [exp.usable, eligibility.ok, eligibility.reason, busy, exp.open, exp.phase, exp.kind, exp.text, exp.format, exp.scope, !!state.applied, counts.applied, counts.total,
-        exp.job ? exp.job.status + exp.job.rows_written + "/" + exp.job.rows_total : "", result ? result.rows + "x" + result.columns : "", exp.validate.pending, exp.validate.error, exp.downloaded].join("|");
+        exp.job ? exp.job.status + exp.job.rows_written + "/" + exp.job.rows_total : "", exp.triggers, result ? result.rows + "x" + result.columns : "", exp.validate.pending, exp.validate.error, exp.downloaded].join("|");
     if (signature === exp.signature) return;
     exp.signature = signature;
     refs.button.disabled = !exp.usable || !eligibility.ok || busy;
@@ -454,9 +485,12 @@ function wwTpExportRender(exp) {
         const done = exp.job.rows_written || 0;
         text = "Generating file… " + (total > 0 ? Math.min(100, Math.floor((done * 100) / total)) + "% (" + done.toLocaleString("en-US") + " of " + total.toLocaleString("en-US") + " rows)" : "");
     }
-    if (exp.phase === "ready") text += exp.downloaded ? "The download was started; if nothing happened, use Download." : "Use Download to save it.";
+    if (exp.phase === "ready") {
+        text += !wwTpExportDownloadsLeft(exp) ? "The download was started; the link has been used as often as allowed, so export again to get another copy."
+            : exp.downloaded ? "The download was started; if nothing happened, use Download." : "Use Download to save it.";
+    }
     refs.statusText.textContent = text;
-    refs.download.hidden = exp.phase !== "ready";
+    refs.download.hidden = exp.phase !== "ready" || !wwTpExportDownloadsLeft(exp);
     refs.stop.hidden = exp.phase !== "generating";
     refs.dismiss.hidden = exp.phase === "starting" || exp.phase === "generating" || exp.phase === "idle";
     state.section.setAttribute("data-export-phase", exp.phase);

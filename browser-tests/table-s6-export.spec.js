@@ -7,7 +7,8 @@
 //     generator's values, a blank cell where no native sample exists, the applied range or the entire table;
 //   * a wide table's off-screen columns are included (the export never reads the DOM);
 //   * duplicate submission is prevented, refusals and failures are shown in the existing status presentation, unrelated table controls stay usable;
-//   * leaving the Table page does not cancel an export; a removed recording invalidates a completed one.
+//   * leaving the Table page for the Waveform, Unsynchronise and removing the table do not cancel an export (the file is still delivered); a removed recording or a
+//     deleted workspace invalidates it and nothing is downloaded; the Download button can never navigate the application away.
 // FIXTURES are synthetic (DEC-222). The workbook is read back with the backend's own openpyxl (an independent reader of the .xlsx container).
 const fs = require("fs");
 const { spawnSync } = require("child_process");
@@ -25,6 +26,18 @@ async function openExport(page, index = 0) {
   await exportButton(page, index).click();
   await expect(popover(page, index)).toBeVisible();
   await expect(popover(page, index).locator('[data-role="export-summary"]')).toContainText("rows");
+}
+
+// Hold every export STATUS poll (not the download) until released, so the page cannot see the job finish while the test acts.
+async function holdStatusPolls(page) {
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  let holding = true;
+  await page.route("**/table-exports/*", async (route) => {
+    if (route.request().method() === "GET" && holding) await hold;
+    return route.continue();
+  });
+  return { release: () => { holding = false; release(); } };
 }
 
 // Choose the format and range, press Export and return the browser's native download.
@@ -208,32 +221,82 @@ test.describe("Export popover and the independent table", () => {
     await expect(popover(page).locator('[data-action="export-go"]')).toBeDisabled();
   });
 
-  test("leaving the Table page does not cancel an export, and a removed recording invalidates a completed one", async ({ page }) => {
-    let holdStatus = true;
-    let release;
-    const hold = new Promise((resolve) => { release = resolve; });
-    await page.route("**/table-exports/*", async (route) => {
-      if (route.request().method() === "GET" && !/downloads/.test(route.request().url()) && holdStatus) { await hold; }
-      return route.continue();
-    });
+  test("leaving the Table page for the Waveform and coming back does not cancel the export; the file still arrives", async ({ page }) => {
+    const gate = await holdStatusPolls(page);
     await openExport(page);
     await popover(page).locator('[data-action="export-go"]').click();
     await expect(statusLine(page)).toContainText(/Generating|Starting/);
-    await page.locator("#mainNavTablePageBtn").evaluate(() => {});                                            // (the Waveform navigation is covered by the existing lifecycle specs)
-    // the job completes on the server while the poll is held; the recording is then removed
-    await page.waitForTimeout(1500);
+    await page.locator("#mainNavWaveformBtn").click();
+    await expect(page.locator("#pageTable")).toBeHidden();                                                     // really away from the Table page
+    await page.waitForTimeout(1500);                                                                           // the job completes on the server meanwhile
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    const downloading = page.waitForEvent("download");
+    gate.release();
+    expect(await csvOf(await downloading)).toHaveLength(10_002);
+    await expect(statusLine(page)).toContainText("Export ready");
+  });
+
+  test("the Download button repeats the download without leaving the application, and stops being offered when the link is used up", async ({ page }) => {
+    await exportNow(page, { format: "csv" });                                                                  // the automatic download is the first redemption
+    const url = page.url();
+    for (let again = 0; again < 2; again += 1) {
+      const next = page.waitForEvent("download");
+      await statusLine(page).locator('[data-action="export-download"]').click();
+      expect(await csvOf(await next)).toHaveLength(10_002);
+      expect(page.url()).toBe(url);
+      await expect(page.locator("#pageTable")).toBeVisible();
+    }
+    await expect(statusLine(page).locator('[data-action="export-download"]')).toBeHidden();                   // three redemptions: the server's limit
+    await expect(statusLine(page)).toContainText("export again");
+  });
+
+  test("a Download link that is no longer valid cannot replace the application's page", async ({ page }) => {
+    await exportNow(page, { format: "csv" });
+    const url = page.url();
+    await page.evaluate(async () => {                                                                          // the server forgets the export (as after an expiry)
+      const job = wwTpExportSnapshot(document.querySelector("#wwTpWorkspace > section.ww-tp-table").getAttribute("data-table-id")).job;
+      await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/table-exports/" + job.id, { method: "DELETE" });
+    });
+    const downloading = page.waitForEvent("download", { timeout: 2500 }).then(() => "downloaded", () => "none");
+    await statusLine(page).locator('[data-action="export-download"]').click();
+    expect(await downloading).toBe("none");
+    expect(page.url()).toBe(url);
+    await expect(page.locator("#pageTable")).toBeVisible();                                                    // the 404 landed in the hidden frame, not in the page
+    await expect(H.section(page).locator(".ww-tp-table-toolbar")).toBeVisible();
+  });
+
+  test("a removed recording invalidates the export and nothing is downloaded", async ({ page }) => {
+    const gate = await holdStatusPolls(page);
+    await openExport(page);
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page)).toContainText(/Generating|Starting/);
+    await page.waitForTimeout(1500);                                                                           // the job completes on the server while the poll is held
     const removal = await page.evaluate(async () => {
-      const response = await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources");
-      const list = await response.json();
-      const id = (list.items || list)[0].source_id;
-      const deleted = await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources/" + id, { method: "DELETE" });
-      return deleted.status;
+      const base = apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId());
+      const list = await (await fetch(base + "/sources")).json();
+      return (await fetch(base + "/sources/" + list[0].source_id, { method: "DELETE" })).status;
     });
     expect(removal).toBe(204);
-    holdStatus = false;
-    release();
+    const downloading = page.waitForEvent("download", { timeout: 2500 }).then(() => "downloaded", () => "none");
+    gate.release();
     await expect(statusLine(page)).toContainText(/removed|no longer|changed/i);
     await expect(statusLine(page).locator('[data-action="export-download"]')).toBeHidden();
+    expect(await downloading).toBe("none");
+  });
+
+  test("a workspace deleted while the export is pending is reported and nothing is downloaded", async ({ page }) => {
+    const gate = await holdStatusPolls(page);
+    await openExport(page);
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page)).toContainText(/Generating|Starting/);
+    await page.waitForTimeout(1500);
+    const status = await page.evaluate(async () => (await fetch(apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()), { method: "DELETE" })).status);
+    expect([200, 204]).toContain(status);
+    const downloading = page.waitForEvent("download", { timeout: 2500 }).then(() => "downloaded", () => "none");
+    gate.release();
+    await expect(statusLine(page)).toContainText(/removed|no longer|changed/i);
+    expect(await downloading).toBe("none");
   });
 });
 
@@ -286,5 +349,29 @@ test.describe("Wide table and synchronised table", () => {
     }
     expect(rows.slice(1).some((row) => row[1] === "")).toBe(true);                                             // B-only rows: A has no native sample there
     expect(rows.slice(1).some((row) => row[2] === "")).toBe(true);
+  });
+
+  test("Unsynchronise while the export is being generated does not cancel it: the union file is still delivered", async ({ page }) => {
+    await H.openTable(page, [A, B]);
+    await S.activateChannels(page, ["V1"], 0);
+    await S.activateChannels(page, ["V1"], 1);
+    await H.waitLoaded(page, 0);
+    await H.waitLoaded(page, 1);
+    await S.syncBtn(page).click();
+    await expect(S.syncTable(page)).toHaveAttribute("data-state", "ready");
+    const gate = await holdStatusPolls(page);
+    await openExport(page);
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect(statusLine(page)).toContainText(/Generating|Starting/);
+    await S.syncBtn(page).click();                                                                             // Unsynchronise: the synchronised table is removed from the page
+    await expect(S.syncTable(page)).toHaveCount(0);
+    await expect(S.visible(page)).toHaveCount(2);
+    await page.waitForTimeout(1500);
+    const downloading = page.waitForEvent("download");
+    gate.release();
+    const rows = await csvOf(await downloading);
+    expect(rows).toHaveLength(S.unionAB().length + 1);                                                         // the snapshot taken when Export was confirmed: the union
+    expect(rows[0].slice(1)).toEqual(["V1 (kV) — STN_A", "V1 (kV) — STN_B"]);
+    await expect(page.locator(".ww-tp-export-status:not([hidden])")).toContainText("Export ready");           // reported in a table that is still on screen
   });
 });
