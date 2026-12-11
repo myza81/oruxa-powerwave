@@ -23,7 +23,8 @@ Usage (from the repository root):
 term that already occurs in the tree of REV is reported once, as "already public in the baseline", and is not a finding; only a term ABSENT from the
 baseline that appears in newly added text is a finding. Generic rules are never baselined. The scanner's own source file is exempt from the generic rules only (it contains the patterns and synthetic self-test strings).
 
-Exit status 0: no findings; 1: findings; 2: usage or environment error. Matching is case-insensitive for deny-list terms and respects word
+Exit status 0: no findings; 1: findings; 2: usage or environment error (including a deny-list that is missing, unreadable or empty:
+a missing list is never reported as a clean scan; only an explicit --no-private scans the generic rules alone, and says so). Matching is case-insensitive for deny-list terms and respects word
 boundaries only for terms of four characters or fewer (short identifiers must not match inside ordinary words).
 """
 
@@ -212,7 +213,14 @@ def main() -> int:
     if not (args.denylist or args.reference_config or args.no_private):
         print("no private deny-list supplied: pass --denylist / --reference-config (or PUBLICATION_SCAN_DENYLIST), or --no-private to scan generic rules only", file=sys.stderr)
         return 2
-    terms = load_denylist(args.denylist, args.reference_config)
+    try:
+        terms = load_denylist(args.denylist, args.reference_config)
+    except (OSError, ValueError) as exc:
+        print(f"the private deny-list could not be read ({type(exc).__name__}); this is NOT a confidentiality check -- fix the location (exit 2)", file=sys.stderr)
+        return 2
+    if not terms and not args.no_private:
+        print("the private deny-list supplied holds no terms; an empty list cannot support a confidentiality check (exit 2). Use --no-private only to scan the generic rules, knowingly", file=sys.stderr)
+        return 2
     deny = compile_denylist(terms)
     findings, binaries, commits = scan_range(args.commit_range, deny)
     already_public: Counter = Counter()
@@ -236,6 +244,8 @@ def main() -> int:
     print(f"binary files added or modified (review their provenance and metadata): {len(binaries)}")
     for line in binaries:
         print("BINARY", line)
+    if not terms:
+        print("WARNING: generic rules only (--no-private): NO private deny-list was applied, so this is NOT a full confidentiality check")
     print(f"result: {'FINDINGS' if findings else 'no findings'} ({len(findings)})")
     return 1 if findings else 0
 

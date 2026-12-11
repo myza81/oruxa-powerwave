@@ -245,3 +245,7 @@ The closure adds synthetic fixtures only; no recording, screenshot, measured own
 ### 15.10 Remaining DEV UAT items
 
 Real Microsoft Excel behaviour (CSV open behaviour of `'`-prefixed labels, `-Inf`, text timestamps; XLSX precision); the actual proxy and native download behaviour (streaming, buffering, timeouts, **whether the proxy logs the ticket path**); hosted resource consumption on the 2 vCPU VPS; ordinary Table responsiveness during generation; headed Chrome, Edge, Firefox and Safari download behaviour (automatic download after a long generation; the Download button as the user-gesture fallback); the remaining unauthenticated capability-token limitations (§15.3).
+
+## 16. Final acceptance (2026-12-12)
+
+[DEC-221 Amendment 22](DECISIONS.md): the four changes of the closure are accepted and S6 local development and validation are **COMPLETE at `6a43e214586deffe4bd252c0da7fa4fb2b627d32`** (production trees `backend/app` `862b0c010d63f185ba88b83acd4044db009972a0`, `frontend/` `7cd3532f05491e4f1089e806e66400680b2e1c48`). The limitations of §15.3, §15.7 and §15.10 are accepted as documented. **The storage guard is a chunk-boundary check, not a strict filesystem quota:** the next chunk or the workbook's final save may need space beyond what was last measured; the free-disk reserve and the cell caps bound it. The private deny-list is relocated (PUBLICATION_CONFIDENTIALITY.md §7). DEV publication on `uat/dev-table-s6-20261212` is authorised conditionally; the deployment and its verification are recorded in the post-deployment record.
