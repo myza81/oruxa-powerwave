@@ -407,7 +407,10 @@ class TestEndpoint:
         second = client.post(VALIDATE, json={**ctx}).json()
         assert first["confirmed_count"] == 1 and second["confirmed_count"] == 0  # nothing carried between requests
         assert set(vars(client.app.state)) == before
-        assert list(tmp_path.iterdir()) == []
+        # The only thing the application itself creates under the storage root is the Table export module's own EMPTY directory (`temporary/table-exports`,
+        # made at start-up and purged at shut-down, Table S6); a relay upload must retain no file and no other directory.
+        assert {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")} <= {"temporary", "temporary/table-exports"}
+        assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
 
 
 class TestNoPersistenceAndNoApply:

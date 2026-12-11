@@ -76,6 +76,8 @@ NUMERIC_LITERALS = {
     "providers/ben/legacy_ben5k/gpth_slow.py": (3, "K", "60-byte frame length"),
     "providers/comtrade.py": (1, "D", "C-18 importer default when `lf` is unparseable (flagged nominal_frequency_assumed)"),
     # NF-3F migrated C-11 (the four power prerequisite gates) and C-13 (the stored parameter): the six literals and this row are gone.
+    # Table S6: the clock text of an exported timestamp (`divmod(..., 60)`, `// 60 % 60`) and a 60-character file-name limit; unrelated to a frequency.
+    "services/table_export_format.py": (5, "K", "minutes/seconds arithmetic of the exported clock text; a file-name length limit"),
     "services/time_axis_interpreters.py": (4, "K", "minutes/seconds arithmetic"),
     "services/time_axis_normalization.py": (3, "K", "minutes/seconds arithmetic"),
     "services/time_axis_service.py": (1, "K", "time-axis sample limit"),
