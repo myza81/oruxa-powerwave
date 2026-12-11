@@ -409,3 +409,45 @@ The seven-recording Firefox / WebKit failures were caused by test instrumentatio
 **Rollback (corrected).** The closure record's section 18.13 said "dispatch the DEV deployment on `main`". `main` is `930c782` (before Table S3), so that would roll DEV back past S3 and S4. The correct rollback is **Deploy Powerwave dispatched on `uat/dev-table-s4-20261206` (`4db7cd9`) with `target=dev`**; that branch stays on the remote. Any merge to `main` auto-deploys DEV (`deploy-dev.yml`) and would overwrite a UAT build; none is authorised.
 
 **DEC-222 and CI / deployment results** are recorded in the post-deployment record after the run (they are properties of the published SHA and cannot be written into the commit they describe). **Not started:** S6, S7, S8, S9, retirement of the legacy Table. **Owner UAT of the S5 DEV build is pending.**
+
+## 20. DEV deployment record (2026-12-11)
+
+The owner accepted the deployment report. This section records the results. It is a local documentation-only commit: it is **not pushed**, so the published UAT branch `uat/dev-table-s5-20261211` stays at `f91e898` and remains identical to the deployed candidate.
+
+| Item | Result |
+|---|---|
+| Accepted source | `a60a48b` on `feature/table-s5c-closure-20261210` |
+| Published branch / commit | `uat/dev-table-s5-20261211` @ `f91e898281047d1c7097f891ec3d67fd3f89a226` (= `a60a48b` + the acceptance-documentation commit) |
+| Production trees | `backend/app` `56a2dda6addf7089c3fb73415a17162577b5eafc`; `frontend/` `9ca24813be48f029354f865ad70692ef3739af1c` (both as accepted) |
+| DEC-222 scan | `4db7cd9..HEAD`, 69 commits, 922 private deny-list terms, 10 generic rules, 0 binary files, **0 findings**; no S5b-lineage commit reachable; push set equal to the scan range |
+| CI | run `48682268774` on `f91e898`: Backend tests and Compose overlays **success** |
+| DEV deployment | Deploy Powerwave, `workflow_dispatch`, `target=dev`, environment `dev`, run `48684665876` on `f91e898`: Backend tests and Deploy to dev **success** |
+| DEV URLs | application `https://dev.powerwave.oruxa.uk` (Table page `?tablePage=1`); API `https://api.dev.powerwave.oruxa.uk` |
+| CI / workflow / infrastructure | not modified; the only deployment-adjacent change in the lineage is the `COPY table-sync.js` line of `frontend/Dockerfile` (part of the accepted frontend tree) |
+| `main` / PROD | `main` unchanged (`930c782`); PROD page, OpenAPI and `/health` identical to the pre-deployment snapshot |
+
+### 20.1 Verified: API, asset and deployment checks (22 of 22 passed)
+
+Synthetic, publication-safe recordings in a disposable workspace (deleted afterwards); `curl` against DEV.
+
+* **Identity:** `/health` `git_sha` and the frontend `config.js` build version both equal `f91e898`; environment `development`.
+* **Assets:** all 14 deployed frontend assets (including `table-sync.js`, `table-grid.js`, `table-workspace.js`, `table-page.css`) match the candidate's git blobs.
+* **Routes:** OpenAPI exposes the independent (`table-window`, `table-range`, `table-nearest`) and the synchronised (`table-groups/.../eligibility`, `window`, `range`, `nearest`) Table routes.
+* **Independent retrieval:** 200 rows, exact integer timestamps, values equal the generator; Apply (range) selects rows 20 to 40 inclusive; Go to Time (nearest) resolves 77.7 ms to row 78.
+* **Synchronised retrieval:** one authoritative Time Group; eligibility `eligible` with a 400-row union; the window is 400 ordered unique rows, every cell equals the generator and the other recording's cell is blank; native indices are correct; Apply selects union rows 100 to 200 inclusive; Go to Time resolves the nearest row and reports `outside_range` outside the table's rows; a stale revision returns 409 `table_group_revision_changed`; a single participant is reported `single_participant`.
+* **Unsynchronise at the API level:** independent retrieval after the synchronised calls is identical.
+* **Scaled fixture:** a 400,001-row synthetic recording uploads and its final rows are retrievable (the rows x 22 px product exceeds the 8,000,000 px limit, so the scaled geometry applies in the browser).
+
+The smoke script was first validated against a local backend of the same candidate.
+
+### 20.2 Not verified: browser interaction checks (pending the owner's hands-on UAT)
+
+Headless browser access to DEV from the verification machine is blocked: the request is redirected to a corporate sign-in page and the page crashes (an environment limitation, not a product result). It was not retried and no browser result is claimed. **Not browser-verified:** Apply, Reset and Go to Time in the UI; horizontal column virtualisation; final-row visibility on the scaled table; Synchronise and Unsynchronise in the UI; Table / Waveform navigation; workspace reset. **Hands-on UAT has not passed.**
+
+### 20.3 Rollback reference (verified)
+
+DEV was on `4db7cd9` before this deployment. **Rollback = Deploy Powerwave dispatched on `uat/dev-table-s4-20261206` (`4db7cd9`) with `target=dev`.** The same dispatch deployed that ref successfully before (run `47607170680`); the branch is present on the remote and must not be deleted. `main` is **not** a rollback target (`930c782` predates Table S3), and any merge to `main` auto-deploys DEV and would overwrite the UAT build.
+
+### 20.4 Status
+
+The project is at **S5 owner hands-on UAT**. Watch items are those of section 19 and the owner UAT checklist of the deployment report: final-row visibility on a table above about 363,000 rows; Apply, Reset and Go to Time (independent and synchronised); Synchronise / Unsynchronise; wide-table horizontal scrolling on a real display; Table / Waveform navigation and workspace reset; Firefox and WebKit by hand; a long-session heap watch. Not started and not authorised: S6 to S9, retirement of the legacy Table, further optimisation, merge to `main`, PROD, further pushes. Awaiting the owner's UAT findings.
