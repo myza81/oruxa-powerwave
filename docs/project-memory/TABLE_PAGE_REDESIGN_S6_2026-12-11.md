@@ -238,7 +238,7 @@ Rows being processed: *Generating file… N % (x of y rows)*, never above 99 % w
 
 ### 15.9 DEC-222
 
-The closure adds synthetic fixtures only; no recording, screenshot, measured owner value or valid ticket was written to a file. The publication-confidentiality scan over the complete candidate lineage reports zero findings (counts in the closure report).
+The closure adds synthetic fixtures only; no recording, screenshot, measured owner value or valid ticket was written to a file. `scripts/publication_confidentiality_scan.py` with the private deny-list (922 terms, not shown) and the published baselines: `--range 4db7cd9..HEAD --baseline 4db7cd9` (the published S4 UAT candidate) **80 commits, 0 findings**; `--range f91e898..HEAD --baseline f91e898` (the published S5 UAT candidate) **11 commits, 0 findings**; no binary file added or modified. A scan from `origin/main` (which predates the published S3 to S5 UAT branches) reports 172 items in commits that include the already-published S3 to S5 stack: they are terms that the published UAT branches already carry, which the baseline mechanism treats as not new; no new private term is introduced by S6 or by this closure. The deny-list is a file in an earlier session's scratchpad, not in the repository.
 
 ### 15.10 Remaining DEV UAT items
 
