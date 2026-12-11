@@ -1594,3 +1594,90 @@ class TableSyncBusyError(ImportServiceError):
     def __init__(self, message: str, *, retry_after_s: int = 5) -> None:
         super().__init__(message)
         self.retry_after_s = retry_after_s
+
+
+# Table Page Redesign S6 (per-table export). Additive codes; no existing code is changed.
+class TableExportError(ImportServiceError):
+    """Base of the export errors. `details` carries the actual counts and limits of a refusal (never a path or an internal identifier)."""
+
+    code = "table_export_error"
+
+    def __init__(self, message: str, *, details: dict | None = None) -> None:
+        super().__init__(message)
+        self.details = details or {}
+
+
+class InvalidTableExportError(TableExportError):
+    """The export request is malformed, or names a column, participant or table that cannot be exported."""
+
+    code = "invalid_table_export"
+
+
+class TableExportEmptyError(TableExportError):
+    """There is nothing to export: no selected column, or no native row in the chosen time range."""
+
+    code = "table_export_empty"
+
+
+class TableExportUnsupportedColumnError(TableExportError):
+    """The selection contains a column the export cannot carry yet (calculated channels arrive with a later slice). Never silently omitted."""
+
+    code = "table_export_unsupported_column"
+
+
+class TableExportFormatLimitError(TableExportError):
+    """The table does not fit one XLSX worksheet (1,048,576 rows including the header, 16,384 columns including Timestamp). Never truncated or split."""
+
+    code = "table_export_format_limit"
+
+
+class TableExportResourceLimitError(TableExportError):
+    """The export exceeds the configured cell cap or the available export storage. Nothing was generated."""
+
+    code = "table_export_resource_limit"
+
+
+class TableExportBusyError(TableExportError):
+    """An export is already being generated (or the completed-file store is full). Nothing was started; the caller may retry after `retry_after_s`."""
+
+    code = "table_export_busy"
+
+    def __init__(self, message: str, *, retry_after_s: int = 10, details: dict | None = None) -> None:
+        super().__init__(message, details=details)
+        self.retry_after_s = retry_after_s
+
+
+class TableExportNotFoundError(TableExportError):
+    """No such export job or download ticket in this workspace (or for this page session)."""
+
+    code = "table_export_not_found"
+
+
+class TableExportGoneError(TableExportError):
+    """The export existed but is no longer available (expired, consumed, or its recordings or workspace changed)."""
+
+    code = "table_export_gone"
+
+
+class TableExportValueUnrepresentableError(TableExportError):
+    """A finite value cannot be stored as a valid Excel numeric cell (its magnitude is outside Excel's range). Nothing is substituted; use CSV."""
+
+    code = "table_export_value_unrepresentable"
+
+
+class TableExportInvalidatedError(TableExportError):
+    """The recordings, group or timing the export was started from changed or went away while it was being generated. No file was published."""
+
+    code = "table_export_invalidated"
+
+
+class TableExportCancelledError(TableExportError):
+    """The export was cancelled before it completed. No file was published."""
+
+    code = "table_export_cancelled"
+
+
+class TableExportStorageError(TableExportError):
+    """The export file could not be written (storage unavailable or full). No file was published."""
+
+    code = "table_export_storage_unavailable"

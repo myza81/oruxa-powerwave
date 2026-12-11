@@ -210,6 +210,80 @@ def load_table_sync_limits(env: Mapping[str, str]) -> TableSyncLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class TableExportLimits:
+    """Table Page Redesign S6: the resource limits of the per-table export (a completed file generated in the background and delivered by a short-lived ticket).
+
+    Initial DEV values, deliberately BELOW the owner's investigation ceilings (CSV 50,000,000 and XLSX 10,000,000 data cells, one active generation per process),
+    which may not be raised without owner approval -- the constructor refuses a value above them. They are provisional like `TableSyncLimits`: measured on a
+    developer laptop, not on the 2 vCPU DEV VPS, and not an approved production sizing. A data cell is one value or one timestamp cell (the Timestamp column counts).
+
+    The byte estimates err high: CSV writes the final file only (about 12 to 20 bytes per cell measured); an openpyxl write-only workbook also writes the sheet XML to a
+    temporary file (about 54 bytes per cell measured) before zipping it into the workbook (about 14 bytes per cell measured), so an XLSX export reserves both.
+    """
+
+    csv_max_cells: int = 20_000_000
+    xlsx_max_cells: int = 4_000_000
+    storage_budget_mb: int = 1024
+    min_free_disk_mb: int = 512
+    max_completed_files: int = 4
+    ticket_ttl_s: int = 300
+    max_redemptions: int = 3
+    job_record_ttl_s: int = 900
+    generation_timeout_s: int = 3600
+    csv_bytes_per_cell: int = 24
+    xlsx_temp_bytes_per_cell: int = 64
+    xlsx_final_bytes_per_cell: int = 16
+
+    CSV_CELL_CEILING = 50_000_000
+    XLSX_CELL_CEILING = 10_000_000
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            if getattr(self, name) <= 0:
+                raise ConfigurationError(f"Table export limit {name} must be positive (got {getattr(self, name)!r})")
+        if self.csv_max_cells > self.CSV_CELL_CEILING:
+            raise ConfigurationError(f"Table export CSV cell limit may not exceed the approved ceiling of {self.CSV_CELL_CEILING}")
+        if self.xlsx_max_cells > self.XLSX_CELL_CEILING:
+            raise ConfigurationError(f"Table export XLSX cell limit may not exceed the approved ceiling of {self.XLSX_CELL_CEILING}")
+
+    @property
+    def storage_budget_bytes(self) -> int:
+        return self.storage_budget_mb * 1024 * 1024
+
+    @property
+    def min_free_disk_bytes(self) -> int:
+        return self.min_free_disk_mb * 1024 * 1024
+
+
+#: Environment variable -> TableExportLimits field. All optional.
+TABLE_EXPORT_ENV_FIELDS = {
+    "TABLE_EXPORT_CSV_MAX_CELLS": "csv_max_cells",
+    "TABLE_EXPORT_XLSX_MAX_CELLS": "xlsx_max_cells",
+    "TABLE_EXPORT_STORAGE_BUDGET_MB": "storage_budget_mb",
+    "TABLE_EXPORT_MIN_FREE_DISK_MB": "min_free_disk_mb",
+    "TABLE_EXPORT_MAX_COMPLETED_FILES": "max_completed_files",
+    "TABLE_EXPORT_TICKET_TTL_S": "ticket_ttl_s",
+    "TABLE_EXPORT_MAX_REDEMPTIONS": "max_redemptions",
+    "TABLE_EXPORT_JOB_RECORD_TTL_S": "job_record_ttl_s",
+    "TABLE_EXPORT_GENERATION_TIMEOUT_S": "generation_timeout_s",
+}
+
+
+def load_table_export_limits(env: Mapping[str, str]) -> TableExportLimits:
+    """The export limits from the environment; anything not stated keeps the initial DEV value."""
+    values = {}
+    for name, field_name in TABLE_EXPORT_ENV_FIELDS.items():
+        raw = env.get(name, "").strip()
+        if not raw:
+            continue
+        try:
+            values[field_name] = int(raw)
+        except ValueError:
+            raise ConfigurationError(f"{name} must be an integer (got {raw!r})") from None
+    return TableExportLimits(**values)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     environment: str
     storage_type: str
@@ -252,6 +326,8 @@ class Settings:
     rms_display_production_approved: bool = False
     # Table Page Redesign S5a-1: the synchronised-table union-index cache limits (initial DEV values by default).
     table_sync: TableSyncLimits = field(default_factory=TableSyncLimits)
+    # Table Page Redesign S6: the per-table export limits (initial DEV values by default, below the approved ceilings).
+    table_export: TableExportLimits = field(default_factory=TableExportLimits)
 
     @property
     def rms_display_released(self) -> bool:
@@ -410,5 +486,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         nominal_frequency_manual_override_enabled=nominal_frequency_manual_override_enabled,
         rms_display=load_rms_display_limits(env),
         table_sync=load_table_sync_limits(env),
+        table_export=load_table_export_limits(env),
         rms_display_production_approved=env.get("RMS_DISPLAY_PRODUCTION_LIMITS_APPROVED", "").strip().lower() in ("1", "true", "yes"),
     )

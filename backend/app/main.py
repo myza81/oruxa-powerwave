@@ -6,6 +6,7 @@ filesystem access, and nothing to stub out in tests.
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,7 @@ from app.api.v1.measurement_side import router as measurement_side_v1_router
 from app.api.v1.nominal_frequency import router as nominal_frequency_v1_router
 from app.api.v1.rms_display import router as rms_display_v1_router
 from app.api.v1.table_groups import router as table_groups_v1_router
+from app.api.v1.table_exports import router as table_exports_v1_router
 from app.api.v1.rms_display_openapi import install_rms_display_openapi
 from app.api.v1.oscillation import router as oscillation_v1_router
 from app.api.v1.per_unit import router as per_unit_v1_router
@@ -44,6 +46,7 @@ from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.table_sync_cache import TableSyncRuntime
+from app.services.table_export_service import TableExportRuntime
 from app.services.per_unit_registry import PerUnitRegistry
 from app.services.preparation_session_registry import PreparationSessionRegistry
 from app.services.compliance_alignment_registry import ComplianceAlignmentRegistry
@@ -146,6 +149,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # (`Settings.table_sync`). Memory only and discardable; evicted on source removal, time-reference change, session clear and workspace
         # reset. A separate budget from the RMS display's. See app.services.table_sync_cache.
         app.state.table_sync = TableSyncRuntime(settings.table_sync)
+        # Table Page Redesign S6: the process-local per-table export registry -- at most one file being generated, a bounded set of completed files and their
+        # download tickets. Its files live in a directory of their own under the storage root's `temporary` category (purged at start-up and shut-down, since no
+        # export survives a process); nothing about a recording is stored there except the exported rows. See app.services.table_export_service.
+        app.state.table_export = TableExportRuntime(
+            settings.table_export, Path(settings.storage_path).resolve() / "temporary" / "table-exports", application_version=settings.version)
+        app.state.table_export.startup_cleanup()
         # Compliance Slice 3: a tenth/eleventh sibling in-memory registry
         # pair -- custom Reference Profiles and active Reference Layers.
         # Deliberately independent of every recording/Measurement
@@ -164,7 +173,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # data and never Synchronise Sources state. See
         # app.services.event_reconstruction_registry.
         app.state.event_reconstruction_registry = EventReconstructionRegistry()
-        yield
+        try:
+            yield
+        finally:
+            app.state.table_export.shutdown()
 
     app = FastAPI(title="Powerwave API", lifespan=lifespan)
     app.state.settings = settings
@@ -267,6 +279,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(nominal_frequency_v1_router)
     app.include_router(rms_display_v1_router)
     app.include_router(table_groups_v1_router)
+    app.include_router(table_exports_v1_router)
     app.include_router(synchronization_v1_router)
     app.include_router(event_reconstruction_v1_router)
     app.include_router(preparation_sources_v1_router)

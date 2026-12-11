@@ -26,6 +26,7 @@ from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.table_sync_cache import TableSyncRuntime
+from app.services.table_export_service import TableExportRuntime
 from app.services.event_reconstruction_registry import EventReconstructionRegistry
 from app.services.event_reconstruction_service import remove_workspace_event_reconstruction_state
 from app.services.measurement_group_registry import MeasurementGroupRegistry
@@ -98,6 +99,10 @@ def get_table_sync_runtime(request: Request) -> TableSyncRuntime:
     return request.app.state.table_sync
 
 
+def get_table_export_runtime(request: Request) -> TableExportRuntime:
+    return request.app.state.table_export
+
+
 def get_reference_profile_registry(request: Request) -> ReferenceProfileRegistry:
     return request.app.state.reference_profile_registry
 
@@ -142,6 +147,7 @@ def delete_workspace(
     nominal_frequency_registry: NominalFrequencyRegistry = Depends(get_nominal_frequency_registry),
     rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
     table_sync: TableSyncRuntime = Depends(get_table_sync_runtime),
+    table_export: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> None:
     """Release every source this workspace owns.
 
@@ -215,6 +221,7 @@ def delete_workspace(
     nominal_frequency_registry.remove_workspace(workspace_id)  # NF-1: engineer nominal-frequency values
     rms_display.evict_workspace(workspace_id)  # RMS Waveform Toggle R3: cached RMS series and eligibility steps
     table_sync.evict_workspace(workspace_id)  # Table Page Redesign S5a-1: cached synchronised-table union indexes
+    table_export.invalidate_workspace(workspace_id)  # Table Page Redesign S6: exports being generated are aborted, completed ones removed
     voltage_group_config_registry.remove_workspace(workspace_id)
     current_group_config_registry.remove_workspace(workspace_id)
     remove_workspace_synchronization_state(workspace_id=workspace_id, registry=synchronization_registry)

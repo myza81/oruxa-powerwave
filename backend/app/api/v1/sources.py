@@ -50,6 +50,7 @@ from app.services.measurement_side_registry import MeasurementSideRegistry
 from app.services.nominal_frequency_registry import NominalFrequencyRegistry
 from app.services.rms_series_service import KIND_CALCULATED, KIND_SOURCE, RmsDisplayRuntime
 from app.services.table_sync_cache import TableSyncRuntime
+from app.services.table_export_service import TableExportRuntime
 from app.api.v1.rms_display_scope import ValueRepresentation, rms_scope, source_ref
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.measurement_side_service import prune_orphan_group_overrides
@@ -161,6 +162,10 @@ def get_nominal_frequency_access(request: Request) -> NominalFrequencyAccess:
 
 def get_table_sync_runtime(request: Request) -> TableSyncRuntime:
     return request.app.state.table_sync
+
+
+def get_table_export_runtime(request: Request) -> TableExportRuntime:
+    return request.app.state.table_export
 
 
 #: The three dependencies the RMS Waveform Toggle R2 scope needs (D5: `value_representation=native|rms`, default native).
@@ -938,6 +943,7 @@ def delete_source(
     nominal_frequency_registry: NominalFrequencyRegistry = Depends(get_nominal_frequency_registry),
     rms_display: RmsDisplayRuntime = Depends(get_rms_display_runtime),
     table_sync: TableSyncRuntime = Depends(get_table_sync_runtime),
+    table_export: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> None:
     """Phase 5A (DEC-047, section 64): removing a source also removes
     every calculated channel grounded on it, directly or transitively --
@@ -991,6 +997,7 @@ def delete_source(
     # (and a computation still running for them can no longer be cached).
     rms_display.evict_owner(workspace_id, KIND_SOURCE, source_id)
     table_sync.evict_source(workspace_id, source_id)       # Table Page Redesign S5a-1: every synchronised-table index it took part in
+    table_export.invalidate_source(workspace_id, source_id)    # Table Page Redesign S6: an export reading it is aborted, a completed one removed
     for calculated_id in removed_calculated_ids:
         rms_display.evict_owner(workspace_id, KIND_CALCULATED, calculated_id)
     delete_source_per_unit_config(
@@ -1021,6 +1028,7 @@ def update_time_reference(
     registry: WorkspaceRegistry = Depends(get_workspace_registry),
     synchronization_registry: SynchronizationRegistry = Depends(get_synchronization_registry),
     table_sync: TableSyncRuntime = Depends(get_table_sync_runtime),
+    table_export: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> SourceSummaryOut:
     workspace_id = _validate_workspace_id(workspace_id)
     interpretation = None if body.offset_minutes is None else TimeReferenceInterpretation(
@@ -1038,6 +1046,7 @@ def update_time_reference(
     if active is None:
         raise HTTPException(status_code=404, detail=ErrorOut(code="source_not_found", message="Recording not found in this workspace.").model_dump())
     table_sync.evict_source(workspace_id, source_id)       # Table Page Redesign S5a-1: a new timing interpretation changes every key it produced
+    table_export.invalidate_source(workspace_id, source_id, page_session_id.get())     # Table Page Redesign S6: an export of this page that read it
     return SourceSummaryOut.from_domain(active.metadata)
 
 
@@ -1047,8 +1056,10 @@ def clear_time_reference_session(
     registry: WorkspaceRegistry = Depends(get_workspace_registry),
     synchronization_registry: SynchronizationRegistry = Depends(get_synchronization_registry),
     table_sync: TableSyncRuntime = Depends(get_table_sync_runtime),
+    table_export: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> None:
     workspace_id = _validate_workspace_id(workspace_id)
     registry.clear_time_reference_session(workspace_id)
     synchronization_registry.clear_time_reference_session(workspace_id)
     table_sync.evict_session(workspace_id, page_session_id.get())     # Table Page Redesign S5a-1: this page's synchronised-table indexes
+    table_export.invalidate_session(workspace_id, page_session_id.get())     # Table Page Redesign S6: this page's exports were made under those interpretations
