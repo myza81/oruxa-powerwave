@@ -1,6 +1,6 @@
 # Table Page Redesign — S6-0: per-table export, readiness and design assessment (2026-12-11)
 
-**Status: `[PROPOSAL]` / `[OPEN]` throughout. Nothing in this record is a `[DECISION]`.** S6-0 is a readiness and design assessment only
+**Status: readiness record (the proposals below were `[PROPOSAL]` / `[OPEN]` when written). SUPERSEDED where they differ from [DEC-221 Amendment 20](DECISIONS.md), which approved E-1 to E-5 on 2026-12-11 with these changes: XLSX is written with `openpyxl` (not an in-house writer); delivery is a completed file with a ticket (not a single streamed response); timestamps are lossless ISO-8601 text with the per-instant UTC offset and every canonical fractional digit (not the screen's truncated form); Time-of-Day carries an unwrapped day prefix when the rows leave the reference day (not a wrapping clock); CSV text labels are neutralised against formula injection; the cell caps are CSV 20,000,000 and XLSX 4,000,000 (below the 50,000,000 / 10,000,000 ceilings).** S6-0 is a readiness and design assessment only
 ([DEC-221 Amendment 19](DECISIONS.md)). No S6 production code, UI change, API, dependency or configuration exists or is authorised until the
 decisions E-1 to E-5 (section 11) are approved. Facts below are `[FACT]` with their source; everything else is a recommendation.
 
