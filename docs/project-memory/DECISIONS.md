@@ -30421,6 +30421,18 @@ Source: owner instruction of 2026-12-12 ("S7 Implementation — Release of Owner
 - **`[DECISION]` Scope:** DEC-221 Amendment 16 validation; S7-6, permanent browser persistence, S8 and S9 deferred; no push, merge into `main` or deployment of S7 without separate owner authorisation; a consolidated implementation report when S7 is locally complete and validated.
 - **`[DONE]` (record, not a decision)** S7-1 to S7-5 are implemented and validated locally: `9fb5348`, `461d808`, `18d364f`, `e8d7213`; `backend/app` tree unchanged (`862b0c01…`); the timestamp parity holds in all three engines (6,052 comparisons); the findings (a time-zone database skew, and a pre-existing data-layer race) and the unverified items are in the record. **Owner UAT has not been performed.**
 
+### Amendment 27 (2026-12-12, S7 review closure) — the S7 report accepted in principle; the implementation choices accepted; targeted closure items
+
+Source: owner instruction of 2026-12-12 ("S7 Consolidated Implementation Review — Targeted Closure"). Record: [TABLE_PAGE_REDESIGN_S7_2026-12-12.md](TABLE_PAGE_REDESIGN_S7_2026-12-12.md) §11.
+
+- **`[DECISION]`** The S7 implementation report at `8f14907` is accepted in principle. Accepted choices: the 6 px resize handle, the 912 px overscan, the 16 px keyboard resize step and the 2,000-sample auto-fit cap; every previously approved S7 decision and resource limit is retained.
+- **`[DECISION]`** The S6 UAT-004 correction (`a098c12`) is accepted on the reported targeted evidence and incorporated into S7; S6 is not redeployed at this stage.
+- **`[DECISION]`** The pre-existing Loading race after an aborted Table request is corrected narrowly, with a regression specification red before and green after; no unrelated data-layer refactoring.
+- **`[DECISION]`** The unpublished S7 history carrying a workstation path is sanitised before any publication, with private traceability of the original-to-sanitised mapping, production-tree identities verified before and after, the complete intended publication history rescanned with the private deny-list, and the S8 workstream moved onto the sanitised baseline.
+- **`[DECISION]` (policy stated, owner approval only for architectural options)** Timestamp parity is **not** claimed universally: instant parity is unconditional; wall-clock and offset text parity with the S6 export holds only where the browser and backend time-zone databases agree; an unsupported zone is refused; a UTC-only option, server-supplied offsets or a runtime database probe would need separate approval.
+- **`[PROPOSAL]`** The calibration presentation in Recording Details (homogeneous, mixed, invalid, absent) is recorded on the S6 line and awaits the owner's approval; nothing is implemented, no status, gate or warning of an engineering operation changes.
+- **Validation:** targeted tests only; no comprehensive regression, soak or performance-hardening phase. No push, merge into `main` or deployment. S8 production implementation is not authorised.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.
