@@ -6,7 +6,20 @@
 // functions are globals. `setZone(zone)` points the shared display-timezone authority (wwDisplayTimezone) at a zone.
 function checkVectors(vectors, setZone) {
   const failures = [];
+  const skewed = new Set();
   let compared = 0;
+  // the instant a canonical absolute text denotes (epoch seconds and its fraction digits), independent of the wall clock and offset that wrote it
+  const instantOf = (text) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d+)([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text || "");
+    if (!m) return null;
+    const yy = +m[2] <= 2 ? +m[1] - 1 : +m[1];
+    const era = Math.floor(yy / 400);
+    const yoe = yy - era * 400;
+    const doy = Math.floor((153 * ((+m[2] + 9) % 12) + 2) / 5) + (+m[3]) - 1;
+    const days = era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719468;
+    const offset = (m[8] === "-" ? -1 : 1) * ((+m[9]) * 3600 + (+m[10]) * 60 + (m[11] ? +m[11] : 0));
+    return (days * 86400 + (+m[4]) * 3600 + (+m[5]) * 60 + (+m[6]) - offset) + "/" + m[7];
+  };
   const fail = (what, expected, got) => { if (failures.length < 12) failures.push({ what, expected, got }); };
   const run = (label, build, keys, expected) => {
     let line;
@@ -15,7 +28,10 @@ function checkVectors(vectors, setZone) {
       let got;
       try { got = line(key); } catch (error) { got = error instanceof WwTpFmtPrecisionError ? null : "ERR " + error; }
       compared += 1;
-      if (got !== expected[i]) fail(label + " key " + key, expected[i], got);
+      if (got === expected[i]) return;
+      // a different time-zone DATABASE can write another wall clock and offset for the very same instant: reported as skew, never as parity; any other difference fails
+      if (label.startsWith("absolute") && got !== null && expected[i] !== null && instantOf(got) !== null && instantOf(got) === instantOf(expected[i])) { skewed.add(label.split(" ")[1]); return; }
+      fail(label + " key " + key, expected[i], got);
     });
   };
   for (const c of vectors.absolute) {
@@ -42,7 +58,7 @@ function checkVectors(vectors, setZone) {
     compared += 1;
     if (got !== c.text) fail(`header ${c.kind}`, c.text, got);
   }
-  return { compared, failures };
+  return { compared, failures, skewedZones: Array.from(skewed) };
 }
 
 // INSTANT parity -- independent of any time-zone database and of the backend: whatever wall clock and offset the browser's own database gives a zone, the copied text

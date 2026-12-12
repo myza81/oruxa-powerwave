@@ -30433,6 +30433,15 @@ Source: owner instruction of 2026-12-12 ("S7 Consolidated Implementation Review 
 - **`[PROPOSAL]`** The calibration presentation in Recording Details (homogeneous, mixed, invalid, absent) is recorded on the S6 line and awaits the owner's approval; nothing is implemented, no status, gate or warning of an engineering operation changes.
 - **Validation:** targeted tests only; no comprehensive regression, soak or performance-hardening phase. No push, merge into `main` or deployment. S8 production implementation is not authorised.
 
+### Amendment 28 (2026-12-12, S7 final acceptance and DEV publication) — the sanitised S7 candidate accepted for DEV; timestamp limitation accepted for now
+
+Source: owner instruction of 2026-12-12 ("S7 Final Acceptance and DEV Publication"). Record: [TABLE_PAGE_REDESIGN_S7_2026-12-12.md](TABLE_PAGE_REDESIGN_S7_2026-12-12.md) §14.
+
+- **`[DECISION]`** Candidate `3ef2932d7b2214715089a811a37620355aeaa971` (frontend tree `cd5b8e70…`, backend application tree `862b0c01…`) is accepted: S7-1 to S7-5, all approved decisions and delegated values, the S6 UAT-004 integration, the Loading-race correction, the CSV and XLSX reorder-export evidence, the sanitised history, the targeted evidence and the S8-0 reconciliation. This is acceptance for DEV publication, **not** owner UAT acceptance.
+- **`[DECISION]`** Timestamp limitation accepted for now: explicit per-instant offsets and exact canonical fractional precision are preserved; universal wall-clock text parity is not claimed; Excel's interpretation of both time-zone representations is not claimed until verified. A UTC-only clipboard option, a server-supplied offset table and a runtime time-zone probe are not implemented and need separate approval.
+- **`[DECISION]`** Publication is through the dedicated UAT branch `uat/dev-table-s7-20261212` only, with the mandatory DEC-222 scan over the complete publication history and proof that no pre-sanitisation commit is reachable; `uat/dev-table-s6-uat-20261212` at `3bd5ab0` stays the rollback reference; `main`, PROD and the other UAT branches are not touched.
+- **`[DECISION]`** No repeated comprehensive regression (Amendment 16); the Waveform legend intermittent stays documented debt. Calibration relocation stays a separate workstream pending owner approval. S8 production implementation needs a separate design approval; S9 is not started.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.

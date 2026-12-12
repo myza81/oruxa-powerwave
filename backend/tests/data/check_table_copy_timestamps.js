@@ -23,5 +23,5 @@ vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, "frontend", "table-format.js"), "utf8"), sandbox);
 const result = vm.runInContext(`(${checkVectors.toString()})(vectors, setZone)`, sandbox);
 const instants = vm.runInContext(`(${checkInstantParity.toString()})(setZone)`, sandbox);
-console.log(JSON.stringify({ compared: result.compared, failures: result.failures, instantsCompared: instants.compared, instantFailures: instants.failures }));
+console.log(JSON.stringify({ compared: result.compared, failures: result.failures, skewedZones: result.skewedZones, instantsCompared: instants.compared, instantFailures: instants.failures }));
 process.exit(result.failures.length === 0 && result.compared > 1000 && instants.failures.length === 0 && instants.compared > 5000 ? 0 : 1);
