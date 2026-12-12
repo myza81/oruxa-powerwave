@@ -59,8 +59,11 @@ def _generate(clock: str = "10:00:00.000000"):
     }, t
 
 
-def _upload(client, ws, name="rec", clock="10:00:00.000000", channels=None):
+def _upload(client, ws, name="rec", clock="10:00:00.000000", channels=None, nan_at=None):
     data, _ = _generate()
+    if nan_at is not None:
+        data["VA"] = data["VA"].copy()
+        data["VA"][nan_at] = np.nan
     channels = channels or {"VA": "V", "IA": "A", "FREQ": "Hz"}
     cfg_lines = ["SYNTH_STATION,SYNTH_DEV,1999", f"{len(channels)},{len(channels)}A,0D"]
     for i, (channel, unit) in enumerate(channels.items(), start=1):
@@ -215,6 +218,41 @@ class TestFamilies:
         assert native["kind"] == "analog" and native["availability"] == "available"
         np.testing.assert_allclose(_values(calculated), -_values(native), atol=1e-9)
         assert body["elapsed_ns"] == [round((10 + i) / FS * 1e9) for i in range(50)]
+
+
+class TestNullPolicyAndTimeBases:
+    def test_a_samples_unavailability_is_the_engines_and_is_never_changed_by_the_table(self, client, ws):
+        sid = _upload(client, ws, nan_at=7)
+        propagate = _create(client, ws, "propagate", "reverse_polarity", [_src(sid, "VA")], null_policy="propagate_null")
+        zeroed = _create(client, ws, "zeroed", "reverse_polarity", [_src(sid, "VA")], null_policy="treat_null_as_zero")
+        column, _ = _column(client, ws, sid, propagate)
+        assert column["values"][7] is None and [7, "nan"] in column["exceptions"]                # the channel's own policy: the unavailable sample stays NaN
+        zero, _ = _column(client, ws, sid, zeroed)
+        assert zero["values"][7] == 0.0 and zero["exceptions"] == []                             # a policy-made zero is the engine's value; the Table adds none and removes none
+        assert zero["values"][6] == -_values(_window(client, ws, sid, [{"kind": "analog", "name": "VA"}], limit=20).json()["columns"][0])[6]
+
+    @pytest.mark.parametrize("kind", ["time_of_day", "elapsed"])
+    def test_the_column_follows_the_recordings_own_time_basis(self, client, ws, kind):
+        from datetime import datetime, timezone
+
+        from app.domain.calculated_channel import CalculatedChannel, ChannelRef
+        from table_s5_oracle.production_bridge import make_active
+        base = 1_772_791_500 * 10**9
+        keys = [base + i * 1_000_000 for i in range(10)]
+        active = make_active("T1", keys, kind="time_of_day" if kind == "time_of_day" else "absolute", workspace_id=ws, analog={"VA": np.arange(10, dtype=np.float64) * 2.0})
+        if kind == "elapsed":
+            active.metadata.timing_reference = "relative_elapsed"
+        client.app.state.workspace_registry.add(active)
+        channel = CalculatedChannel(
+            id="c-t", workspace_id=ws, name="c", unit="V", operation="reverse_polarity", inputs=[ChannelRef(kind="source", source_id="T1", channel_name="VA")],
+            parameters={}, dependency_ids=[], reference_source_id="T1", time=active.record.waveform_data["time"].to_numpy(), values=-np.arange(10, dtype=np.float64) * 2.0,
+            created_at=datetime(2026, 12, 12, tzinfo=timezone.utc))
+        client.app.state.calculated_channel_registry.add(channel)
+        body = _window(client, ws, "T1", [{"kind": "analog", "name": "VA"}, {"kind": "calculated", "name": "c", "calculated_channel_id": "c-t"}], limit=10).json()
+        assert body["time"]["kind"] == kind                                                     # the axis, and the timestamps, are the recording's own
+        native, calculated = body["columns"]
+        assert calculated["availability"] == "available" and calculated["values"] == [-v for v in native["values"]]
+        assert body["elapsed_ns"] == [i * 1_000_000 for i in range(10)]
 
 
 # --------------------------------------------------------------------------------------------------------------------------------------------

@@ -189,7 +189,9 @@ function wwTpGridSetColumns(tableId, columns) {
         header: column.header || null,        // the column's header cell, made and kept by table-workspace.js; the grid decides which of them are in the DOM
         colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name, column.calculatedChannelId)
             : wwTpDataColumnId(column.kind, column.name, column.calculatedChannelId),
-        available: true,                      // every column is retrievable since S8; a calculated result that is not usable says so in its cells (per-column availability)
+        // every column is retrievable since S8 (a calculated result that is not usable says so in its cells, per column) -- except one that cannot even be asked for: a calculated
+        // column without its calculated channel's id is never requested and says so
+        available: !(column.origin === "calculated" && !column.calculatedChannelId),
         width: wwTpGridClampWidth(column.width),   // S7: the column's logical width in px (the column model's, table-columns.js)
     }));
     grid.columns.forEach((column, i) => { column.aria = ' aria-colindex="' + (i + 2) + '"'; });   // the timestamp column is column 1
@@ -730,7 +732,7 @@ function wwTpGridCellHtml(column, entry, within, aria) {
         return '<td class="ww-tp-cell ww-tp-cell--' + (state === "stale" ? "stale" : state === "pending" ? "pending" : "unavailable") + '" data-calc-state="' + escapeHtml(state) + '"' + aria +
             (title ? ' title="' + escapeHtml(title) + '"' : "") + ">" + text + "</td>";
     }
-    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable"' + aria + ' title="This column cannot be retrieved">Unavailable</td>';
+    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable"' + aria + ' title="This calculated channel cannot be retrieved: it carries no identity">Unavailable</td>';
     if (entry === "error") return '<td class="ww-tp-cell ww-tp-cell--error"' + aria + ' title="This part of the data could not be loaded">Unavailable</td>';
     if (!entry) return '<td class="ww-tp-cell ww-tp-cell--loading"' + aria + "></td>";
     const state = entry.exc ? entry.exc.get(within) : undefined;

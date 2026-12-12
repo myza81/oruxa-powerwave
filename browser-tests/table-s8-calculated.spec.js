@@ -137,6 +137,30 @@ test.describe("S8-2 independent table", () => {
     await expect.poll(async () => (await copied(page)).last.split("\r\n")[0]).toContain("neg V1 (kV)");
   });
 
+  test("a wide table of native and calculated columns stays virtualised and the far calculated columns show their values", async ({ page }) => {
+    await H.openTable(page, [SHORT]);
+    const sid = await sourceIdOf(page, "STN_A");
+    const ids = [];
+    for (let i = 0; i < 30; i += 1) ids.push((await createCalc(page, reverse(sid, `neg ${i}`, i % 2 ? "V2" : "V1"))).id);
+    await H.activate(page, ["V1", "V2", "I1"]);
+    await page.locator('#wwTpChannelGroups [data-ww-tsb-calculated="true"] button.group-toggle-btn').click();
+    await H.waitLoaded(page);
+    const state = () => page.evaluate(() => wwTpGridState(wwTpSelTables()[0].id));
+    await expect.poll(async () => (await state()).columns).toBe(33);
+    const first = await state();
+    expect(first.renderedColumns).toBeLessThan(33);                                      // not every column is in the DOM
+    await table(page).locator(".ww-tp-table-scroll").evaluate((node) => { node.scrollLeft = node.scrollWidth; });
+    const lastKey = `calculated:${ids[ids.length - 1]}`;
+    await expect.poll(async () => page.evaluate((key) => !!document.querySelector(`#wwTpWorkspace th[data-column-key="${key}"]`), lastKey)).toBe(true);
+    await waitCached(page, lastKey);
+    const data = await dataOf(page, lastKey);
+    expect(data.unavailable).toBeNull();
+    expect(data.values[3]).not.toBeNull();
+    const rendered = await state();
+    expect(rendered.renderedColumns).toBeLessThan(33);
+    await expect(table(page).locator("tbody tr.ww-tp-row").first().locator("td.ww-tp-cell--num").last()).toBeVisible();
+  });
+
   test("deleting the calculated channel removes its column and the selection; a workspace reset clears the table", async ({ page }) => {
     await H.openTable(page, [SHORT]);
     const sid = await sourceIdOf(page, "STN_A");

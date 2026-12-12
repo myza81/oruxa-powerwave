@@ -531,7 +531,7 @@ test.describe("states", () => {
     await expect(section(page).locator('tbody tr[data-row="0"] td.ww-tp-cell--unavailable')).toHaveText("Unavailable");
     await page.waitForTimeout(300);
     for (const request of stub.requests.slice(before)) expect(request.channels.map((c) => c.kind)).not.toContain("calculated");
-    await expect(section(page).locator('tbody tr[data-row="0"] td.ww-tp-cell--unavailable')).toHaveAttribute("title", /not available in the Table yet/);
+    await expect(section(page).locator('tbody tr[data-row="0"] td.ww-tp-cell--unavailable')).toHaveAttribute("title", /cannot be retrieved/);
   });
 
   test("an empty recording says so", async ({ page }) => {
