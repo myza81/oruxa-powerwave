@@ -71,3 +71,17 @@ Tickets are never printed: the smoke masks download paths in its output (checked
 **Targeted validation (Amendment 16; Chromium unless stated; no full regression):** new `browser-tests/s6-calibration-icon.spec.js` — 6 scenarios on Chromium, Firefox and WebKit (icon position and colours, approved wording on hover and focus, click/Enter/Space inert in both sidebars and the legend popover, the row's own click still toggles, rename/redraw keeps the icon in both sidebars, tooltip above the legend popover, no sidebar overflow, wording of the three reason paths); mutation check — without the redraw fix the redraw scenario fails. Updated expectations of `stage3b3-source-badge.spec.js`, `waveform-pane-modern.spec.js` (old label text) and `table-s6-export.spec.js` (UAT-002 wording). Passing together: `table-s6-export`, `stage3b3-source-badge`, `waveform-pane-modern`, `table-s2a-shared-sidebar` and the new spec, 63/63. `waveform-legend-visibility.spec.js` shows an **intermittent failure that also occurs on the unmodified `HEAD` frontend** (the "legend and sidebar synchronize hidden members and overflow" test, a legend-width assertion after a viewport change; alternately Grouped or Custom) — pre-existing, not caused by this change.
 
 **Not verified:** a real BEN5K recording (the fixtures are synthetic COMTRADE with the calibration fields supplied in the browser); screen-reader announcement; headed Safari/Chrome/Edge visual check of the icon colours in the dark theme (the amber/red values are the previous badge colours).
+
+## 7. Consolidated DEV publication of UAT-001 to UAT-003 (2026-12-12)
+
+| Item | Value |
+|---|---|
+| UAT branch | `uat/dev-table-s6-uat-20261212` @ `3bd5ab0eeb02694f8d92c4a6eb91be3551c87895` (the only ref pushed; 4 commits on `9b0c4d9`: the S6 DEV record, UAT-001/002, UAT-003, the acceptance docs) |
+| Rollback reference (preserved) | `uat/dev-table-s6-20261212` @ `9b0c4d9` (S5 rollback `uat/dev-table-s5-20261211` @ `f91e898`): dispatch *Deploy Powerwave* on that ref with `target=dev` |
+| Production trees | `backend/app` `862b0c010d63f185ba88b83acd4044db009972a0` — **identical** to the S6 candidate deployed at `9b0c4d9` (no backend diff); `frontend/` `39876e76b6fbf0741ce300e676cfd6250381814d` (was `7cd3532f…`; changes: `table-export.js`, `table-sidebar.js`, `index.html`) |
+| DEC-222 scan (relocated deny-list) | `f91e898..HEAD` 19 commits, `4db7cd9..HEAD` 88 commits, `9b0c4d9..HEAD` 4 commits: **0 findings**, 0 binary files |
+| CI | run 48918858754 on `3bd5ab0`: success (Backend tests, Validate Compose overlays) |
+| Deploy Powerwave | run 48920311565, `target=dev`: success (Backend tests, Deploy to dev) |
+| Post-deploy identity check | 7/7: `/health` git_sha `3bd5ab0` (development); `config.js` build version; 15 frontend assets byte-identical to git; the served `index.html` holds the UAT-003 renderer and approved wording and not the old label; `table-export.js` holds the UAT-001/002 wording; OpenAPI export endpoints present; no S7 asset served. PROD `/health` unchanged (`{"status":"ok","environment":"production"}`). No data was written to DEV by this check |
+
+Owner UAT checks that remain (none performed): an actual BEN5K recording; the warning icon in light and dark themes; the tooltip in headed browsers; the simplified Export popover and export-ready status; screen-reader announcement (unverified). Retained technical debt (not investigated): the intermittent `waveform-legend-visibility` failure. Earlier S6 UAT items (§5) still apply.
