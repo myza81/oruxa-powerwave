@@ -12,6 +12,16 @@ Last updated: **2026-12-12** — Table Page Redesign S6 final acceptance and con
 
 ---
 
+## Table Page Redesign — S7 baseline reconciled and planned; production code not started (2026-12-12)
+
+[DECISION] ([DEC-221 Amendment 24](DECISIONS.md)) O-1 to O-12 approved; S7-1 to S7-5 authorised as one consolidated phase; **S7 production-code changes wait for the owner's confirmation of final S6 UAT acceptance** (the S7 design approval is not that acceptance).
+[DONE] The S7 worktree (a sibling directory of the main checkout), branch `feature/table-s7-interactions-20261212`: merge `33aafe8` of `feature/table-s6-export-20261211` (documentation only; no conflict) so the branch carries `3bd5ab0` (Amendment 23) and `ee30a72` (DEV record) on top of `5191727`; production trees equal the deployed candidate (`backend/app` `862b0c01…`, `frontend` `39876e76…`; the instruction's "backend tree" is `backend/app`). S7-0 `bf15096` preserved.
+[DONE] [S7 plan](TABLE_PAGE_REDESIGN_S7_PLAN_2026-12-12.md): the owner's changes relative to S7-0 (bounds 60–600 / 120–600, no persistence, whole row/column deferred, temporary summary + contextual menu, canonical S6 timestamps, 250,000-cell and payload limits), the architecture, the five slices with their tests, the lifecycle, the proposed 16 MiB payload limit, and the risks.
+[OPEN] The decisive risk is the frontend canonical timestamp (per-instant offset of an IANA zone, nanosecond fractions) matching `table_export_format.py` in Chromium, Firefox and WebKit; it is the first S7-5 work item and a stop condition if parity cannot be shown. Real Excel paste, headed-browser clipboard permission and screen-reader behaviour cannot be verified locally.
+[NEXT] On the owner's S6 confirmation: re-verify the plan §1 identities, search for the files that list `table-selection.js` (Dockerfile `COPY`, `index.html`, static guards) before adding modules, then S7-1. Do not push, merge, deploy or start S7-6/S8/S9.
+
+---
+
 ## Table Page Redesign — S6 accepted COMPLETE (2026-12-12): deny-list relocated, `origin/main` findings classified, conditional DEV publication
 
 [DECISION] ([DEC-221 Amendment 22](DECISIONS.md)) S6 is COMPLETE at `6a43e21` (trees `backend/app` `862b0c01…`, `frontend` `7cd3532f…`); the four closure changes are accepted; the limitations are retained (the storage check is not a strict quota). [DONE] The DEC-222 deny-list was copied to a durable private directory outside all repositories (SHA-256 verified identical); locate it with `--denylist` or `PUBLICATION_SCAN_DENYLIST`; the scan tool exits 2 on a missing, unreadable or empty list. [DONE] The 172 `origin/main` items are all already published (84 of the 97 commits are on remote refs; the 13 proposed commits add no term that is not already in a remote tree): [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md) §7. The main-integration confidentiality review stays an open gate.
