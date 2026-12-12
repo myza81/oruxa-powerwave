@@ -75,11 +75,22 @@ function wwTpClipHeaders(rawHeaders) {
     });
 }
 
-function wwTpClipColumnHeader(displayName, unit, recordingLabel) {
+function wwTpClipColumnHeader(displayName, unit, recordingLabel, qualifier) {
     const name = wwTpClipCleanLabel(displayName) || "Channel";
     const unitText = unit ? wwTpClipCleanLabel(unit, 40) : "";
     const label = wwTpClipCleanLabel(recordingLabel);
-    return name + (unitText ? " (" + unitText + ")" : "") + (label ? " — " + label : "");
+    // S8-O6: a current EXPLORATORY calculated result carries the S6 export's own qualifier, after the unit and the recording label
+    return name + (unitText ? " (" + unitText + ")" : "") + (label ? " — " + label : "") + (qualifier === "exploratory" ? " [Exploratory]" : "");
+}
+
+// S8-O5: a calculated result that is stale, unavailable or pending is never copied (the whole copy is refused, with the reason); a copy of columns that are all usable is
+// not affected by an unusable calculated column elsewhere in the table.
+function wwTpClipRefusal(name, state) {
+    if (!state || state.availability === "available") return null;
+    const what = state.availability === "stale" ? "Stale \u2014 recalculation required"
+        : state.availability === "pending" ? "Calculating\u2026"
+        : "Unavailable" + (wwTpGridCalcStateTitle("unavailable", state.reason, state.message) ? " \u2014 " + wwTpGridCalcStateTitle("unavailable", state.reason, state.message) : "");
+    return new WwTpClipFailure("'" + wwTpClipCleanLabel(name, 80) + "': " + what + ". Nothing was copied.", "refused");
 }
 
 // ---- The plan ---------------------------------------------------------------------------------------------------------------------------
@@ -100,9 +111,17 @@ function wwTpClipPlan() {
         if (key === "timestamp") return { key, time: true };
         const column = logical.find((candidate) => candidate.key === key);
         const details = wwTpGridColumnDetails(rect.tableId, key);
-        return column && details ? { key, time: false, kind: column.kind, name: column.name, sourceId: column.sourceId, available: column.available, colId: details.colId } : null;
+        if (!column || !details) return null;
+        const calculated = column.kind === "calculated";
+        const state = calculated ? wwTpDataColumnState(rect.dataId, details.colId) : null;
+        return { key, time: false, kind: column.kind, name: column.name, sourceId: column.sourceId, available: column.available, colId: details.colId,
+            calculatedChannelId: column.calculatedChannelId || null, resultState: state, qualifier: state && state.qualifier ? state.qualifier : null };
     });
     if (columns.some((column) => column === null)) return { error: new WwTpClipFailure("The selection is no longer valid.", "invalid") };
+    for (const column of columns) {
+        const refusal = !column.time && column.kind === "calculated" ? wwTpClipRefusal(column.name, column.resultState) : null;
+        if (refusal) return { error: refusal };
+    }
     const first = Math.floor(rect.r0 / WW_TP_DATA_CHUNK_ROWS);
     const last = Math.floor(rect.r1 / WW_TP_DATA_CHUNK_ROWS);
     const cached = (colId) => { for (let chunk = first; chunk <= last; chunk += 1) if (!wwTpDataChunk(rect.dataId, colId, chunk)) return false; return true; };
@@ -113,11 +132,16 @@ function wwTpClipPlan() {
 
 // ---- Retrieval --------------------------------------------------------------------------------------------------------------------------
 function wwTpClipBody(context, columns, offset, limit, withTime) {
+    // a calculated column is read under the result revision the table shows: another revision answers it as unavailable and the copy is refused, never merged
+    const ref = (column) => (column.kind === "calculated"
+        ? { kind: "calculated", name: column.name, calculated_channel_id: column.calculatedChannelId,
+            expected_result_revision: column.resultState && column.resultState.revision ? column.resultState.revision : undefined }
+        : { kind: column.kind, name: column.name });
     if (!context.sync) {
-        return { channels: columns.map((column) => ({ kind: column.kind, name: column.name })), offset, limit, include_timestamps: withTime };
+        return { channels: columns.map(ref), offset, limit, include_timestamps: withTime };
     }
     return {
-        participant_ids: context.sync.participantIds, columns: columns.map((column) => ({ source_id: column.sourceId, kind: column.kind, name: column.name })),
+        participant_ids: context.sync.participantIds, columns: columns.map((column) => Object.assign({ source_id: column.sourceId }, ref(column))),
         offset, limit, include_timestamps: withTime, include_native_indices: false, expected_group_revision: context.sync.revision,
     };
 }
@@ -180,6 +204,7 @@ function wwTpClipGatherCached(plan) {
         for (let n = rect.r0; n <= rect.r1; n += 1) {
             const chunk = Math.floor(n / chunkRows);
             const entry = wwTpDataChunk(rect.dataId, column.colId, chunk);
+            if (entry && entry.unavailable) throw wwTpClipRefusal(column.name, { availability: entry.unavailable, reason: entry.reason, message: entry.message });
             const within = n - chunk * chunkRows;
             const value = entry.values[within];
             if (value === undefined) throw new WwTpClipFailure("The data returned for the copy did not match the selection.", "invalid");
@@ -222,6 +247,9 @@ async function wwTpClipGatherMissing(plan, job, state, progress) {
             }
             request.group.forEach((entry, k) => {
                 const answered = data.columns[k];
+                if (answered && answered.kind === "calculated" && answered.availability !== "available") {
+                    throw wwTpClipRefusal(entry.column.name, { availability: answered.availability, reason: answered.reason, message: answered.message });
+                }
                 if (!answered || answered.name !== entry.column.name || !Array.isArray(answered.values) || answered.values.length !== request.limit) {
                     throw new WwTpClipFailure("The data returned for the copy did not match the selection.", "invalid");
                 }
@@ -278,7 +306,7 @@ function wwTpClipHeaderRow(plan, dayPrefix) {
     const raw = plan.columns.map((column) => {
         if (column.time) return wwTpFmtCanonicalHeader(plan.meta, dayPrefix);
         const catalogue = wwTpSelColumnInfo(column.key);
-        return wwTpClipColumnHeader(catalogue ? catalogue.displayName : column.name, catalogue ? catalogue.unit : "", info.labels.get(column.sourceId || plan.rect.tableId) || "");
+        return wwTpClipColumnHeader(catalogue ? catalogue.displayName : column.name, catalogue ? catalogue.unit : "", info.labels.get(column.sourceId || plan.rect.tableId) || "", column.qualifier);
     });
     return wwTpClipHeaders(raw);
 }
@@ -318,7 +346,8 @@ function wwTpClipFinish(plan, state, withHeaders) {
         for (let c = 0; c < plan.columns.length; c += 1) parts[c] = wwTpClipCell(texts[c][r]);
         lines.push(parts.join("\t"));
     }
-    return { text: lines.join("\r\n"), rows: plan.rows, columns: plan.columns.length, cells: plan.rows * plan.columns.length, bytes };
+    return { text: lines.join("\r\n"), rows: plan.rows, columns: plan.columns.length, cells: plan.rows * plan.columns.length, bytes,
+        exploratory: plan.columns.some((column) => column.qualifier === "exploratory") };
 }
 
 async function wwTpClipBuild(plan, job, withHeaders, progress) {
@@ -398,7 +427,9 @@ function wwTpClipRemember(result) {
 
 function wwTpClipDone(job, result) {
     wwTpClipRemember(result);
-    wwTpClipStatus(job.tableId, "Copied " + result.rows.toLocaleString("en-US") + (result.rows === 1 ? " row" : " rows") + " × " + result.columns.toLocaleString("en-US") + (result.columns === 1 ? " column" : " columns"), "ok");
+    // S8-O6: values-only data is exact and carries no qualifier; the selection's exploratory results are said once, in the status (only after the write succeeded)
+    const qualification = result.exploratory && !job.withHeaders ? ". Includes exploratory calculated results." : "";
+    wwTpClipStatus(job.tableId, "Copied " + result.rows.toLocaleString("en-US") + (result.rows === 1 ? " row" : " rows") + " × " + result.columns.toLocaleString("en-US") + (result.columns === 1 ? " column" : " columns") + qualification, "ok");
     if (typeof wwTpCiAnnounce === "function") wwTpCiAnnounce("Copied " + result.rows + " rows by " + result.columns + " columns");
     if (wwTpClip.job === job) wwTpClip.job = null;
 }

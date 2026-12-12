@@ -29976,7 +29976,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 ? renderAnalogGroup(data.analog_channels, data.source, data.timebase) +
                   renderDigitalGroup(data.digital_channels, data.source, data.timebase)
                 : "";
-            const body = quantityGroups ||
+            const extraGroups = wwSidebarContext.calculatedGroup ? wwCalculatedGroupHtml(sourceId) : "";
+            const body = (quantityGroups + extraGroups) ||
                 '<p class="empty-state">' + (data ? "No channels in this recording." : "Could not load channels for this recording.") + '</p>';
             const label = wwHcgRecordingLabel(entry);
 
@@ -30558,6 +30559,44 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return html;
         }
 
+        // ---- Calculated channels in a recording's node (Table Page Redesign S8; the Table's rendering context) ------------------------------------------
+        // A calculated channel belongs to its REFERENCE recording (the recording whose rows it is calculated on), so it is listed in that recording's node, in a group of
+        // its own, whatever recording its inputs came from. The rows are the existing ones (colour, name, unit, click to activate, search, Show all / Hide all). Creating,
+        // defining and deleting stay on the Calculated Channels page. A row's identity is the calculated channel's ID (data-channel-name carries it), never its name.
+        function wwCalculatedChannelsOfRecording(sourceId) {
+            return Array.from(ww.calculatedChannels.values()).filter((calc) => calc.reference_source_id === sourceId)
+                .sort((a, b) => wwCalculatedChannelDisplayText(a).localeCompare(wwCalculatedChannelDisplayText(b)) || (a.id < b.id ? -1 : 1));
+        }
+
+        function wwCalculatedRowAttrs(sourceId, calc) {
+            const active = wwSidebarContext.isActive("calculated", sourceId, calc.id);
+            const displayName = wwCalculatedChannelDisplayText(calc);
+            const label = wwSidebarContext.rowLabel(active, displayName);
+            return ' class="channel-row--toggle' + (active ? "" : " channel-row--hidden") + '" tabindex="0" role="button" aria-pressed="' + active + '"' +
+                ' data-channel-kind="calculated" data-source-id="' + escapeHtml(sourceId) + '" data-channel-name="' + escapeHtml(calc.id) + '"' +
+                ' data-display-name="' + escapeHtml(displayName) + '" data-unit="' + escapeHtml(calc.unit || "") + '"' +
+                ' aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '"';
+        }
+
+        function wwCalculatedNameCellHtml(calc) {
+            const unit = calc.unit ? " (" + escapeHtml(calc.unit) + ")" : "";
+            return '<span class="channel-name-cell">' +
+                '<span class="channel-color-dot" style="background:' + escapeHtml(wwColorForChannel(calc.id, calc.name)) + '" aria-hidden="true"></span>' +
+                '<span class="channel-name-text">' + wwRichLabelHtml(wwCalculatedChannelNameHtml(calc) + unit) + '</span>' +
+                wwCalcChannelProvenanceBadgeHtml(calc) + wwCalcChannelFrequencyStaleBadgeHtml(calc) + '</span>';
+        }
+
+        function wwCalculatedGroupHtml(sourceId) {
+            const calcs = wwCalculatedChannelsOfRecording(sourceId);
+            if (calcs.length === 0) return "";
+            const rows = renderChannelTable(calcs, [["Channel", (calc) => wwCalculatedNameCellHtml(calc), { raw: true, hideLabel: true }]], null,
+                (calc) => wwCalculatedRowAttrs(sourceId, calc));
+            return '<details class="channel-group channel-subgroup" open data-subgroup="Calculated" data-hcg-level="quantity" data-ww-tsb-calculated="true"' +
+                ' data-expand-key="source:' + escapeHtml(sourceId) + ':group:calculated">' +
+                '<summary><span class="chevron">&#9656;</span>' + wwHcgQuantityLabelHtml("Calculated channels", calcs.length) +
+                groupToggleButtonHtml("calculated", "Calculated") + '</summary><div class="group-body">' + rows + '</div></details>';
+        }
+
         // The name and the channel count of a quantity group, typographically distinct (count in the
         // existing secondary colour). Shared by the analog quantity groups and the Digital group.
         function wwHcgQuantityLabelHtml(label, count) {
@@ -30598,6 +30637,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             puReference: true,
             cursorBadges: true,
             searchPhase: true,
+            calculatedGroup: false,                       // S8: the Table lists a recording's calculated channels in its node; the Waveform has its own Calculated Channels group
             isActive: (kind, sourceId, channelName) => kind === "digital"
                 ? wwIsDigitalChannelVisible(sourceId, channelName)
                 : wwIsAnalogChannelVisible(sourceId, channelName),
@@ -46761,6 +46801,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }
             wwPublishCalculatedChanges(added, updated, []);
         }
+
+        // S8: the Table sidebar lists a recording's calculated channels, so it is drawn again when the mirror changes (a plain notification; nothing is passed)
+        wwSignalCatalogueSubscribe((event) => {
+            if (event.origin === "calculated" && typeof wwTsbOnCalculatedChanged === "function") wwTsbOnCalculatedChanged();
+        });
 
         function wwCalculatedChannelsRemove(calculatedChannelId) {
             if (!ww.calculatedChannels.delete(calculatedChannelId)) return;

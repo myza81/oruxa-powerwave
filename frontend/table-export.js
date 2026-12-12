@@ -124,12 +124,28 @@ function wwTpExportSnapshot(tableId) {
 
 // ---- The logical table (never the DOM) ---------------------------------------------------------------------------------------------------------
 
+// S8-O5: a table whose calculated results are not all usable is not exported (the whole export is refused: a column is never omitted and never written as numbers). The
+// backend decides at admission; this is the reason the page already knows, so the button can say so instead of failing. -> a sentence, or null.
+function wwTpExportCalculatedBlock(state, grid) {
+    const blocked = [];
+    for (const column of grid) {
+        if (column.kind !== "calculated") continue;
+        const details = typeof wwTpGridColumnDetails === "function" ? wwTpGridColumnDetails(state.tableId, column.key) : null;
+        const known = details ? wwTpDataColumnState(details.dataId, details.colId) : null;
+        if (known && known.availability !== "available") blocked.push({ name: column.name, known });
+    }
+    if (blocked.length === 0) return null;
+    const first = blocked[0];
+    const what = first.known.availability === "stale" ? "Stale \u2014 recalculation required" : first.known.availability === "pending" ? "Calculating\u2026" : "Unavailable";
+    return "'" + first.name + "': " + what + (blocked.length > 1 ? " (and " + (blocked.length - 1) + " more)" : "") + ". Nothing can be exported until it is removed or recalculated.";
+}
+
 // What the table is, cheaply (drawn on every redraw of the controls): its group, its time metadata and its logical columns.
 function wwTpExportBasics(state) {
     const group = wwTpTimeGroup(state);
     const meta = wwTpDataMeta(wwTpTimeData(state));
     const grid = typeof wwTpGridLogicalColumns === "function" ? wwTpGridLogicalColumns(state.tableId) : [];
-    return { group, meta, grid, columnCount: grid.length, calculated: grid.some((column) => !column.available) };
+    return { group, meta, grid, columnCount: grid.length, calculated: wwTpExportCalculatedBlock(state, grid) };
 }
 
 // The request's description of the table, with the display names and recording labels (built only when the popover opens or an export is requested).
@@ -141,10 +157,10 @@ function wwTpExportTableInfo(state) {
     const columns = grid.map((column) => {
         const info = wwTpSelColumnInfo(column.key);
         const sourceId = column.sourceId || state.tableId;
-        return {
-            source_id: sourceId, kind: column.available ? column.kind : "calculated", name: column.name,
+        return Object.assign({
+            source_id: sourceId, kind: column.kind, name: column.name,
             display_name: info ? info.displayName : column.name, recording_label: labels.get(sourceId) || "",
-        };
+        }, column.kind === "calculated" ? { calculated_channel_id: column.calculatedChannelId } : {});
     });
     let label = "table";
     if (group) label = (state.section.getAttribute("aria-label") || "Synchronised group").replace(/\s+table$/, "");
@@ -212,7 +228,7 @@ function wwTpExportEligibility(state, info) {
     if (!info.meta) return { ok: false, reason: "Available once the table's samples have loaded." };
     if (state.section.hasAttribute("data-sync-updating")) return { ok: false, reason: "The synchronised table is being updated." };
     if (info.columnCount === 0) return { ok: false, reason: "Select at least one channel to export." };
-    if (info.calculated) return { ok: false, reason: "This table contains a calculated channel, which cannot be exported yet. Remove it to export the raw channels." };
+    if (info.calculated) return { ok: false, reason: info.calculated };
     return { ok: true, reason: "" };
 }
 

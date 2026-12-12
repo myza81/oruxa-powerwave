@@ -31,8 +31,10 @@ const wwTpSel = {
     index: null,           // cached Map of signal key -> catalogue signal, valid until the next catalogue event
 };
 
-// The catalogue's key for a raw channel (documented in the signal catalogue's header). kind is "analog" | "digital".
+// The catalogue's key for a raw channel (documented in the signal catalogue's header). kind is "analog" | "digital". S8: kind "calculated" names a calculated
+// channel by its ID (never its name): `sourceId` is then its reference recording (where it is listed) and `channelName` is the calculated channel's id.
 function wwTpSelKey(kind, sourceId, channelName) {
+    if (kind === "calculated") return "calculated:" + channelName;
     return "raw:" + kind + ":" + wwChannelKey(sourceId, channelName);
 }
 
@@ -147,10 +149,14 @@ function wwTpSelColumnInfo(key) {
         sourceName: signal.sourceName,
         referenceSourceId: signal.referenceSourceId,
         channelName: signal.name,
-        displayName: signal.signalType === "digital" ? signal.name : wwChannelDisplayName(signal.sourceId, signal.name),
+        displayName: signal.origin === "calculated" ? wwCalculatedChannelDisplayText(signal.definition)
+            : signal.signalType === "digital" ? signal.name : wwChannelDisplayName(signal.sourceId, signal.name),
         unit: signal.unit,
         tableId: descriptor.tableId,
         sequence: descriptor.sequence,
+        // S8: a calculated column is identified by its id; the recording it is drawn under (and aligned by) is its reference recording
+        calculatedChannelId: signal.origin === "calculated" ? signal.calculatedChannelId : null,
+        definition: signal.origin === "calculated" ? signal.definition : null,
     };
 }
 

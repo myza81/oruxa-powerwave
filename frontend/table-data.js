@@ -48,8 +48,9 @@ const wwTpData = {
     stats: { requests: 0, completed: 0, aborted: 0, failed: 0, stale: 0, evicted: 0, cacheHits: 0, bytes: 0 },
 };
 
-function wwTpDataColumnId(kind, name) {
-    return kind + ":" + name;
+// A column's identity inside its recording's store. A calculated column is identified by the calculated channel's ID (S8): a name never identifies a result.
+function wwTpDataColumnId(kind, name, calculatedChannelId) {
+    return kind === "calculated" ? "calculated:" + calculatedChannelId : kind + ":" + name;
 }
 
 function wwTpDataSubscribe(listener) {
@@ -72,8 +73,8 @@ function wwTpDataNotify(event) {
 // columns are typed by their recording, and every request carries the group revision it was prepared under. A store without `sync` is exactly
 // the independent S3 store: same URL, same body, same `kind:name` column identity. The store's id is a data id chosen by table-sync.js
 // ("sync:<group>#<n>", one per prepared revision) -- never reused, so a late response of an older revision can only find its own store.
-function wwTpDataSyncColumnId(sourceId, kind, name) {
-    return sourceId + "\u0002" + kind + ":" + name;
+function wwTpDataSyncColumnId(sourceId, kind, name, calculatedChannelId) {
+    return sourceId + "\u0002" + (kind === "calculated" ? "calculated:" + calculatedChannelId : kind + ":" + name);
 }
 
 function wwTpDataGetStore(sourceId, create, sync) {
@@ -90,6 +91,7 @@ function wwTpDataGetStore(sourceId, create, sync) {
             timeline: new Map(),            // chunk -> Array of elapsed_ns
             columns: new Map(),             // column id -> Map(chunk -> { values, exc })
             errors: new Map(),              // "column|chunk" -> message
+            calc: new Map(),                // S8, calculated columns: column id -> { availability, reason, message, qualifier, revision } as the backend last said
             plan: [],                       // pending jobs, most useful first
             running: new Set(),             // jobs of this store in flight
             flight: new Set(),              // "column|chunk" and "t|chunk" keys of work in flight
@@ -165,6 +167,44 @@ function wwTpDataDropStore(store) {
 }
 
 // Throw away everything cached for a recording but keep the store object (and what is visible), so the next ensure() refills it.
+// S8: drop the cached chunks of ONE column (all of them, or all but `exceptChunk`): a calculated result changed, so nothing of the earlier result may remain on screen.
+function wwTpDataPurgeColumn(store, colId, exceptChunk) {
+    const byChunk = store.columns.get(colId);
+    if (!byChunk) return;
+    for (const chunk of Array.from(byChunk.keys())) {
+        if (chunk === exceptChunk) continue;
+        const key = wwTpDataEntryKey(store.sourceId, colId, chunk);
+        const entry = wwTpData.entries.get(key);
+        if (entry) { wwTpData.entries.delete(key); wwTpData.cells -= entry.cells; }
+        byChunk.delete(chunk);
+    }
+    for (const key of Array.from(store.errors.keys())) if (key.startsWith(colId + WW_TP_DATA_KEY_SEP)) store.errors.delete(key);
+    store.version += 1;
+}
+
+// S8: what the backend last said about a calculated column of a store -- { availability, reason, message, qualifier, revision } -- or null (a raw column, or nothing loaded yet).
+function wwTpDataColumnState(dataId, colId) {
+    const store = wwTpData.stores.get(dataId);
+    return store && store.calc.has(colId) ? store.calc.get(colId) : null;
+}
+
+// S8: a calculated channel's result was replaced or removed, or an input recording's timing changed: forget what is known of it in every store, so it is read again
+// under whatever revision now stands (the grid asks again on its next render).
+function wwTpDataDropCalculated(calculatedChannelId) {
+    const suffix = "calculated:" + calculatedChannelId;
+    for (const store of wwTpData.stores.values()) {
+        for (const colId of Array.from(store.columns.keys())) {
+            if (colId === suffix || colId.endsWith("\u0002" + suffix)) {
+                wwTpDataPurgeColumn(store, colId, -1);
+                store.columns.delete(colId);
+                store.calc.delete(colId);
+            }
+        }
+        for (const colId of Array.from(store.calc.keys())) if (colId === suffix || colId.endsWith("\u0002" + suffix)) store.calc.delete(colId);
+    }
+    wwTpDataNotify({ type: "calculated", sourceId: null });
+}
+
 function wwTpDataPurgeStore(store, reason) {
     wwTpDataAbortStore(store);
     for (const [key, entry] of Array.from(wwTpData.entries)) if (entry.store === store) { wwTpData.entries.delete(key); wwTpData.cells -= entry.cells; }
@@ -362,12 +402,19 @@ function wwTpDataUrl(store) {
     return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(store.workspaceId) + "/sources/" + encodeURIComponent(store.sourceId) + "/table-window";
 }
 
+// One requested column, as the backend names it: a raw column by kind and name; a calculated one (S8) by its calculated channel id (the name only labels it).
+function wwTpDataSignalRef(column) {
+    return column.kind === "calculated"
+        ? { kind: "calculated", name: column.name, calculated_channel_id: column.calculatedChannelId }
+        : { kind: column.kind, name: column.name };
+}
+
 // The request body of a job. Independent: S3's body, unchanged. Synchronised: the declared participants, typed columns and the revision
 // the store was prepared under (the backend refuses a window of any other revision with 409 table_group_revision_changed).
 function wwTpDataBody(store, job) {
     if (!store.sync) {
         return {
-            channels: job.columns.map((column) => ({ kind: column.kind, name: column.name })),
+            channels: job.columns.map((column) => wwTpDataSignalRef(column)),
             offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
             limit: WW_TP_DATA_CHUNK_ROWS,
             include_timestamps: job.withTime,
@@ -375,7 +422,7 @@ function wwTpDataBody(store, job) {
     }
     return {
         participant_ids: store.sync.participantIds,
-        columns: job.columns.map((column) => ({ source_id: column.sourceId, kind: column.kind, name: column.name })),
+        columns: job.columns.map((column) => Object.assign({ source_id: column.sourceId }, wwTpDataSignalRef(column))),
         offset: job.chunk * WW_TP_DATA_CHUNK_ROWS,
         limit: WW_TP_DATA_CHUNK_ROWS,
         include_timestamps: job.withTime,
@@ -504,18 +551,38 @@ function wwTpDataApply(store, job, data) {
         wwTpData.timelines.set(key, { store, chunk: job.chunk, rows: data.elapsed_ns.length });
         wwTpData.timelineRows += data.elapsed_ns.length;
     }
+    let calculatedChanged = false;
     for (const column of data.columns) {
-        const colId = store.sync ? wwTpDataSyncColumnId(column.source_id, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name);
+        const colId = store.sync ? wwTpDataSyncColumnId(column.source_id, column.kind, column.name, column.calculated_channel_id)
+            : wwTpDataColumnId(column.kind, column.name, column.calculated_channel_id);
         let byChunk = store.columns.get(colId);
         if (!byChunk) { byChunk = new Map(); store.columns.set(colId, byChunk); }
+        if (column.kind === "calculated") {
+            // S8: the column's state and RESULT REVISION are the backend's. A chunk of another revision, or of a result that is no longer usable, is never kept beside
+            // this one: the column's other chunks are dropped, so values of two results (or of a stale one) are never shown together.
+            const known = store.calc.get(colId);
+            const state = { availability: column.availability, reason: column.reason, message: column.message, qualifier: column.qualifier || null, revision: column.result_revision || null };
+            if (!known || known.availability !== state.availability || known.revision !== state.revision || known.reason !== state.reason || known.qualifier !== state.qualifier) {
+                if (known && (known.revision !== state.revision || state.availability !== "available" || known.availability !== state.availability)) wwTpDataPurgeColumn(store, colId, job.chunk);
+                store.calc.set(colId, state);
+                calculatedChanged = true;
+            }
+        }
         const key = wwTpDataEntryKey(store.sourceId, colId, job.chunk);
         const previous = wwTpData.entries.get(key);
         if (previous) { wwTpData.entries.delete(key); wwTpData.cells -= previous.cells; }
+        if (column.kind === "calculated" && column.availability !== "available") {
+            // no values exist for this chunk: remember WHY, so the cells say it (never a number, never zero)
+            byChunk.set(job.chunk, { values: [], exc: null, unavailable: column.availability, reason: column.reason, message: column.message });
+            wwTpData.entries.set(key, { store, colId, chunk: job.chunk, cells: 0 });
+            continue;
+        }
         byChunk.set(job.chunk, { values: column.values, exc: column.exceptions.length ? new Map(column.exceptions) : null });
         wwTpData.entries.set(key, { store, colId, chunk: job.chunk, cells: column.values.length });
         wwTpData.cells += column.values.length;
     }
     wwTpDataEvict();
+    if (calculatedChanged) wwTpDataNotify({ type: "calculated", sourceId: store.sourceId });
     store.version += 1;
     wwTpDataNotify({ type: "data", sourceId: store.sourceId });
 }
@@ -538,6 +605,15 @@ function wwTpDataSourceIdOfKey(key) {
         for (const key of event.keys || []) {
             const sourceId = wwTpDataSourceIdOfKey(key);
             if (sourceId) sources.add(sourceId);
+            if (key.startsWith("calculated:")) wwTpDataDropCalculated(key.slice("calculated:".length));      // S8: a replaced or removed result is never shown again
+        }
+        // S8: a calculated channel whose INPUT recording's timing changed (or whose input recording was removed) is read again: its result may no longer be usable. The
+        // catalogue's own definition of a calculated channel names every recording its timing depends on (the backend's `timing_source_ids`).
+        if (sources.size > 0) {
+            for (const signal of wwSignalCatalogueList((candidate) => candidate.origin === "calculated")) {
+                const definition = signal.definition || {};
+                if ((definition.timing_source_ids || [definition.reference_source_id]).some((id) => sources.has(id))) wwTpDataDropCalculated(signal.calculatedChannelId);
+            }
         }
         for (const sourceId of sources) {
             if (event.type === "removed") wwTpDataRemoveSource(sourceId);

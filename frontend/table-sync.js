@@ -78,8 +78,9 @@ function wwTpSyncLineageOf(groupId) {
     return ctl && ctl.lineage ? ctl.lineage : null;
 }
 
-// { groupId -> [participant] }: a participant is a recording with at least one active RAW channel in the Table (a calculated column is not retrievable
-// before S8 and the eligibility endpoint refuses it), in sidebar order. channels: [{ kind, name, key }] in activation order.
+// { groupId -> [participant] }: a participant is a recording with at least one active retrievable channel in the Table -- raw or, since S8, calculated (a
+// calculated column belongs to its reference recording; S8-O4) -- in sidebar order. channels: [{ kind, name, key, calculatedChannelId }] in activation order.
+// A calculated channel's inputs never make their recordings participants, and S5's refusals apply to the participant whatever its columns are.
 function wwTpSyncParticipantsByGroup() {
     const order = typeof wwTpWsRecordingOrder === "function" ? wwTpWsRecordingOrder() : new Map();
     const byGroup = new Map();
@@ -88,6 +89,7 @@ function wwTpSyncParticipantsByGroup() {
         for (const key of table.keys) {
             const info = wwTpSelColumnInfo(key);
             if (info && info.origin === "raw") channels.push({ kind: info.signalType, name: info.channelName, key, sequence: info.sequence });
+            else if (info && info.origin === "calculated") channels.push({ kind: "calculated", name: info.displayName, key, sequence: info.sequence, calculatedChannelId: info.calculatedChannelId });
         }
         if (channels.length === 0) continue;
         const groupId = wwTpSyncGroupOf(table.id);
@@ -321,7 +323,7 @@ function wwTpSyncReconcile(options) {
         }
         ctl.members = wwTpSyncMembersOf(groupId);
         const sig = wwTpSyncSignature(groupId, participants);
-        ctl.participants = participants.map((p) => ({ sourceId: p.sourceId, channels: p.channels.map((c) => ({ kind: c.kind, name: c.name })) }));
+        ctl.participants = participants.map((p) => ({ sourceId: p.sourceId, channels: p.channels.map((c) => ({ kind: c.kind, name: c.name, calculatedChannelId: c.calculatedChannelId || null })) }));
         if (sig === ctl.sig && ctl.status !== "idle") continue;      // channel-only change, or nothing: the prepared revision stands (tokens do not depend on channels)
         ctl.sig = sig;
         ctl.gen += 1;                                                // the older configuration's answers are obsolete from here on
@@ -478,7 +480,8 @@ function wwTpSyncColumnsOf(participants) {
     const columns = [];
     for (const participant of participants) {
         for (const channel of participant.channels) {
-            columns.push({ id: wwTpDataSyncColumnId(participant.sourceId, channel.kind, channel.name), kind: channel.kind, name: channel.name, sourceId: participant.sourceId });
+            columns.push({ id: wwTpDataSyncColumnId(participant.sourceId, channel.kind, channel.name, channel.calculatedChannelId), kind: channel.kind, name: channel.name, sourceId: participant.sourceId,
+                calculatedChannelId: channel.calculatedChannelId || null });
         }
     }
     return columns;
@@ -500,7 +503,8 @@ async function wwTpSyncPrepare(ctl) {
 
     wwTpSync.stats.eligibility += 1;
     const result = await wwTpSyncPost(op, ctl.groupId, "eligibility", {
-        participants: participants.map((p) => ({ source_id: p.sourceId, channels: p.channels.map((c) => ({ kind: c.kind, name: c.name })) })),
+        participants: participants.map((p) => ({ source_id: p.sourceId, channels: p.channels.map((c) => (c.kind === "calculated"
+            ? { kind: "calculated", name: c.name, calculated_channel_id: c.calculatedChannelId } : { kind: c.kind, name: c.name })) })),
     });
     if (result.aborted || !wwTpSyncCurrent(ctl, op)) { wwTpSync.stats.discarded += 1; return; }
     if (!result.ok) { wwTpSyncFail(ctl, op, result); return; }

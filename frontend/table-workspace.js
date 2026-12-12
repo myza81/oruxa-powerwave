@@ -114,15 +114,52 @@ function wwTpWsCreateTable(tableId) {
     return section;
 }
 
-// The header of one channel column, from what the catalogue says about it right now. `recordingLabel` (synchronised tables only) is the second line.
-function wwTpWsHeaderHtml(info, recordingLabel) {
-    const name = info.signalType === "digital" ? escapeHtml(info.displayName) : wwChannelDisplayNameHtml(info.sourceId, info.channelName);
-    const unit = info.unit ? ' <span class="ww-tp-col-unit">(' + escapeHtml(info.unit) + ")</span>" : "";
-    const sub = recordingLabel ? '<span class="ww-tp-col-sub ww-tp-col-recording">' + escapeHtml(recordingLabel) + "</span>" : "";
-    return '<span class="ww-tp-col-name">' + name + "</span>" + unit + sub + WW_TP_WS_RESIZE_HANDLE;
+// What the BACKEND last said about a calculated column of this table (availability, reason, qualifier, result revision), or null (a raw column, or nothing read yet).
+function wwTpWsCalculatedState(info, tableId, synchronised) {
+    if (info.origin !== "calculated") return null;
+    const colId = synchronised ? wwTpDataSyncColumnId(info.referenceSourceId, "calculated", info.displayName, info.calculatedChannelId)
+        : wwTpDataColumnId("calculated", info.displayName, info.calculatedChannelId);
+    return wwTpDataColumnState(wwTpGridDataId(tableId), colId);
 }
 
-function wwTpWsHeaderTitle(info, fullRecordingTitle) {
+// The header of one channel column, from what the catalogue says about it right now. `recordingLabel` (synchronised tables only) is the second line. A calculated
+// column (S8) carries the existing "f" mark, and -- from the backend's own answer about its result -- a flag for an exploratory (amber), stale or unavailable result.
+function wwTpWsHeaderHtml(info, recordingLabel, state) {
+    const calculated = info.origin === "calculated";
+    const name = calculated ? wwCalculatedChannelNameHtml(info.definition)
+        : info.signalType === "digital" ? escapeHtml(info.displayName) : wwChannelDisplayNameHtml(info.sourceId, info.channelName);
+    const mark = calculated ? '<span class="ww-tp-col-calc" aria-hidden="true">\u0192</span> ' : "";
+    const unit = info.unit ? ' <span class="ww-tp-col-unit">(' + escapeHtml(info.unit) + ")</span>" : "";
+    let flag = "";
+    if (state && state.availability === "stale") flag = '<span class="ww-tp-col-flag ww-tp-col-flag--stale" title="' + escapeHtml(wwTpGridCalcStateTitle("stale", state.reason, state.message)) + '">Stale</span>';
+    else if (state && state.availability !== "available") flag = '<span class="ww-tp-col-flag ww-tp-col-flag--unavailable" title="' + escapeHtml(wwTpGridCalcStateTitle("unavailable", state.reason, state.message)) + '">Unavailable</span>';
+    else if (state && state.qualifier === "exploratory") {
+        flag = '<span class="ww-tp-col-flag ww-tp-col-flag--exploratory" role="img" aria-label="Exploratory result" title="' + escapeHtml(WW_TP_WS_EXPLORATORY_TEXT) + '">\u26A0</span>';
+    }
+    const sub = recordingLabel ? '<span class="ww-tp-col-sub ww-tp-col-recording">' + escapeHtml(recordingLabel) + "</span>" : "";
+    return '<span class="ww-tp-col-name">' + mark + name + "</span>" + unit + (flag ? " " + flag : "") + sub + WW_TP_WS_RESIZE_HANDLE;
+}
+
+const WW_TP_WS_EXPLORATORY_TEXT = "Exploratory result: an input recording's calibration is unverified. Absolute accuracy is unconfirmed; PU, phasor and compliance assessments are restricted.";
+
+// The informational header tooltip of a calculated column (S8-O7): the calculation, the reference recording and its parameters, then -- only when it applies -- the
+// result-specific limitation. One native tooltip (UAT-004: the nearest title wins), no permanent text in the header.
+function wwTpWsCalculatedTitle(info, state) {
+    const calc = info.definition || {};
+    const order = wwTpWsRecordingOrder();
+    const reference = order.has(info.referenceSourceId) ? order.get(info.referenceSourceId).title : "";
+    const parameters = Object.keys(calc.parameters || {}).sort().filter((key) => ["string", "number", "boolean"].includes(typeof calc.parameters[key]))
+        .map((key) => key + " = " + calc.parameters[key]).join(", ");
+    const lines = [info.displayName + (info.unit ? " (" + info.unit + ")" : ""), "Calculated channel \u00B7 " + (calc.operation || "calculation").replace(/_/g, " "),
+        reference ? "Reference recording: " + reference : "", parameters ? "Parameters: " + parameters : ""];
+    if (state && state.availability === "stale") lines.push("Stale \u2014 recalculation required. " + wwTpGridCalcStateTitle("stale", state.reason, state.message));
+    else if (state && state.availability !== "available") lines.push("Unavailable: " + wwTpGridCalcStateTitle("unavailable", state.reason, state.message));
+    else if (state && state.qualifier === "exploratory") lines.push(WW_TP_WS_EXPLORATORY_TEXT);
+    return lines.filter(Boolean).join("\n");
+}
+
+function wwTpWsHeaderTitle(info, fullRecordingTitle, state) {
+    if (info.origin === "calculated") return wwTpWsCalculatedTitle(info, state);
     return [info.displayName + (info.unit ? " (" + info.unit + ")" : ""), info.engineeringType, fullRecordingTitle || info.sourceName].filter(Boolean).join("\n");
 }
 
@@ -154,21 +191,26 @@ function wwTpWsReconcileTable(section, table, recording, sync) {
             th.setAttribute("tabindex", "-1");                    // S7-2: focusable by the header arrow keys; the Timestamp header is the one tab stop
             th.setAttribute("data-column-key", key);
         }
-        const html = wwTpWsHeaderHtml(info, sync ? sync.labels.get(info.sourceId) : null);
+        // a calculated column is listed, aligned and exported under its REFERENCE recording
+        const recordingId = info.origin === "calculated" ? info.referenceSourceId : info.sourceId;
+        const state = wwTpWsCalculatedState(info, table.id, !!sync);
+        const html = wwTpWsHeaderHtml(info, sync ? sync.labels.get(recordingId) : null, state);
         if (WW_TP_WS_RENDERED.get(th) !== html) {
             th.innerHTML = html;
             WW_TP_WS_RENDERED.set(th, html);
         }
-        th.setAttribute("data-channel-kind", info.signalType);
-        th.setAttribute("data-source-id", info.sourceId);
-        th.setAttribute("data-channel-name", info.channelName);
-        th.title = wwTpWsHeaderTitle(info, sync && sync.order.has(info.sourceId) ? sync.order.get(info.sourceId).fullTitle : null);
+        th.setAttribute("data-channel-kind", info.origin === "calculated" ? "calculated" : info.signalType);
+        th.setAttribute("data-source-id", recordingId);
+        th.setAttribute("data-channel-name", info.origin === "calculated" ? info.calculatedChannelId : info.channelName);
+        th.title = wwTpWsHeaderTitle(info, sync && sync.order.has(recordingId) ? sync.order.get(recordingId).fullTitle : null, state);
         headers.push(th);
     }
     section.__tpHeaders = new Map(headers.map((th) => [th.getAttribute("data-column-key"), th]));
     // the grid draws the rows under exactly these columns, in this order, and places their header cells (the run it draws) in the header row
     wwTpGridSetColumns(table.id, infos.map((info, i) => ({
-        key: info.key, kind: info.signalType, name: info.channelName, origin: info.origin, sourceId: sync ? info.sourceId : undefined, header: headers[i],
+        key: info.key, kind: info.origin === "calculated" ? "calculated" : info.signalType, name: info.origin === "calculated" ? info.displayName : info.channelName,
+        origin: info.origin, calculatedChannelId: info.calculatedChannelId || undefined,
+        sourceId: sync ? (info.origin === "calculated" ? info.referenceSourceId : info.sourceId) : undefined, header: headers[i],
         width: typeof wwTpColWidth === "function" ? wwTpColWidth(info.key) : undefined,
     })));
     if (typeof wwTpColTimeWidth === "function") wwTpGridSetTimeWidth(table.id, wwTpColTimeWidth(scope));
@@ -489,6 +531,8 @@ function wwTpWsRenderSafely() {
         }
     });
     if (typeof wwTsbSubscribeSources === "function") wwTsbSubscribeSources(wwTpWsRenderSafely);
+    // S8: what the backend says about a calculated result (exploratory, stale, unavailable, a new revision) reaches the column headers
+    if (typeof wwTpDataSubscribe === "function") wwTpDataSubscribe((event) => { if (event.type === "calculated") wwTpWsRenderSafely(); });
     if (typeof wwTpSyncSubscribe === "function") wwTpSyncSubscribe(wwTpWsRenderSafely);
 
     // The Retry button of a group's note (one listener for the whole workspace; the notes are redrawn, never re-bound).

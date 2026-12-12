@@ -45,6 +45,7 @@ const wwTsb = {
 const WW_TSB_CONTEXT = Object.freeze({
     id: "table",
     recordingBadgeHtml: () => "",                 // no "Reference" badge, no placement-offset badge
+    calculatedGroup: true,                        // S8: the recording's own calculated channels (S8-O2), drawn by the shared renderer
     analogExtraColumns: () => [],                 // no Phase, Cur A or Cur B
     puReference: false,                           // no PU reference status on a channel
     cursorBadges: false,                          // no A/B cursor state on a digital channel
@@ -52,6 +53,13 @@ const WW_TSB_CONTEXT = Object.freeze({
     isActive: (kind, sourceId, channelName) => !!wwTsb.adapter.isActive(kind, sourceId, channelName),
     rowLabel: (isActive, displayName) => (isActive ? "Hide " : "Show ") + displayName + " column",
 });
+
+// ---- Calculated channels (S8) ---------------------------------------------------------------------------------------------------------
+// The calculated channels grounded on a recording are drawn by the SHARED renderer, in the recording's own node, when the rendering context asks for them
+// (`calculatedGroup`, below). This file draws nothing of them and holds no calculated-channel state: it is told when the tree must be drawn again.
+function wwTsbOnCalculatedChanged() {
+    wwTsbOnRecordingsRendered(wwTsb.sources);       // the same path a changed recording list takes: mark the tree stale, draw it if the page is showing, tell the listeners
+}
 
 // Install the object that owns Table channel activation (S2b), or reset to the null adapter. Returns nothing; the tree is redrawn
 // so every row reflects the new adapter. A bad adapter is rejected, never half-installed.
@@ -192,7 +200,9 @@ function wwTsbSyncActiveState() {
     for (const row of groups.querySelectorAll("tr.channel-row--toggle")) {
         const kind = row.dataset.channelKind;
         const active = !!wwTsb.adapter.isActive(kind, row.dataset.sourceId, row.dataset.channelName);
-        const displayName = kind === "digital" ? row.dataset.channelName : wwChannelDisplayName(row.dataset.sourceId, row.dataset.channelName);
+        const displayName = kind === "digital" ? row.dataset.channelName
+            : kind === "calculated" ? row.dataset.displayName || row.dataset.channelName      // the shared renderer wrote the calculated channel's own display text
+            : wwChannelDisplayName(row.dataset.sourceId, row.dataset.channelName);
         const label = WW_TSB_CONTEXT.rowLabel(active, displayName);
         row.classList.toggle("channel-row--hidden", !active);
         row.setAttribute("aria-pressed", String(active));

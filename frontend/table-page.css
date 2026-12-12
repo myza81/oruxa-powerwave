@@ -135,6 +135,11 @@
    (the columns it stands for are off screen) and is hidden from assistive technology; the header's own bottom border stays continuous. */
 .ww-tp-grid th.ww-tp-col--gap, .ww-tp-grid td.ww-tp-gap { padding: 0; border-right: 0; }
 .ww-tp-col-unit { font-weight: 400; color: var(--text-dim); }
+/* S8: a calculated column's header -- the existing "f" mark and a flag for an exploratory (amber), stale or unavailable result; the tooltip is the header's own title */
+.ww-tp-col-calc { font-style: italic; font-weight: 600; color: var(--text-dim); }
+.ww-tp-col-flag { display: inline-block; font-size: 0.72rem; font-weight: 600; cursor: help; }
+.ww-tp-col-flag--exploratory, .ww-tp-col-flag--stale { color: var(--warn); }
+.ww-tp-col-flag--unavailable { color: var(--text-dim); }
 
 /* ---- Empty state: shown only while no table is displayed. ---- */
 .ww-tp-empty { display: none; margin: auto; text-align: center; }
@@ -185,6 +190,9 @@
    a placeholder is a faint bar that carries no text, so it can never be mistaken for a value. */
 .ww-tp-grid td.ww-tp-cell--invalid { color: var(--warn); }
 .ww-tp-grid td.ww-tp-cell--unavailable, .ww-tp-grid td.ww-tp-cell--error { color: var(--text-dim); font-style: italic; }
+.ww-tp-grid td.ww-tp-cell--stale, .ww-tp-grid td.ww-tp-cell--pending { text-align: right; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ww-tp-grid td.ww-tp-cell--stale { color: var(--warn); }
+.ww-tp-grid td.ww-tp-cell--pending { color: var(--text-dim); }
 .ww-tp-grid td.ww-tp-cell--error { color: var(--error); }
 .ww-tp-grid td.ww-tp-cell--loading::after {
     content: ""; display: block; width: 55%; height: 8px; margin: 7px 0 0 auto; border-radius: 3px; background: var(--hover-tint);

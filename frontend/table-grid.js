@@ -185,9 +185,11 @@ function wwTpGridSetColumns(tableId, columns) {
     if (!grid) return;
     grid.columns = columns.map((column) => ({
         key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId || null,
+        calculatedChannelId: column.calculatedChannelId || null,       // S8: a calculated column is identified by its id
         header: column.header || null,        // the column's header cell, made and kept by table-workspace.js; the grid decides which of them are in the DOM
-        colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name),
-        available: column.origin === "raw",   // calculated-channel retrieval is a later slice: such a column says so instead of showing nothing
+        colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name, column.calculatedChannelId)
+            : wwTpDataColumnId(column.kind, column.name, column.calculatedChannelId),
+        available: true,                      // every column is retrievable since S8; a calculated result that is not usable says so in its cells (per-column availability)
         width: wwTpGridClampWidth(column.width),   // S7: the column's logical width in px (the column model's, table-columns.js)
     }));
     grid.columns.forEach((column, i) => { column.aria = ' aria-colindex="' + (i + 2) + '"'; });   // the timestamp column is column 1
@@ -557,7 +559,8 @@ function wwTpGridRender(grid) {
 function wwTpGridRequest(grid) {
     if (grid.detached || !grid.visible || !grid.want) return;
     const columns = grid.columns.filter((column) => column.available);
-    wwTpDataEnsure(grid.dataId, columns.map((column) => ({ id: column.colId, kind: column.kind, name: column.name, sourceId: column.sourceId })), grid.want.start, grid.want.end);
+    wwTpDataEnsure(grid.dataId, columns.map((column) => ({ id: column.colId, kind: column.kind, name: column.name, sourceId: column.sourceId, calculatedChannelId: column.calculatedChannelId })),
+        grid.want.start, grid.want.end);
 }
 
 function wwTpGridSetSpacer(tr, height) {
@@ -701,8 +704,33 @@ function wwTpGridVisibleRows(tableId) {
     return { first: m.base + first, last: m.base + Math.min(m.rowCount - 1, first + m.visibleRows - 1), base: m.base, count: m.rowCount, pageRows: m.visibleRows };
 }
 
+// S8: the cell of a calculated column whose result may not be shown as values (the backend said so for this chunk): stale (S8-O5: never presented as current values),
+// pending, or unavailable. Never a number, never zero.
+const WW_TP_GRID_CALC_STATE_TEXT = Object.freeze({ stale: "Stale \u2014 recalculation required", pending: "Calculating\u2026", unavailable: "Unavailable" });
+const WW_TP_GRID_CALC_REASON_TEXT = Object.freeze({
+    calculated_channel_not_found: "The calculated channel no longer exists.",
+    reference_recording_mismatch: "This result belongs to the table of its reference recording.",
+    reference_recording_not_participating: "The reference recording of this result is not part of this table.",
+    timing_incompatible: "The input recordings of this result no longer have compatible sample times.",
+    reference_axis_mismatch: "This result no longer shares its reference recording's sample times.",
+    physical_calibration_invalid: "The calibration of an input recording is invalid.",
+    calibration_provenance_blocked: "The calibration provenance of this result cannot be established.",
+    result_revision_changed: "This result changed.",
+    stale_calculation: "The nominal frequency changed after this result was calculated.",
+});
+function wwTpGridCalcStateTitle(state, reason, message) {
+    return (WW_TP_GRID_CALC_REASON_TEXT[reason] || message || "") + (state === "stale" ? " Create a new calculated channel to use the current frequency." : "");
+}
+
 function wwTpGridCellHtml(column, entry, within, aria) {
-    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable"' + aria + ' title="Calculated-channel data is not available in the Table yet">Unavailable</td>';
+    if (entry && entry.unavailable) {
+        const state = entry.unavailable;
+        const text = WW_TP_GRID_CALC_STATE_TEXT[state] || WW_TP_GRID_CALC_STATE_TEXT.unavailable;
+        const title = wwTpGridCalcStateTitle(state, entry.reason, entry.message);
+        return '<td class="ww-tp-cell ww-tp-cell--' + (state === "stale" ? "stale" : state === "pending" ? "pending" : "unavailable") + '" data-calc-state="' + escapeHtml(state) + '"' + aria +
+            (title ? ' title="' + escapeHtml(title) + '"' : "") + ">" + text + "</td>";
+    }
+    if (!column.available) return '<td class="ww-tp-cell ww-tp-cell--unavailable"' + aria + ' title="This column cannot be retrieved">Unavailable</td>';
     if (entry === "error") return '<td class="ww-tp-cell ww-tp-cell--error"' + aria + ' title="This part of the data could not be loaded">Unavailable</td>';
     if (!entry) return '<td class="ww-tp-cell ww-tp-cell--loading"' + aria + "></td>";
     const state = entry.exc ? entry.exc.get(within) : undefined;
@@ -848,7 +876,8 @@ function wwTpGridColumnDetails(tableId, key) {
     const index = grid.columns.findIndex((column) => column.key === key);
     if (index < 0) return null;
     const column = grid.columns[index];
-    return { index, key, colId: column.colId, dataId: grid.dataId, kind: column.kind, name: column.name, available: column.available, width: column.width, count: grid.columns.length };
+    return { index, key, colId: column.colId, dataId: grid.dataId, kind: column.kind, name: column.name, available: column.available, width: column.width, count: grid.columns.length,
+        calculatedChannelId: column.calculatedChannelId };
 }
 
 // The header cell of a column when it is in the DOM (null when the column is outside the rendered run).
@@ -887,7 +916,8 @@ function wwTpGridSetRange(tableId, range) {
 // which must contain every active column whether or not it is near the viewport. A copy: a caller cannot change the grid through it.
 function wwTpGridLogicalColumns(tableId) {
     const grid = wwTpGrids.get(tableId);
-    return grid ? grid.columns.map((column) => ({ key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId, available: column.available })) : [];
+    return grid ? grid.columns.map((column) => ({ key: column.key, kind: column.kind, name: column.name, sourceId: column.sourceId, available: column.available,
+        calculatedChannelId: column.calculatedChannelId })) : [];
 }
 
 function wwTpGridRange(tableId) {
