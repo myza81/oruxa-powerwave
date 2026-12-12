@@ -27,20 +27,20 @@ Production trees at `e8d7213`: `backend/app` `862b0c010d63f185ba88b83acd4044db00
 
 ## 3. Compliance with O-1 to O-12
 
-O-1/O-2 geometry and bounds — met (`table-s7-geometry`). O-3 resize and auto-fit — met; auto-fit never requests (`table-s7-resize`). O-4 reorder and S6 export order — met: CSV follows the logical order for an independent table (with a column moved from outside the viewport) and a synchronised table, and an export being generated keeps its request's order (`table-s7-reorder`). O-5/O-10 lifecycle — met for widths and order (removal, reactivation, navigation, Synchronise/Unsynchronise isolation, reset); **the merge/split lineage rules are met by construction (the order key is the S5 lineage, never reused) and verified by the pure-function tests, not by a live merge/split run [OPEN]**. O-6 selection — met. O-7/O-8/O-9 clipboard — met, with the timestamp parity of §5. O-11 deferred items — not implemented (no whole-row/column selection, no persistence). O-12 organisation — grid = geometry/rendering; four focused modules.
+O-1/O-2 geometry and bounds — met (`table-s7-geometry`). O-3 resize and auto-fit — met; auto-fit never requests (`table-s7-resize`). O-4 reorder and S6 export order — met: CSV follows the logical order for an independent table (with a column moved from outside the viewport) and a synchronised table, and an export being generated keeps its request's order (`table-s7-reorder`). O-5/O-10 lifecycle — met for widths and order (removal, reactivation, navigation, Synchronise/Unsynchronise isolation, reset), **and the coherent participant change, the merge and the split are verified live** (`table-s7-lifecycle`). **Source-ID reuse:** every import mints a `uuid4` source id and there is no workspace restore or reopen path in the frontend or the backend services (the registries are in memory), so a removed id cannot return; a removed recording's presentation entries are dropped and a re-uploaded file starts with the defaults (verified). O-6 selection — met. O-7/O-8/O-9 clipboard — met, with the timestamp parity of §5. O-11 deferred items — not implemented (no whole-row/column selection, no persistence). O-12 organisation — grid = geometry/rendering; four focused modules.
 
 ## 4. Validation (targeted, risk-based) [FACT]
 
-| Evidence | Result |
-|---|---|
-| `table-s7-geometry` (independent oracle: prefix sums of the chosen widths) | 11/11 on Chromium, Firefox, WebKit |
-| `table-s7-resize` | 13/13 on all three |
-| `table-s7-reorder` (incl. S6 CSV order, in-flight export, sync) | 9/9 on all three |
-| `table-s7-selection` (exact 60,001 rows, scaled 400,001 rows, 40 columns, keyboard, lifecycle) | 12/12 on all three (three consecutive Chromium runs) |
-| `table-s7-copy` | 11/11 on all three |
-| `table-s7-copy-timestamps` (6,052 backend-generated vectors) | 2/2 on all three, plus Node |
-| Neighbouring specs (S5c-6 column-window and final-row, S2b, S3 data viewer, S5b presentation, S4 toolbar/gridlines, S6 export) | 140/140 on Chromium; the S5c-6 column-window, gridlines, S3, S2b and S6 export specs also on Firefox and WebKit (see the report) |
-| Static guards (Dockerfile COPY, script order, no storage, CSS scope, data-layer guards, S6 value goldens) | pass; `table_export_golden_vectors.json` regenerated (source hash only; the 2,349 number and 230 wall-clock vectors are unchanged) |
+The production frontend tree is **identical from `e8d7213` to the tip** (`5509e6f9…`; later commits changed documentation and test files only), so a result obtained at `e8d7213` or later stands for the tip. Results from earlier commits are marked and were repeated.
+
+| Specification | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| `table-s7-geometry` (independent oracle: prefix sums of the chosen widths), `table-s7-resize`, `table-s7-reorder`, `table-s7-lifecycle`, `table-s7-copy-timestamps` (6,052 backend-generated vectors), `table-s7-performance` | pass at the tip (the full set, alone; 30/30 for the two that had timed out under load) | pass at the tip (40/40, run alone) | pass at the tip (40/40 after the reorder specification's edge-scroll assertion was made independent of frame rate; reorder 9/9 and the edge-scroll test 5/5 repeated) |
+| `table-s7-selection` (exact 60,001 rows, scaled 400,001 rows, 40 columns, keyboard, lifecycle), `table-s7-copy` | pass at `e8d7213` (the tip's frontend) | pass at `e8d7213` | pass at `e8d7213` |
+| Neighbouring Table specifications (S5c-6 column-window and final-row, S2b, S3 data viewer, S5b presentation, S4 toolbar and gridlines, S6 export) | 172 of 174 at the tip in a run made while four other batches shared the machine; the two failures were 30-second timeouts and pass alone | 87/87 at `e8d7213` (column-window, gridlines, S3, S2b, S6 export) | 87/87 at the tip, run alone (a first run made while four other batches shared the machine had 8 timeouts / "page closed" failures, including S6-only specifications S7 does not touch; the uncontended repeat of the same specifications passed) |
+| Static guards (Dockerfile COPY, script order, no storage, CSS scope, data-layer guards, S6 value goldens) and the Node and pytest checks of the timestamp vectors | pass | — | — |
+
+**Coverage of the lifecycle the authorisation required, run live (`table-s7-lifecycle`):** a coherent participant change in a synchronised group (the order is kept, the new column appended, the departed one removed, the lineage continues), a **merge** and a **split** (each retires the lineage; the new group starts in activation order and inherits no arrangement), Synchronise / Unsynchronise (the same channel keeps its width; each independent table keeps its own order), the application's own recording removal (its widths, Timestamp width and order are dropped; a recording uploaded afterwards has a new source id and the defaults).
 
 ## 5. Timestamp parity (the stop-condition risk) [FACT]
 
@@ -52,12 +52,12 @@ Rendered cells at the worst scroll position 663 (the default-width S5c-6 table d
 
 ## 7. Findings, known limitations and unverified behaviour
 
-* **[FACT, pre-existing, not fixed]** The data layer sends no event when an *aborted* request settles. A table that renders while such a request is still in flight keeps `data-state="loading"` (and "Loading…") until the next event. Reproduced on the unmodified S6 baseline with a scroll far and back. It does not come from S7; the specifications wait for quiet instead of tripping it. It needs a separate owner decision.
+* **[FACT, pre-existing, not fixed]** The data layer sends no event when an *aborted* request settles. A table that renders while a far request is still in flight and then aborts it keeps `data-state="loading"` and the "Loading…" status, with nothing in flight and no loading cell, until the next event. **Reproduced deterministically on the S6 worktree (code identical in this respect to the S7 baseline):** hold a far `table-window` request, scroll to it and back, wait four seconds: `loading`, 0 in flight. (A first, uncontrolled loop in the same worktree showed the state once in twelve iterations; the controlled repro is the evidence.) It does not come from S7; the specifications wait for quiet instead of tripping it. It needs a separate owner decision.
 * **[FACT]** Firefox reports `clientX = 0` for a captured pointer move that leaves the window; the drag specifications stay inside the window. No user gesture in the grid leaves it while the handle is under the pointer.
 * **[FACT]** `table-format.js` is hashed by `table_export_golden_vectors.json`; any change to it needs that file regenerated (`node backend/tests/data/gen_table_export_golden.js`).
 * **[RISK]** Alt+Shift can switch the keyboard layout on Windows (and be intercepted by a screen reader); the mouse and menu alternatives exist for every action. **Unverified:** Safari/iOS (Playwright WebKit is not Safari), a headed clipboard permission prompt, the real behaviour of `ClipboardItem` promises in a browser that refuses them (the refusal path is simulated), real Microsoft Excel paste, a screen reader, DEV.
 * **Limits [FACT]:** timestamps are exact for keys below 2⁵³ ns (about 104 days from the table's origin), as the existing Table; a calculated-channel column copies as `Unavailable` (S8); a copy of a selection that includes a column the backend refuses fails whole.
-* **Lineage [OPEN]:** a synchronised table's order survives Unsynchronise → Synchronise only if the S5 controller adopts the same lineage; otherwise the group starts in activation order (both are allowed by the lifecycle table).
+* **Lineage:** a synchronised table's order survives Unsynchronise → Synchronise only if the S5 controller adopts the same lineage; otherwise the group starts in activation order (both are allowed by the lifecycle table).
 
 ## 8. Delegated decisions (accepted by the owner in Amendment 25 unless marked)
 
@@ -65,7 +65,7 @@ Rendered cells at the worst scroll position 663 (the default-width S5c-6 table d
 
 ## 9. Confidentiality (DEC-222) [FACT]
 
-Synthetic fixtures only; no recording, private path or credential committed. The generic and private-deny-list scan (baseline `origin/uat/dev-table-s6-uat-20261212`) over the S7 range reports the one workstation-path finding in the owner-cited S7-0 commit `bf15096`: **a mandatory publication gate** — sanitise the unpublished history before any S7 publication, keep private traceability, rescan the whole intended publication history, never publish `bf15096` unsanitised.
+Synthetic fixtures only; no recording, private path or credential committed. The generic and private-deny-list scan (baseline `origin/uat/dev-table-s6-uat-20261212`) over the whole S7 range, re-run at the final tip, reports the one workstation-path finding in the owner-cited S7-0 commit `bf15096` and nothing else: **a mandatory publication gate** — sanitise the unpublished history before any S7 publication, keep private traceability, rescan the whole intended publication history, never publish `bf15096` unsanitised.
 
 ## 10. Owner UAT checklist (none performed)
 

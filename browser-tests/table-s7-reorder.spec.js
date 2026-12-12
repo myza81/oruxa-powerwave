@@ -160,8 +160,9 @@ test.describe("S7-3 reordering (independent table)", () => {
 
   test("a drag across virtualised columns: edge auto-scroll brings far columns into reach, and the dropped column lands beyond the rendered run", async ({ page }) => {
     const sr = await scroller(page).boundingBox();
-    const startRun = await page.evaluate(() => wwTpGridState(wwTpSelTables()[0].id).columnRun);
-    await dragHeader(page, "CH00", sr.x + sr.width - 6, { release: false, hold: 1200 });
+    // the furthest column a drop could reach WITHOUT scrolling: the one under the right edge of the grid region at the start
+    const reachable = await page.evaluate(() => { const id = wwTpSelTables()[0].id; const r = document.querySelector("#wwTpWorkspace .ww-tp-table-scroll").getBoundingClientRect(); return wwTpGridColumnAtClientX(id, r.right - 2).index; });
+    await dragHeader(page, "CH00", sr.x + sr.width - 6, { release: false, hold: 2000 });
     const scrolled = await scroller(page).evaluate((el) => el.scrollLeft);
     expect(scrolled, "the grid scrolled while the pointer waited at the edge").toBeGreaterThan(600);
     // now over some column: release there
@@ -169,7 +170,7 @@ test.describe("S7-3 reordering (independent table)", () => {
     await page.mouse.move(hit.left + 6, sr.y + 20, { steps: 4 });
     await page.mouse.up();
     const order = await orderOf(page);
-    expect(order.indexOf("CH00")).toBeGreaterThan(startRun.last);                                  // beyond the run that was drawn when the drag began
+    expect(order.indexOf("CH00"), "the column landed beyond anything a drop could reach without the auto-scroll").toBeGreaterThan(reachable);
     await settled(page);
     await expectValuesUnderOwnHeaders(page, channels);
     expect(await page.locator(".ww-tp-col-ghost, .ww-tp-col-insert").count()).toBe(0);
