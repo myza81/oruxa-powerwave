@@ -89,7 +89,7 @@ test.describe("release gate", () => {
     await seed(page, { lf: "50" });
     const metadata = page.locator('#wwRdDetailsBody [data-ww-info="metadata"]');
     await expect(metadata.locator(".ww-rd-config-table").nth(1).locator(".ww-rd-config-label")).toHaveText(
-      ["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels"]);
+      ["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels", "Calibration"]);
     await expect(metadata).toContainText("50 Hz");
     await expect(page.locator("#wwRdNf")).toHaveCount(0);
     await expect(page.locator("[data-ww-nf-action]")).toHaveCount(0);
@@ -618,7 +618,7 @@ test.describe("Recording Details regression and accessibility", () => {
     await seed(page, { lf: "50" });
     const tables = page.locator('#wwRdDetailsBody [data-ww-info="metadata"] .ww-rd-config-table');
     await expect(tables).toHaveCount(2);
-    await expect(tables.nth(1).locator(".ww-rd-config-label")).toHaveText(["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels"]);
+    await expect(tables.nth(1).locator(".ww-rd-config-label")).toHaveText(["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels", "Calibration"]);
     await expect(tables.nth(1)).toContainText("6 analog / 0 digital");
     await expect(page.locator("#wwRdSideSection .ww-rd-section-heading")).toHaveText("Measurement Side");
     await page.locator("#wwRdTabGroupDetails").click();
