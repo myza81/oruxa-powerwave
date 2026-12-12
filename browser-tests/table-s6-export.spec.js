@@ -459,7 +459,7 @@ test.describe("Status while finalising, workspace reset and presentation-only re
       proceed();
       await downloading;                                                                                       // "ready" -> the download is handed to the browser
       await expect(statusLine(page)).toContainText("Export ready");
-      await expect(statusLine(page)).toContainText("The download was started");                                // handed over; the application never claims it was saved
+      await expect(statusLine(page)).toContainText("If the download didn’t start, click Download.");        // handed over; the application never claims it was saved
       await expect(H.section(page)).toHaveAttribute("data-export-phase", "ready");
     });
   }

@@ -130,6 +130,6 @@ test('popover projects existing qualification metadata without changing waveform
   const pane=await voltagePane(page);await pane.locator('.ww-pane-legend-more').click();
   const popup=page.locator('.ww-pane-legend-popover');
   await expect(popup).toContainText('Unverified reference');await expect(popup).toContainText('PU unavailable');
-  await expect(popup).toContainText('Calibration unverified');
+  await expect(popup.locator('.ww-source-calib-icon')).toHaveAttribute('aria-label','Instrument calibration not verified.');
   expect(await page.evaluate(()=>ww.panels[0].channels.map(c=>c.values.slice()))).toEqual(values);
 });

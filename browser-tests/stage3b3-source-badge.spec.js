@@ -148,15 +148,14 @@ test.describe("Scenario I — wwSourceCalibrationBadgeHtml(): function-level cor
 
     expect(results.error, "wwSourceCalibrationBadgeHtml must be a global function").toBeUndefined();
 
-    // Unverified: amber badge with ⚠ glyph and human-readable label.
+    // Unverified: amber warning icon (S6 UAT-003: no permanent text label) with the reason-specific tooltip text.
     expect(results.unverified, "unverified must include CSS class").toContain("ww-source-calib-badge--unverified");
-    expect(results.unverified, "unverified must include ⚠ glyph").toContain("⚠");
-    expect(results.unverified, "unverified must include 'Calibration unverified'").toContain("Calibration unverified");
+    expect(results.unverified, "unverified must be an icon, not a text label").not.toContain("Calibration unverified");
+    expect(results.unverified, "unverified must carry its tooltip").toContain("Instrument calibration not verified.");
 
-    // Invalid: distinct red badge.
+    // Invalid: distinct red icon.
     expect(results.invalid, "invalid must include CSS class").toContain("ww-source-calib-badge--invalid");
-    expect(results.invalid, "invalid must include ✕ glyph").toContain("✕");
-    expect(results.invalid, "invalid must include 'Calibration invalid'").toContain("Calibration invalid");
+    expect(results.invalid, "invalid must carry its tooltip").toContain("Instrument calibration marked invalid.");
 
     // Verified: no badge (suppress per OD-S3B3-2).
     expect(results.verified, "verified must return empty string").toBe("");
@@ -210,7 +209,7 @@ test.describe("Scenario II — analogChannelNameCellHtml() with BEN5K: badge in 
     // Test wwSourceCalibrationBadgeHtml with the real API channel object.
     const html = await page.evaluate((ch) => window.wwSourceCalibrationBadgeHtml(ch), voltCh);
     expect(html, "HTML must contain the unverified badge CSS class").toContain("ww-source-calib-badge--unverified");
-    expect(html, "HTML must contain '⚠ Calibration unverified'").toContain("Calibration unverified");
+    expect(html, "HTML must carry the BEN5K reason-specific tooltip").toContain("Absolute measurement accuracy is unconfirmed.");
 
     expect(jsErrors, "No JS errors").toHaveLength(0);
   });

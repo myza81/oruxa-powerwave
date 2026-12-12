@@ -4470,6 +4470,8 @@
                arbitrary "999999". */
             z-index: 50;
         }
+        /* S6 UAT-003: the calibration marker also lives inside the Waveform legend popover (z-index 60), whose tooltip must not open behind it. */
+        .ww-info-tip-portal { z-index: 70; }
         .ww-info-tip-portal[hidden] { display: none; }
 
         /* Phase 5B (DEC-048): RMS eligibility status -- categorical copy
@@ -8544,9 +8546,14 @@
         /* NF-3E: the stale-frequency marker (same shape as the provenance badge) and its one advisory line. */
         .ww-calc-freq-stale-badge { font-size: 0.75em; margin-left: 0.3em; white-space: nowrap; color: var(--warn); }
         /* Stage 3B-3 (DEC-213): physical calibration status badge on source channel rows. */
-        .ww-source-calib-badge { font-size: 0.75em; margin-left: 0.3em; white-space: nowrap; }
-        .ww-source-calib-badge--unverified { color: #a86a00; }
-        .ww-source-calib-badge--invalid { color: #c0392b; }
+        /* S6 UAT-003: an icon, not a label. It never shrinks (the name's own ellipsis absorbs a narrow column), so the row gains no width. The
+           info-tip trigger's own circle/hover colours are overridden: the state colour stays on hover and focus. */
+        .ww-info-tip-trigger.ww-source-calib-icon { flex: 0 0 auto; width: 14px; height: 14px; border: 0; border-radius: 3px; background: transparent; cursor: help; }
+        .ww-source-calib-icon svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+        .ww-info-tip-trigger.ww-source-calib-icon--unverified { color: #a86a00; }
+        .ww-info-tip-trigger.ww-source-calib-icon--invalid { color: #c0392b; }
+        .ww-info-tip-trigger.ww-source-calib-icon:hover, .ww-info-tip-trigger.ww-source-calib-icon:focus-visible { border-color: transparent; background: var(--hover-tint); }
+        .ww-pane-legend-name .ww-source-calib-icon, .ww-legend-label .ww-source-calib-icon { vertical-align: -2px; margin-left: 4px; }
         .ww-compliance-reference-readiness {
             display: flex;
             flex-direction: column;
@@ -30776,18 +30783,35 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // color->identity mapping aid, not new information; the channel
         // name/unit text remains the real accessible label, exactly as
         // before.
-        // Stage 3B-3 (DEC-213): compact calibration status badge for source channels.
-        // Reads channel.calibration_status (lowercase "unverified"/"invalid"/null).
-        // No badge for "verified" (normal state) or null (not assessed — backward compat).
+        // Stage 3B-3 (DEC-213), S6 UAT-003: compact calibration status marker for source channels. Reads channel.calibration_status (lowercase
+        // "unverified"/"invalid"/null) and channel.calibration_reason. No marker for "verified" (normal state) or null (not assessed -- backward compat).
+        // An icon only (amber = unverified, red = invalid): the permanent text label made the row wider. The explanation is the shared info-tip
+        // (`.ww-info-tip-trigger`: hover and keyboard focus, one body-level portal), so it is a focusable <span>, never a <button>: the marker also sits
+        // inside the legend's own <button> rows, where a nested button is not valid. A click or Enter/Space on it never reaches the row (see the
+        // capture-phase guard beside the info-tip listeners).
+        const WW_CALIBRATION_TIP_BEN5K = "Instrument calibration not verified. Absolute measurement accuracy is unconfirmed.";
+        function wwSourceCalibrationTipText(status, reason) {
+            if (status === "invalid") return "Instrument calibration marked invalid.";
+            if (reason === "ben5k_absolute_calibration_unverified") return WW_CALIBRATION_TIP_BEN5K;
+            return "Instrument calibration not verified.";
+        }
+
         function wwSourceCalibrationBadgeHtml(channel) {
             const s = channel && channel.calibration_status;
-            if (s === "unverified") {
-                return '<span class="ww-source-calib-badge ww-source-calib-badge--unverified" title="Physical calibration has not been verified">⚠ Calibration unverified</span>';
-            }
-            if (s === "invalid") {
-                return '<span class="ww-source-calib-badge ww-source-calib-badge--invalid" title="Physical calibration is marked invalid">✕ Calibration invalid</span>';
-            }
-            return "";
+            if (s !== "unverified" && s !== "invalid") return "";
+            const text = wwSourceCalibrationTipText(s, channel.calibration_reason);
+            return '<span class="ww-source-calib-badge ww-source-calib-badge--' + s + ' ww-info-tip-trigger ww-source-calib-icon ww-source-calib-icon--' + s + '" role="img" tabindex="0" ' +
+                'aria-label="' + escapeHtml(text) + '" data-tooltip-text="' + escapeHtml(text) + '">' +
+                '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2 L14.8 13.8 H1.2 Z"/><line x1="8" y1="6.6" x2="8" y2="9.9"/>' +
+                '<circle cx="8" cy="11.8" r="0.8" fill="currentColor" stroke="none"/></svg></span>';
+        }
+
+        // The calibration fields of one source channel, from the inventory the sidebar was built from. The targeted name-cell redraws below rebuild the
+        // cell from a bare {name, unit}; without these the marker was lost after a rename or colour change.
+        function wwSourceCalibrationFields(sourceId, channelName) {
+            const data = ww.sourceChannelsData && ww.sourceChannelsData.get(sourceId);
+            const item = data && (data.analog_channels || []).find(candidate => candidate.name === channelName);
+            return item ? { calibration_status: item.calibration_status, calibration_reason: item.calibration_reason } : {};
         }
 
         function analogChannelNameCellHtml(source, channel, reference = wwSidebarContext.puReference ? wwDisplayedReference(source.source_id, channel.name) : null) {
@@ -30812,8 +30836,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<span class="channel-color-dot" style="background:' + escapeHtml(color) + '" aria-hidden="true"></span>' +
                 '<span class="channel-name-text">' + wwRichLabelHtml(wwChannelDisplayNameHtml(source.source_id, channel.name) +
                     escapeHtml(label.slice(displayName.length))) + '</span>' +
-                wwPuReferenceBadgeHtml(reference) +
                 wwSourceCalibrationBadgeHtml(channel) +
+                wwPuReferenceBadgeHtml(reference) +
                 '</span>';
         }
 
@@ -33898,7 +33922,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const cell = row.querySelector(".channel-name-cell");
             const displayed = wwIsCalculatedSourceId(sourceId) && ww.displayed.get(wwChannelKey(sourceId, channelName));
             if (cell) cell.outerHTML = analogChannelNameCellHtml({ source_id: sourceId },
-                { name: channelName, unit: displayed ? displayed.channel.unit : row.dataset.unit });
+                { name: channelName, unit: displayed ? displayed.channel.unit : row.dataset.unit, ...wwSourceCalibrationFields(sourceId, channelName) });
             row.setAttribute("aria-label", (row.getAttribute("aria-pressed") === "true" ? "Hide " : "Show ") +
                 wwChannelDisplayName(sourceId, channelName));
             row.setAttribute("title", row.getAttribute("aria-label"));
@@ -36063,8 +36087,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (!calibrationBySource.has(channel.sourceId)) calibrationBySource.set(channel.sourceId,
                     new Map(((data && data.analog_channels) || []).map(item => [item.name, item])));
                 const inventory = calibrationBySource.get(channel.sourceId).get(channel.channelName);
-                const qualification = wwPuReferenceBadgeHtml(reference) + (calc ? wwCalcChannelProvenanceBadgeHtml(calc) : wwSourceCalibrationBadgeHtml(inventory)) + wwReprChipHtml(channel);
-                return { channel, key: wwChannelKey(channel.sourceId, channel.channelName), base,
+                const calibrationHtml = calc ? "" : wwSourceCalibrationBadgeHtml(inventory);
+                const qualification = wwPuReferenceBadgeHtml(reference) + (calc ? wwCalcChannelProvenanceBadgeHtml(calc) : "") + wwReprChipHtml(channel);
+                return { channel, key: wwChannelKey(channel.sourceId, channel.channelName), base, calibrationHtml,
                     baseHtml: wwChannelDisplayNameHtml(channel.sourceId, channel.channelName), sourceName, context,
                     label: base, prefix: '', qualification, reference };
             });
@@ -36179,7 +36204,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<button type="button" class="ww-pane-legend-close" aria-label="Close channel legend">&times;</button></div>' +
                 '<ul class="ww-pane-legend-list">' + records.map(record => '<li><button type="button" class="ww-pane-legend-toggle" data-legend-toggle data-channel-key="' + escapeHtml(record.key) +
                     '" data-full-identity="' + escapeHtml(record.fullText) + '"><span class="ww-legend-dot" style="background:' + escapeHtml(record.channel.color) + '"></span>' +
-                    '<span class="ww-pane-legend-name">' + wwRichLabelHtml(record.baseHtml + (record.channel.unit ? ' (' + escapeHtml(record.channel.unit) + ')' : '')) + '</span>' +
+                    '<span class="ww-pane-legend-name">' + wwRichLabelHtml(record.baseHtml + (record.channel.unit ? ' (' + escapeHtml(record.channel.unit) + ')' : '')) + record.calibrationHtml + '</span>' +
                     '<span class="ww-pane-legend-context">' + escapeHtml(record.context) +
                     (record.base !== record.channel.channelName ? ' · Original: ' + escapeHtml(record.channel.channelName) : '') +
                     (record.prefix.startsWith('[') ? ' · ' + escapeHtml(record.prefix) : '') + '</span>' +
@@ -36268,7 +36293,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const records = wwPaneLegendRecords(panel);
             wwSyncWaveformPaneHeader(panel);
             const signature = JSON.stringify([ww.layoutMode, records.map(record => [record.key, record.label, record.html,
-                record.fullText, record.channel.unit, record.channel.color, record.qualification])]);
+                record.fullText, record.channel.unit, record.channel.color, record.qualification, record.calibrationHtml])]);
             if (signature === panel.legendSignature) { wwSyncLegendControlState(panel); return; }
             const wasOpen = !!panel.legendPopover;
             const focused = document.activeElement && document.activeElement.closest('[data-legend-toggle]');
@@ -36281,7 +36306,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 escapeHtml(record.fullText) + '"><button type="button" class="ww-legend-toggle" data-legend-toggle data-channel-key="' +
                 escapeHtml(record.key) + '" data-full-identity="' + escapeHtml(record.fullText) + '">' +
                 '<span class="ww-legend-dot" style="background:' + escapeHtml(record.channel.color) + '"></span>' +
-                '<span class="ww-legend-label">' + record.html + '</span>' + record.qualification + '</button>' +
+                '<span class="ww-legend-label">' + record.html + record.calibrationHtml + '</span>' + record.qualification + '</button>' +
                 (ww.layoutMode === 'separate' ? '<button type="button" class="ww-legend-remove" data-source-id="' +
                     escapeHtml(record.channel.sourceId) + '" data-channel-name="' + escapeHtml(record.channel.channelName) +
                     '" title="Remove from display" aria-label="Remove ' + escapeHtml(record.base) + ' from display">&times;</button>' : '') + '</span>').join('') +
@@ -43946,6 +43971,17 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const trigger = event.target.closest(".ww-info-tip-trigger");
             if (trigger) wwInfoTipHide();
         });
+        // S6 UAT-003: the calibration marker sits inside rows that toggle a channel (sidebar rows, legend <button>s). Its click, its Enter/Space and a
+        // context-menu click are stopped in the capture phase, before any row handler; hover and focus (the tooltip) are not click events. A <button>
+        // ancestor also activates from the keypress/keyup of a focused descendant, so those are stopped too (and Enter's keydown default is cancelled).
+        for (const type of ["click", "keydown", "keypress", "keyup", "contextmenu"]) {
+            document.addEventListener(type, (event) => {
+                if (!(event.target instanceof Element) || !event.target.closest(".ww-source-calib-icon")) return;
+                if (type !== "click" && type !== "contextmenu" && event.key !== "Enter" && event.key !== " ") return;
+                event.stopPropagation();
+                event.preventDefault();
+            }, true);
+        }
 
         function wwCcResetRmsEligibility() {
             wwCcRmsEligibility.status = null;

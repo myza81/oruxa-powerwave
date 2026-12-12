@@ -221,7 +221,7 @@ function wwTsbRefreshChannelRow(sourceId, channelName, channel) {
     const cell = row && row.querySelector(".channel-name-cell");
     if (!cell) return;
     cell.outerHTML = wwSidebarRenderWithContext(WW_TSB_CONTEXT, () =>
-        analogChannelNameCellHtml({ source_id: sourceId }, channel || { name: channelName, unit: row.dataset.unit }));
+        analogChannelNameCellHtml({ source_id: sourceId }, { ...(channel || { name: channelName, unit: row.dataset.unit }), ...wwSourceCalibrationFields(sourceId, channelName) }));
     wwTsbSyncActiveState();
 }
 
