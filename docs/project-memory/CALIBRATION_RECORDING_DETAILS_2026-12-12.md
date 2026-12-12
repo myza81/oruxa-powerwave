@@ -1,6 +1,6 @@
 # Calibration warning relocation — implementation record (2026-12-12)
 
-**Status: IMPLEMENTED LOCALLY on `feature/calibration-recording-details-20261212`; NOT published, NOT deployed; awaiting the owner's local review.** It will be integrated into S8 after review and acceptance unless the owner separately authorises earlier publication. Authority: [DEC-221 Amendment 29](DECISIONS.md) (owner instruction "Workstream B", 2026-12-12). Investigation record: [CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md](CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md) (preserved unchanged). Labels: **[FACT]** verified in code or by a test; **[DECISION]** owner-approved; **[DELEGATED]** decided under the delegated authority; **[RISK]**; **[UNVERIFIED]**.
+**Status: ACCEPTED by the owner (DEC-221 Amendment 32) and INTEGRATED into `feature/table-s8-calculated-channels` (merge `4dafc1f`); NOT published independently, NOT deployed.** The implementation is `4d14d84` on `feature/calibration-recording-details-20261212`; the integrated tree passes the calibration specification (23) on Chromium, Firefox and WebKit (see the S8 record section 9). Authority: [DEC-221 Amendment 29](DECISIONS.md) (owner instruction "Workstream B", 2026-12-12). Investigation record: [CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md](CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md) (preserved unchanged). Labels: **[FACT]** verified in code or by a test; **[DECISION]** owner-approved; **[DELEGATED]** decided under the delegated authority; **[RISK]**; **[UNVERIFIED]**.
 
 ## 1. Baseline and isolation [FACT]
 

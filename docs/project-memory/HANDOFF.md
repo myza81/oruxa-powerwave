@@ -12,6 +12,12 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign — S8 integration candidate complete locally: S8 + calibration relocation + S7 UAT-001 + timing-proof cache (2026-12-12)
+
+[DECISION] ([DEC-221 Amendment 32](DECISIONS.md)) Calibration relocation accepted and integrated (not published independently); S8-1..S8-5 accepted in principle; the bounded in-memory timing-proof cache approved and implemented (`calculated_timing_proof_cache.py`; only the OUTCOME of the cross-recording timing comparison; 128 entries, 32 per workspace; precondition: sample-instant arrays never mutated in place).
+[DONE] Branch `feature/table-s8-calculated-channels`; targeted validation on three engines; performance 10^6: cross-recording validation ~25 ms to ~0.2 ms, 500-chunk read ~14 s to ~0.26 s. Record: [S8 record section 9](TABLE_PAGE_REDESIGN_S8_2026-12-12.md).
+[NEXT] Owner publication review; reconcile `frontend/index.html` against IC01/IC03 and run the historical confidentiality review before main integration. Not authorised: publication, S9, main, PROD.
+
 ## Table Page Redesign — S7 COMPLETE, OWNER UAT ACCEPTED; UAT-001 cosmetic correction local (2026-12-12)
 
 [DECISION] ([DEC-221 Amendment 31](DECISIONS.md)) The owner accepted S7 on DEV `09e1967`. DEV deployment and rollback reference (`uat/dev-table-s6-uat-20261212` at `3bd5ab0`) preserved. Limitations stand (Excel timestamp interpretation, headed Safari, screen readers, clipboard permission prompts, no universal wall-clock parity).
