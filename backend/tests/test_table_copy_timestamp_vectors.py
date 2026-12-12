@@ -12,10 +12,14 @@ whose 2026 rules both databases agree on.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
+import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -25,9 +29,41 @@ ROOT = Path(__file__).resolve().parents[2]
 VECTORS = DATA / "table_copy_timestamp_vectors.json"
 
 
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d+)([+-])(\d{2}):(\d{2})(?::(\d{2}))?$")
+
+
+def _instant(text: str):
+    """(epoch seconds, fraction digits) of a canonical absolute text: independent of which wall clock and offset wrote it."""
+    m = _ISO.match(text)
+    if not m:
+        return None
+    y, mo, d, h, mi, s = (int(m.group(i)) for i in range(1, 7))
+    offset = (-1 if m.group(8) == "-" else 1) * (int(m.group(9)) * 3600 + int(m.group(10)) * 60 + int(m.group(11) or 0))
+    return int(datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc).timestamp()) - offset, m.group(7)
+
+
 def test_the_vectors_are_what_the_backend_formatter_produces() -> None:
-    done = subprocess.run([sys.executable, "-I", str(DATA / "gen_table_copy_timestamp_vectors.py"), "--check"], capture_output=True, text=True, cwd=ROOT)
-    assert done.returncode == 0, "table_copy_timestamp_vectors.json is stale or the installed time-zone database differs: regenerate with gen_table_copy_timestamp_vectors.py"
+    """Regenerate the vectors from the backend formatter and compare with the committed file. A DIFFERENT TIME-ZONE DATABASE on this machine may give another wall clock and
+    offset for the same instant (a recorded, documented skew): that alone is reported as a warning. Any other difference -- a digit, a format, a day prefix, a header, a
+    refusal, or an instant that moved -- fails."""
+    spec = importlib.util.spec_from_file_location("gen_table_copy_timestamp_vectors", DATA / "gen_table_copy_timestamp_vectors.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    fresh = json.loads(json.dumps(module.build()))
+    committed = json.loads(VECTORS.read_text(encoding="utf-8"))
+    for section in ("time_of_day", "elapsed", "day_prefix", "headers"):
+        assert fresh[section] == committed[section], f"section {section} drifted from the backend formatter"
+    assert len(fresh["absolute"]) == len(committed["absolute"])
+    skewed: set[str] = set()
+    for new, old in zip(fresh["absolute"], committed["absolute"]):
+        assert {k: v for k, v in new.items() if k != "texts"} == {k: v for k, v in old.items() if k != "texts"}, "an absolute case changed"
+        for a, b in zip(new["texts"], old["texts"]):
+            if a == b:
+                continue
+            assert a is not None and b is not None and _instant(a) == _instant(b), f"{new['zone']}: a canonical text changed other than by wall clock and offset: {a!r} vs {b!r}"
+            skewed.add(new["zone"])
+    if skewed:
+        warnings.warn(f"the installed time-zone database differs from the one the vectors were generated with for: {sorted(skewed)} (same instants, other wall clock / offset)")
 
 
 def test_the_vectors_cover_the_cases_the_owner_named() -> None:

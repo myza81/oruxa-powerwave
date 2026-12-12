@@ -21,7 +21,8 @@ test("the frontend's canonical timestamp text equals the backend formatter's, ov
     return check(vectors, (zone) => { window.POWERWAVE_CONFIG.displayTimezone = zone; });
   }, { source: checkVectors.toString(), vectors: VECTORS });
   expect(result.compared, `${browserName}: the vectors were compared`).toBeGreaterThan(5000);
-  expect(result.failures, `${browserName}: every canonical text equals the backend's`).toEqual([]);
+  expect(result.failures, `${browserName}: every canonical text equals the backend's (or differs only by a time-zone database's wall clock for the same instant)`).toEqual([]);
+  console.log(`S7 PARITY ${browserName}: ${result.compared} compared, skewed zones: ${JSON.stringify(result.skewedZones)}`);
 });
 
 test("a key that needs more fraction digits than the recording declares is refused, never truncated", async ({ page }) => {
