@@ -754,6 +754,16 @@ function wwTpGridRevealColumn(tableId, index) {
     return true;
 }
 
+// What the interaction modules need to know about one column: its place, its data-layer ids and its current width. A copy; null for an unknown column.
+function wwTpGridColumnDetails(tableId, key) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return null;
+    const index = grid.columns.findIndex((column) => column.key === key);
+    if (index < 0) return null;
+    const column = grid.columns[index];
+    return { index, key, colId: column.colId, dataId: grid.dataId, kind: column.kind, name: column.name, available: column.available, width: column.width, count: grid.columns.length };
+}
+
 // The header cell of a column when it is in the DOM (null when the column is outside the rendered run).
 function wwTpGridHeaderOf(tableId, key) {
     const grid = wwTpGrids.get(tableId);

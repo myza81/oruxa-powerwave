@@ -70180,6 +70180,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Synchronised tables (S5b): global Synchronise mode, group preparation and request coordination. Draws nothing itself; table-workspace.js draws
          what it decides, so it loads before table-workspace.js and after table-time.js. -->
     <script src="table-sync.js"></script>
+    <!-- Table column interactions (Table Page Redesign S7): resize, auto-fit and the header menu and keyboard alternatives; S7-3 adds reordering. Delegated on
+         #wwTpWorkspace; owns no state (table-columns.js does). Loads before table-workspace.js, the last script of the document. -->
+    <script src="table-column-interact.js"></script>
     <script src="table-workspace.js"></script>
 </body>
 </html>

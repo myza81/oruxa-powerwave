@@ -37,6 +37,9 @@
 // No ids are created for tables or columns (data-* attributes and classes only). One delegated listener on the workspace handles the group notes'
 // Retry button, so a redraw can neither duplicate an id nor stack a handler.
 
+// S7-2: the 6 px resize handle on a header's right edge (table-column-interact.js owns its behaviour; the markup is part of the header's own HTML, so it survives redraws)
+const WW_TP_WS_RESIZE_HANDLE = '<span class="ww-tp-col-resize" aria-hidden="true"></span>';
+
 const WW_TP_WS_RENDERED = new WeakMap();   // header element -> the HTML last drawn into it (an unchanged header is left alone)
 
 // The approved wording of the group's information icon (DEC-221 Amendment 12, D2). Nothing else is claimed about alignment.
@@ -105,8 +108,8 @@ function wwTpWsCreateTable(tableId) {
         wwTpTimeToolbarHtml() +
         '<div class="ww-tp-table-scroll" tabindex="0" role="region"><table class="ww-tp-grid">' +
         '<colgroup></colgroup>' +
-        '<thead><tr><th scope="col" class="ww-tp-col ww-tp-col--time" data-column="timestamp"><span class="ww-tp-col-name">Timestamp</span>' +
-        '<span class="ww-tp-col-sub"></span></th></tr></thead>' +
+        '<thead><tr><th scope="col" class="ww-tp-col ww-tp-col--time" data-column="timestamp" tabindex="0"><span class="ww-tp-col-name">Timestamp</span>' +
+        '<span class="ww-tp-col-sub"></span>' + WW_TP_WS_RESIZE_HANDLE + '</th></tr></thead>' +
         '<tbody></tbody></table></div>';
     return section;
 }
@@ -116,7 +119,7 @@ function wwTpWsHeaderHtml(info, recordingLabel) {
     const name = info.signalType === "digital" ? escapeHtml(info.displayName) : wwChannelDisplayNameHtml(info.sourceId, info.channelName);
     const unit = info.unit ? ' <span class="ww-tp-col-unit">(' + escapeHtml(info.unit) + ")</span>" : "";
     const sub = recordingLabel ? '<span class="ww-tp-col-sub ww-tp-col-recording">' + escapeHtml(recordingLabel) + "</span>" : "";
-    return '<span class="ww-tp-col-name">' + name + "</span>" + unit + sub;
+    return '<span class="ww-tp-col-name">' + name + "</span>" + unit + sub + WW_TP_WS_RESIZE_HANDLE;
 }
 
 function wwTpWsHeaderTitle(info, fullRecordingTitle) {
@@ -148,6 +151,7 @@ function wwTpWsReconcileTable(section, table, recording, sync) {
             th = document.createElement("th");
             th.setAttribute("scope", "col");
             th.className = "ww-tp-col ww-tp-col--channel";
+            th.setAttribute("tabindex", "-1");                    // S7-2: focusable by the header arrow keys; the Timestamp header is the one tab stop
             th.setAttribute("data-column-key", key);
         }
         const html = wwTpWsHeaderHtml(info, sync ? sync.labels.get(info.sourceId) : null);

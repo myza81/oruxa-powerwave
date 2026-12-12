@@ -249,6 +249,24 @@ function wwTpDataChunk(sourceId, colId, chunk) {
     return byChunk ? byChunk.get(chunk) : undefined;
 }
 
+// S7-2 (auto-fit): up to `limit` cached values of one column -- [{ value, state }] spread evenly over the chunks the cache holds. Read-only: nothing is requested, touched
+// for eviction or counted as a hit, and a value that has not been loaded is simply not there.
+function wwTpDataCachedSample(sourceId, colId, limit) {
+    const store = wwTpData.stores.get(sourceId);
+    const byChunk = store && store.columns.get(colId);
+    if (!byChunk || byChunk.size === 0 || !(limit > 0)) return [];
+    const chunks = Array.from(byChunk.values());
+    const perChunk = Math.max(1, Math.floor(limit / chunks.length));
+    const out = [];
+    for (const entry of chunks) {
+        const size = entry.values.length;
+        const step = Math.max(1, Math.floor(size / perChunk));
+        for (let i = 0; i < size && out.length < limit; i += step) out.push({ value: entry.values[i], state: entry.exc ? entry.exc.get(i) : undefined });
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
 function wwTpDataError(sourceId, colId, chunk) {
     const store = wwTpData.stores.get(sourceId);
     return store ? store.errors.get(colId + WW_TP_DATA_KEY_SEP + chunk) || null : null;
