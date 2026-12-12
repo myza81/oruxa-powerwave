@@ -168,3 +168,104 @@ test("Waveform legend popover: icon after the name, tooltip above the popover, i
   await readyPanes(page);
   await voltagePane(page);
 });
+
+// S6 UAT-004 -- only ONE tooltip at a time over the calibration icon. The owner saw the browser's native tooltip of the enclosing row ("Show <channel>
+// column") on top of the icon's own tooltip. A native tooltip cannot be observed from a script, so the browser's own rule is asserted instead: a
+// tooltip comes from the nearest element carrying a `title` attribute, and an EMPTY one means "no tooltip". The channel name keeps the row's tooltip.
+const nativeTitleAt = (locator) => locator.evaluate((node) => {
+  for (let el = node; el; el = el.parentElement) if (el.hasAttribute("title")) return el.getAttribute("title");
+  return null;
+});
+
+test.describe("S6 UAT-004 one tooltip at a time", () => {
+  test.beforeEach(async ({ page }) => {
+    await routeCalibration(page, { V1: BEN5K, I1: INVALID });
+    await T.openTable(page, [T.SHORT]);
+  });
+
+  test("Table sidebar: no native row tooltip over the icon; the channel name keeps it; the row's own title is untouched", async ({ page }) => {
+    const row = page.locator('#wwTpChannelGroups tr.channel-row--toggle[data-channel-name="V1"]');
+    const icon = row.locator(".ww-source-calib-icon");
+    expect(await nativeTitleAt(icon)).toBe("");
+    expect(await nativeTitleAt(icon.locator("svg"))).toBe("");
+    const rowTitle = await row.getAttribute("title");
+    expect(rowTitle).toMatch(/^(Show|Hide) .*V1 column$/);
+    expect(await nativeTitleAt(row.locator(".channel-name-text"))).toBe(rowTitle);
+    await icon.hover();
+    await expect(portal(page)).toHaveText(TIP_BEN5K);
+    await expect(icon).toHaveAttribute("aria-label", TIP_BEN5K);
+    expect(await icon.getAttribute("tabindex")).toBe("0");
+  });
+
+  test("the empty title survives a rename / colour redraw and a row-label refresh, in both sidebars", async ({ page }) => {
+    const sourceId = await page.evaluate(() => [...ww.sourceChannelsData.keys()][0]);
+    await page.evaluate((id) => {
+      wwSetChannelDisplayName(id, "V1", "Renamed V1");
+      wwRefreshChannelSidebarRow(id, "V1");
+      wwTsbRefreshChannelRow(id, "V1", undefined);
+      wwSyncChannelBrowserDisplayState();
+    }, sourceId);
+    for (const group of ["#wwTpChannelGroups", "#channelGroups"]) {
+      const row = page.locator(group + ' tr.channel-row--toggle[data-channel-name="V1"]');
+      const icon = row.locator(".ww-source-calib-icon");
+      await expect(icon).toHaveCount(1);
+      expect(await nativeTitleAt(icon), group).toBe("");
+      expect(await nativeTitleAt(row.locator(".channel-name-text")), group).toBe(await row.getAttribute("title"));
+    }
+  });
+
+  test("Waveform sidebar: no native row tooltip over the icon; the channel name keeps it", async ({ page }) => {
+    await page.locator("#mainNavWaveformBtn").click();
+    await page.evaluate(() => document.querySelectorAll("#channelGroups details").forEach((node) => { node.open = true; }));
+    const row = page.locator('#channelGroups tr.channel-row--toggle[data-channel-name="V1"]');
+    const icon = row.locator(".ww-source-calib-icon");
+    expect(await nativeTitleAt(icon)).toBe("");
+    expect(await nativeTitleAt(row.locator(".channel-name-text"))).toBe(await row.getAttribute("title"));
+    expect(await row.getAttribute("title")).toBeTruthy();
+    await icon.hover();
+    await expect(portal(page)).toHaveText(TIP_BEN5K);
+  });
+});
+
+test("S6 UAT-004 legend strip and popover: the identity tip yields to the calibration tip, and returns over the rest of the item", async ({ page }) => {
+  await routeCalibration(page, { VA: BEN5K, VB: INVALID });
+  await setupPaneScenario(page, { sources: 1, voltages: 3 });
+  const legendTip = page.locator(".ww-pane-legend-tip");
+  const item = page.locator("#viewWaveform .ww-legend-item", { has: page.locator(".ww-source-calib-icon") }).first();
+  const icon = item.locator(".ww-source-calib-icon");
+  expect(await nativeTitleAt(icon)).toBe("");
+  // mouse: over the label the identity tip; over the icon only the calibration tip; back over the label the identity tip again
+  await item.locator(".ww-legend-label").hover({ position: { x: 3, y: 3 } });
+  await expect(legendTip).toBeVisible();
+  await expect(portal(page)).toBeHidden();
+  await icon.hover();
+  await expect(portal(page)).toBeVisible();
+  await expect(portal(page)).toHaveText(TIP_BEN5K);
+  await expect(legendTip).toHaveCount(0);
+  await item.locator(".ww-legend-label").hover({ position: { x: 3, y: 3 } });
+  await expect(legendTip).toBeVisible();
+  await expect(portal(page)).toBeHidden();
+  // keyboard: the toggle shows the identity tip; the icon replaces it with the calibration tip; leaving the icon restores the identity tip
+  await item.locator("[data-legend-toggle]").focus();
+  await expect(legendTip).toBeVisible();
+  await icon.focus();
+  await expect(portal(page)).toBeVisible();
+  await expect(legendTip).toHaveCount(0);
+  await item.locator("[data-legend-toggle]").focus();
+  await expect(legendTip).toBeVisible();
+  await expect(portal(page)).toBeHidden();
+  // channel activation is unchanged: the row's toggle still works, the icon still does not toggle
+  const before = await page.evaluate(() => [...ww.displayed.keys()]);
+  await icon.click();
+  expect(await page.evaluate(() => [...ww.displayed.keys()])).toEqual(before);
+  await page.mouse.move(2, 2);
+  // popover: no identity tip, no native title over the icon, one tooltip
+  await page.evaluate(() => wwOpenPaneLegendPopover(ww.panels.find((panel) => panel.channels.length)));
+  const popup = page.locator(".ww-pane-legend-popover");
+  await expect(popup).toBeVisible();
+  const popIcon = popup.locator(".ww-pane-legend-name .ww-source-calib-icon").first();
+  expect(await nativeTitleAt(popIcon)).toBe("");
+  await popIcon.hover();
+  await expect(portal(page)).toHaveText(TIP_BEN5K);
+  await expect(legendTip).toHaveCount(0);
+});

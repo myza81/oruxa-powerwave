@@ -85,3 +85,20 @@ Tickets are never printed: the smoke masks download paths in its output (checked
 | Post-deploy identity check | 7/7: `/health` git_sha `3bd5ab0` (development); `config.js` build version; 15 frontend assets byte-identical to git; the served `index.html` holds the UAT-003 renderer and approved wording and not the old label; `table-export.js` holds the UAT-001/002 wording; OpenAPI export endpoints present; no S7 asset served. PROD `/health` unchanged (`{"status":"ok","environment":"production"}`). No data was written to DEV by this check |
 
 Owner UAT checks that remain (none performed): an actual BEN5K recording; the warning icon in light and dark themes; the tooltip in headed browsers; the simplified Export popover and export-ready status; screen-reader announcement (unverified). Retained technical debt (not investigated): the intermittent `waveform-legend-visibility` failure. Earlier S6 UAT items (§5) still apply.
+
+## 8. S6 UAT-004 — overlapping tooltips over the calibration icon (2026-12-12; local, reviewed-pending, not published)
+
+**Finding (owner, final S6 UAT):** hovering the calibration warning icon showed the browser's native tooltip of the enclosing row ("Show <channel> column") on top of the icon's own tooltip.
+
+**Root cause [FACT]:** the sidebar row `<tr>` carries a native `title` (`table-sidebar.js` row label for the Table sidebar; `index.html` row title for the Waveform sidebar), and a native tooltip comes from the nearest ancestor with a `title`, so it also appeared over the icon, a descendant of the row. In the Waveform legend strip a second, custom mechanism (the legend identity tip, `ww-pane-legend-tip`, opened on `mouseenter`/`focusin` of the whole legend item) also opened while the pointer was over the icon, beside the icon's info-tip. The legend popover has no identity tip and no `title`. Positioning or z-index could not have fixed either.
+
+**Correction (frontend only; no backend, calibration logic or engineering behaviour changed):**
+1. The icon carries an explicit empty `title=""` (an empty title on the nearest element means "no tooltip" and overrides the ancestor's), so the row keeps its tooltip over the channel name and everywhere else. It is part of the single badge builder, so it applies to the Table sidebar, the Waveform sidebar, the legend strip and the legend popover, and survives the targeted redraws.
+2. In the legend strip the identity tip yields to the icon: over or focused on the icon only the calibration tip (the existing shared info-tip) is shown, and the identity tip returns over the rest of the item.
+The approved wording, the icon, its keyboard focus, and the click/Enter/Space guard are unchanged.
+
+**Tests (targeted):** `s6-calibration-icon.spec.js` extended (UAT-004: nearest-title rule for the icon, its SVG and the name, redraw and refresh survival in both sidebars, legend hover and keyboard alternation, popover, activation unchanged). 10/10 on Chromium, Firefox and WebKit; the new tests fail (4 of them) on the unfixed file; related legend specs (`waveform-legend-visibility`, `waveform-pane-modern`, `waveform-pane-native-zoom`) 34/34 on Chromium; 310 backend/static tests selected by `calibration or legend` pass. **Unverified:** the browser's own native tooltip cannot be observed from a script (the rule it follows is asserted); a headed-browser check and a screen reader remain for the owner.
+
+## 9. Calibration status lifecycle (investigation, 2026-12-12)
+
+The completed investigation of where the calibration status comes from, whether it can change, what it gates and why other formats show no warning, with a proposed (not implemented) Recording Details presentation for a homogeneous, permanent recording limitation, is recorded in [CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md](CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md). It changes no status, gate or icon.

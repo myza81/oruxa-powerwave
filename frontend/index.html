@@ -30788,7 +30788,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // An icon only (amber = unverified, red = invalid): the permanent text label made the row wider. The explanation is the shared info-tip
         // (`.ww-info-tip-trigger`: hover and keyboard focus, one body-level portal), so it is a focusable <span>, never a <button>: the marker also sits
         // inside the legend's own <button> rows, where a nested button is not valid. A click or Enter/Space on it never reaches the row (see the
-        // capture-phase guard beside the info-tip listeners).
+        // capture-phase guard beside the info-tip listeners). S6 UAT-004: the explicit empty `title=""` stops the row's own native tooltip
+        // ("Show <channel> column", set on the <tr>) from also appearing over the icon -- an empty title on the nearest element means "no
+        // advisory information", overriding the ancestor's; the row keeps its tooltip everywhere else.
         const WW_CALIBRATION_TIP_BEN5K = "Instrument calibration not verified. Absolute measurement accuracy is unconfirmed.";
         function wwSourceCalibrationTipText(status, reason) {
             if (status === "invalid") return "Instrument calibration marked invalid.";
@@ -30800,7 +30802,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const s = channel && channel.calibration_status;
             if (s !== "unverified" && s !== "invalid") return "";
             const text = wwSourceCalibrationTipText(s, channel.calibration_reason);
-            return '<span class="ww-source-calib-badge ww-source-calib-badge--' + s + ' ww-info-tip-trigger ww-source-calib-icon ww-source-calib-icon--' + s + '" role="img" tabindex="0" ' +
+            return '<span class="ww-source-calib-badge ww-source-calib-badge--' + s + ' ww-info-tip-trigger ww-source-calib-icon ww-source-calib-icon--' + s + '" role="img" tabindex="0" title="" ' +
                 'aria-label="' + escapeHtml(text) + '" data-tooltip-text="' + escapeHtml(text) + '">' +
                 '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2 L14.8 13.8 H1.2 Z"/><line x1="8" y1="6.6" x2="8" y2="9.9"/>' +
                 '<circle cx="8" cy="11.8" r="0.8" fill="currentColor" stroke="none"/></svg></span>';
@@ -36313,8 +36315,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<button type="button" class="ww-pane-legend-more" aria-haspopup="dialog" aria-expanded="false" aria-label="Show all ' + records.length + ' channels in ' + escapeHtml(panel.label) + '"></button>';
             for (const entry of panel.legendEl.querySelectorAll('.ww-legend-item')) {
                 const toggle = entry.querySelector('[data-legend-toggle]'); wwWireLegendToggle(panel, toggle);
-                entry.addEventListener('mouseenter', () => wwShowPaneLegendTip(panel, entry));
-                entry.addEventListener('focusin', () => wwShowPaneLegendTip(panel, entry));
+                // S6 UAT-004: over the calibration icon only the icon's own tooltip is shown, so the identity tip yields to it.
+                const onCalibrationIcon = event => event.target instanceof Element && !!event.target.closest('.ww-source-calib-icon');
+                entry.addEventListener('mouseover', event => {
+                    if (onCalibrationIcon(event)) wwHidePaneLegendTip(panel);
+                    else if (panel.legendTipAnchor !== entry) wwShowPaneLegendTip(panel, entry);
+                });
+                entry.addEventListener('focusin', event => { if (onCalibrationIcon(event)) wwHidePaneLegendTip(panel); else wwShowPaneLegendTip(panel, entry); });
                 entry.addEventListener('mouseleave', () => { if (!entry.contains(document.activeElement)) wwHidePaneLegendTip(panel); });
                 entry.addEventListener('focusout', event => { if (!entry.contains(event.relatedTarget)) wwHidePaneLegendTip(panel); });
             }
