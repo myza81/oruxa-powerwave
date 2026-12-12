@@ -329,7 +329,9 @@ class TestOneAuthorityAndTheSharedFetchersAreNotGuarded:
                          "services/compliance_series.py", "services/line_to_line_voltage_service.py", "services/oscillation_representation_service.py",
                          "services/oscillation_spectrum_service.py", "services/overcurrent_analysis_service.py", "services/phasor_analysis_service.py",
                          # RMS Waveform Toggle R1: the display-eligibility service asks the shared authority (`first_stale_input`); it has no rule of its own.
-                         "services/rms_display_service.py"}
+                         "services/rms_display_service.py",
+                         # Table S8: the one Table resolver asks the shared authority (`frequency_staleness`) per calculated column; it has no rule of its own.
+                         "services/table_calculated.py"}
         for forbidden in ("nominal_frequency_basis", "BASIS_RECORDING"):
             for rel in ("services/compliance_series.py", "services/oscillation_spectrum_service.py", "services/phasor_analysis_service.py",
                         "services/overcurrent_analysis_service.py", "services/oscillation_representation_service.py"):

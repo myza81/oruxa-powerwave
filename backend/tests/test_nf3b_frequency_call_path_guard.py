@@ -77,6 +77,9 @@ NUMERIC_LITERALS = {
     "providers/comtrade.py": (1, "D", "C-18 importer default when `lf` is unparseable (flagged nominal_frequency_assumed)"),
     # NF-3F migrated C-11 (the four power prerequisite gates) and C-13 (the stored parameter): the six literals and this row are gone.
     # Table S6: the clock text of an exported timestamp (`divmod(..., 60)`, `// 60 % 60`) and a 60-character file-name limit; unrelated to a frequency.
+    # Table S8: the export names a calculated column (60-character label limits) and caps the channels it lists
+    # in a refusal at 50; neither is a frequency or a window.
+    "services/table_export_service.py": (3, "K", "label length limits (60) of the calculated-column provenance and a 50-entry cap on the channels named in a refusal"),
     "services/table_export_format.py": (5, "K", "minutes/seconds arithmetic of the exported clock text; a file-name length limit"),
     "services/time_axis_interpreters.py": (4, "K", "minutes/seconds arithmetic"),
     "services/time_axis_normalization.py": (3, "K", "minutes/seconds arithmetic"),
@@ -119,6 +122,10 @@ ACCESS_IMPORTERS = {
     # RMS Waveform Toggle R2: the scope that serves `value_representation=rms` takes the accessor (type only) to hand it to the eligibility service,
     # and the source endpoints that gained the scope declare the accessor dependency; neither reads the imported value or defaults a frequency.
     "api/v1/rms_display_scope.py", "api/v1/sources.py",
+    # Table S8: a calculated column of the Table is read through the SAME accessor-backed staleness authority (`frequency_staleness`), by the one resolver
+    # (`table_calculated`); the group router declares the accessor dependency for the synchronised window (type only). Neither reads the imported value
+    # or defaults a frequency.
+    "services/table_calculated.py", "api/v1/table_groups.py",
 }
 #: Files that may mention the registry at all; of these only the service layer may READ it (lifecycle removal is the rest).
 REGISTRY_USERS = {
