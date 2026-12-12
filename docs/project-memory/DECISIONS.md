@@ -30498,6 +30498,16 @@ Source: owner review of 2026-12-12 ("S7/S8 Review - Calibration Integration and 
 - **`[DECISION]`** The S7 UAT-001 correction (Amendment 31) is incorporated into the S8 integration candidate.
 - **Not authorised by this amendment:** publication or deployment of S8, S9, merging to `main`, PROD, the IC01 / IC03 reconciliation.
 
+### Amendment 33 (2026-12-12, S8 closure and DEV publication) - the integrated S8 candidate accepted; S8 local implementation complete; cosmetic refinements deferred; DEV publication authorised
+
+Source: owner instructions of 2026-12-12 (the S8 final closure and publication instruction and its amendment). Record: [TABLE_PAGE_REDESIGN_S8_2026-12-12.md](TABLE_PAGE_REDESIGN_S8_2026-12-12.md) section 10.
+
+- **`[DECISION]`** The integrated S8 candidate `e39eba3ec5703f1e2c0923ee0cb8ff196b65df48` is accepted; **S8 local implementation is COMPLETE.**
+- **`[DECISION]`** **Deferred, not publication blockers:** S7 UAT-002 and all outstanding cosmetic CSS refinements, namely the requested changes to `.ww-tg-sticky-top`, `#wwToolbar` and `.ww-time-group-canvas`. They are deferred UI/UX enhancements, to be consolidated into one dedicated UI/UX refinement exercise after the entire Table page redesign is completed. No other cosmetic refinement, optimisation or comprehensive local regression is required before publication.
+- **`[DECISION]`** The narrow timestamp-array immutability check under DEC-015 is an engineering correctness gate and was completed before publication: no in-place write of a recording's or a calculated result's sample-instant array exists in the application (static audit) or occurs in the Table's flows (runtime audit on frozen arrays); no unresolved risk was found; the owning arrays remain writable by convention (enforcement by freezing at registration, or keying on an array revision, is an option that needs owner approval).
+- **`[DECISION]`** Publication of the complete integrated S8 candidate through the dedicated UAT branch `uat/dev-table-s8-20261212`, after the final DEC-222 scan, the existing mandatory CI and the DEV deployment workflow, with deployed-identity, frontend-asset, backend-health and representative calculated-channel retrieval, synchronisation and export verification. The S7 DEV candidate `09e1967` is the rollback reference. All documented limitations and outstanding verification items are preserved (real Excel, headed Safari, screen readers, clipboard permission prompts, the nominal-frequency Recording Details assertions, the two WebKit timing sensitivities of existing S7 assertions, cache memory behaviour over a long session).
+- **Not authorised:** merging into `main`, PROD, unrelated workstreams (IC01, IC03 and others), S9.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.

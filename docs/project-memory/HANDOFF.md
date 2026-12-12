@@ -12,6 +12,11 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign — S8 accepted, local implementation COMPLETE; published to DEV through `uat/dev-table-s8-20261212` (2026-12-12)
+
+[DECISION] ([DEC-221 Amendment 33](DECISIONS.md)) `e39eba3` accepted; S7 UAT-002 and the cosmetic CSS refinements (`.ww-tg-sticky-top`, `#wwToolbar`, `.ww-time-group-canvas`) deferred to a dedicated UI/UX exercise after the Table redesign (not blockers). DEC-015 immutability check complete: no in-place write (static + runtime audit), arrays writable by convention (freeze-at-registration is an owner-approval option).
+[NEXT] Owner UAT of S8 on DEV (checklist: S8 record section 10.1, added with the deployment record). Rollback: `uat/dev-table-s7-20261212` at `09e1967`. Not authorised: `main`, PROD, S9.
+
 ## Table Page Redesign — S8 integration candidate complete locally: S8 + calibration relocation + S7 UAT-001 + timing-proof cache (2026-12-12)
 
 [DECISION] ([DEC-221 Amendment 32](DECISIONS.md)) Calibration relocation accepted and integrated (not published independently); S8-1..S8-5 accepted in principle; the bounded in-memory timing-proof cache approved and implemented (`calculated_timing_proof_cache.py`; only the OUTCOME of the cross-recording timing comparison; 128 entries, 32 per workspace; precondition: sample-instant arrays never mutated in place).
