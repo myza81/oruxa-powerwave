@@ -403,7 +403,9 @@
 .ww-tp-grid td.ww-tp-sel-r { --ww-tp-sel-r: inset -2px 0 0 var(--accent); }
 .ww-tp-grid td.ww-tp-sel-t { --ww-tp-sel-t: inset 0 2px 0 var(--accent); }
 .ww-tp-grid td.ww-tp-sel-b { --ww-tp-sel-b: inset 0 -2px 0 var(--accent); }
-.ww-tp-grid td.ww-tp-sel-active { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* S7 UAT-001: the active cell keeps its class (keyboard navigation and range extension read it) but is outlined only when it IS the selection; inside a larger
+   rectangle the one outer border and the uniform tint speak for the whole selection. */
+.ww-tp-grid td.ww-tp-sel-active.ww-tp-sel-single { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ww-tp-sel-summary { flex: 0 0 auto; color: var(--text-dim); white-space: nowrap; }
 .ww-tp-sel-summary[hidden] { display: none; }
 

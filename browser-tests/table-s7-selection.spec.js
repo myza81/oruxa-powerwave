@@ -139,6 +139,39 @@ test.describe("S7-4 selection, exact geometry (60,001 rows, 12 columns)", () => 
     expect(await page.evaluate(() => String(window.getSelection()))).toBe("");                     // no native text selection
   });
 
+  test("UAT-001: a one-cell selection is outlined, a larger rectangle has one outer border and no active-cell outline; the active cell state still drives the keyboard, from any direction and across the Timestamp column", async ({ page }) => {
+    const r = await firstRow(page);
+    // the active cell's own outline, read from the browser (not from a class name): only a one-cell selection shows it; the active class stays on exactly one cell either way
+    const outlined = () => page.evaluate(() => Array.from(document.querySelectorAll("#wwTpWorkspace > section.ww-tp-table:not([hidden]) tbody td.ww-tp-sel")).filter((td) => getComputedStyle(td).outlineStyle !== "none").length);
+    const activeCells = () => page.locator("td.ww-tp-sel-active").count();
+    const dragTo = async (from, to) => {
+      const a = await pointNow(page, from[0], from[1]); const b = await pointNow(page, to[0], to[1]);
+      await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+    };
+    await click(page, r + 3, 3);
+    await expect(summary(page)).toHaveText("1 row × 1 column");
+    expect(await outlined(), "one cell: its own outline").toBe(1);
+    expect(await activeCells()).toBe(1);
+    // down and to the right, up and to the left, and across the frozen Timestamp column: never an individual outline, always one active cell, one outer border
+    for (const [from, to] of [[[r + 1, 1], [r + 5, 3]], [[r + 5, 3], [r + 1, 1]], [[r + 2, -1], [r + 4, 2]], [[r + 4, 2], [r + 2, -1]]]) {
+      await dragTo(from, to);
+      await expect.poll(() => paintedCells(page), { message: `rectangle ${JSON.stringify(from)} -> ${JSON.stringify(to)} is painted` }).toBeGreaterThan(1);
+      expect(await outlined(), `rectangle ${JSON.stringify(from)} -> ${JSON.stringify(to)}: no individual outline`).toBe(0);
+      expect(await activeCells(), "the active cell is still tracked").toBe(1);
+    }
+    // the anchor and the active cell survive: Shift+Arrow extends the SAME rectangle from the SAME anchor (keyboard range extension is untouched)
+    await click(page, r + 3, 2);
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowRight");
+    expect(await rectOf(page)).toMatchObject({ r0: r + 3, r1: r + 4, c0: 2, c1: 3 });
+    expect(await outlined()).toBe(0);
+    expect(await activeCells()).toBe(1);
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Shift+ArrowLeft");
+    expect(await rectOf(page)).toMatchObject({ r0: r + 3, r1: r + 3, c0: 2, c1: 2 });
+    expect(await outlined(), "back to one cell: the outline returns").toBe(1);
+  });
+
   test("Shift-click extends from the anchor across a scroll; the selection survives scrolling out of and back into the viewport, painting only the rectangle", async ({ page }) => {
     const r = await firstRow(page);
     await click(page, r + 3, 2);

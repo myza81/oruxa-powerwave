@@ -30442,6 +30442,14 @@ Source: owner instruction of 2026-12-12 ("S7 Final Acceptance and DEV Publicatio
 - **`[DECISION]`** Publication is through the dedicated UAT branch `uat/dev-table-s7-20261212` only, with the mandatory DEC-222 scan over the complete publication history and proof that no pre-sanitisation commit is reachable; `uat/dev-table-s6-uat-20261212` at `3bd5ab0` stays the rollback reference; `main`, PROD and the other UAT branches are not touched.
 - **`[DECISION]`** No repeated comprehensive regression (Amendment 16); the Waveform legend intermittent stays documented debt. Calibration relocation stays a separate workstream pending owner approval. S8 production implementation needs a separate design approval; S9 is not started.
 
+### Amendment 31 (2026-12-12, S7 owner UAT accepted) - S7 COMPLETE - OWNER UAT ACCEPTED; S7 UAT-001 registered and corrected locally
+
+Source: owner instruction of 2026-12-12 (S7 owner UAT passes on `09e1967`; S7 UAT-001 registered and to be implemented). Record: [TABLE_PAGE_REDESIGN_S7_2026-12-12.md](TABLE_PAGE_REDESIGN_S7_2026-12-12.md) section 15. (Numbered 31 because 29 and 30 are reserved on the calibration and S8 lines.)
+
+- **`[DECISION]`** S7 is recorded **COMPLETE - OWNER UAT ACCEPTED** on the DEV candidate `09e19671837ff0f0e4b2c4e7b681e2f9377bb7b6`. The DEV deployment and the rollback reference (`uat/dev-table-s6-uat-20261212` at `3bd5ab0`) are preserved. Acceptance does **not** mean that every outstanding browser, accessibility or infrastructure verification has been performed; all previously documented technical limitations are retained.
+- **`[DECISION]`** **S7 UAT-001** (cosmetic): a one-cell selection keeps its individual outline; a rectangle of two or more cells shows only the continuous outer border and the uniform tint; the active cell's outline is suppressed visually only, with the selection model, anchor, active cell, keyboard navigation, clipboard and virtualised selection unchanged. Implemented locally (`ww-tp-sel-single` class, one CSS rule); validated by targeted tests on Chromium, Firefox and WebKit; accumulated with later S7 UAT findings, **not** redeployed independently; carried into the S8 integration candidate.
+- **`[DECISION]`** Not authorised by this amendment: S9, publication of S8, merging to `main`, PROD.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.
