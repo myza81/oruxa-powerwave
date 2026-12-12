@@ -8554,6 +8554,20 @@
         .ww-info-tip-trigger.ww-source-calib-icon--invalid { color: #c0392b; }
         .ww-info-tip-trigger.ww-source-calib-icon:hover, .ww-info-tip-trigger.ww-source-calib-icon:focus-visible { border-color: transparent; background: var(--hover-tint); }
         .ww-pane-legend-name .ww-source-calib-icon, .ww-legend-label .ww-source-calib-icon { vertical-align: -2px; margin-left: 4px; }
+        /* Recording Details > Recording Info: the recording-level calibration row (owner-approved relocation, 2026-12-12). The status is the shared info-tip
+           trigger (hover and keyboard focus, the one body-level portal); the state colour stays on hover and focus. */
+        .ww-rd-calib-value { display: block; }
+        .ww-info-tip-trigger.ww-rd-calib-chip,
+        .ww-info-tip-trigger.ww-rd-calib-chip:hover,
+        .ww-info-tip-trigger.ww-rd-calib-chip:focus-visible { display: inline; width: auto; height: auto; padding: 0 2px; margin: 0 -2px; border: 0; border-radius: 3px;
+            background: transparent; font: inherit; color: var(--ww-rd-calib-color, var(--text)); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+        .ww-info-tip-trigger.ww-rd-calib-chip:hover, .ww-info-tip-trigger.ww-rd-calib-chip:focus-visible { background: var(--hover-tint); }
+        .ww-rd-calib-chip--unverified, .ww-rd-calib-chip--mixed { --ww-rd-calib-color: #a86a00; }
+        .ww-rd-calib-chip--invalid { --ww-rd-calib-color: #c0392b; }
+        .ww-rd-calib-chip--absent, .ww-rd-calib-chip--loading, .ww-rd-calib-chip--unavailable { --ww-rd-calib-color: var(--text-dim); }
+        :root[data-theme="dark"] .ww-rd-calib-chip--unverified, :root[data-theme="dark"] .ww-rd-calib-chip--mixed { --ww-rd-calib-color: #e0a030; }
+        :root[data-theme="dark"] .ww-rd-calib-chip--invalid { --ww-rd-calib-color: #ef7a6c; }
+        .ww-rd-calib-note { display: block; margin-top: 2px; font-size: 0.7rem; color: var(--text-dim); }
         .ww-compliance-reference-readiness {
             display: flex;
             flex-direction: column;
@@ -29779,9 +29793,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     "/sources/" + encodeURIComponent(sourceId) + "/channels"
                 );
             } catch (error) {
+                wwNoteSourceChannelsFailed(sourceId, workspaceAtStart, epochAtStart);
                 return false;
             }
-            if (!response.ok) return false;
+            if (!response.ok) { wwNoteSourceChannelsFailed(sourceId, workspaceAtStart, epochAtStart); return false; }
             let data;
             try { data = await response.json(); }
             catch (error) {
@@ -29791,6 +29806,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (workspaceAtStart !== currentWorkspaceId() || epochAtStart !== ww.epoch || wwRemovedSourceIds.has(sourceId) ||
                 timingAtStart !== (wwTimingGenerations.get(sourceId) || 0)) return false;
             ww.sourceChannelsData.set(sourceId, data);
+            wwSourceChannelsFailed.delete(sourceId);
+            wwRdCalibrationRefresh(sourceId);
             // Phase 5A-UAT3 (DEC-047 clarification): the SAME cache this
             // source's complete analog-channel inventory step
             // selectSource() always ran -- now runs for every uploaded
@@ -29810,6 +29827,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwRememberSourceBoundsFromChannelsData(data);
             wwSignalCataloguePublish({ type: "added", origin: "raw", keys: wwSignalCatalogueRawKeysForSource(sourceId) });
             return true;
+        }
+
+        // A failed /channels fetch of the CURRENT workspace is remembered only so Recording Details can say "Unavailable" instead of "Checking..." for the
+        // calibration row; a stale answer (another workspace or epoch, a removed recording) is ignored.
+        function wwNoteSourceChannelsFailed(sourceId, workspaceAtStart, epochAtStart) {
+            if (workspaceAtStart !== currentWorkspaceId() || epochAtStart !== ww.epoch || wwRemovedSourceIds.has(sourceId)) return;
+            wwSourceChannelsFailed.add(sourceId);
+            wwRdCalibrationRefresh(sourceId);
         }
 
         // Sampling rate, formatted compactly for the source summary line
@@ -30838,9 +30863,40 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return "Instrument calibration not verified.";
         }
 
-        function wwSourceCalibrationBadgeHtml(channel) {
+        // Owner-approved relocation (2026-12-12), presentation only: the RECORDING-level calibration classification, derived (never stored) from the COMPLETE analogue
+        // inventory of the recording -- the /channels answer cached in ww.sourceChannelsData, never the displayed or active subset -- from calibration_status only.
+        // It changes no gate, status, conversion or eligibility (those stay in the backend). A recording whose inventory is not cached yet is "loading" (never
+        // "absent"), one whose fetch failed is "unavailable"; neither is ever read as verified. Kinds: none (no analogue channels), loading, unavailable, absent
+        // (no channel carries a status), verified (EVERY analogue channel explicitly verified), unverified (every channel), invalid (any channel; takes
+        // precedence), mixed (anything else, including a status this code does not know: never promoted to verified).
+        const wwSourceChannelsFailed = new Set();
+        function wwRecordingCalibrationSummary(sourceId) {
+            const data = ww.sourceChannelsData && ww.sourceChannelsData.get(sourceId);
+            if (!data) return { kind: wwSourceChannelsFailed.has(sourceId) ? "unavailable" : "loading", total: 0 };
+            const analog = data.analog_channels || [];
+            if (!analog.length) return { kind: "none", total: 0 };
+            const counts = { unverified: 0, invalid: 0, verified: 0, absent: 0, other: 0 };
+            for (const channel of analog) {
+                const status = channel && channel.calibration_status;
+                if (status === null || status === undefined || status === "") counts.absent += 1;
+                else if (status === "unverified" || status === "invalid" || status === "verified") counts[status] += 1;
+                else counts.other += 1;
+            }
+            const total = analog.length;
+            let kind = "mixed";
+            if (counts.invalid > 0) kind = "invalid";
+            else if (counts.other === 0 && counts.unverified === total) kind = "unverified";
+            else if (counts.other === 0 && counts.verified === total) kind = "verified";
+            else if (counts.other === 0 && counts.absent === total) kind = "absent";
+            return { kind, total, counts };
+        }
+
+        function wwSourceCalibrationBadgeHtml(channel, sourceId) {
             const s = channel && channel.calibration_status;
             if (s !== "unverified" && s !== "invalid") return "";
+            // A permanent limitation shared by EVERY analogue channel of the recording is shown once, in Recording Details; the per-channel marker stays where the
+            // channels differ (mixed), on every invalid channel, and wherever the recording-level classification is not established (unknown source or not loaded).
+            if (s === "unverified" && sourceId != null && wwRecordingCalibrationSummary(sourceId).kind === "unverified") return "";
             const text = wwSourceCalibrationTipText(s, channel.calibration_reason);
             return '<span class="ww-source-calib-badge ww-source-calib-badge--' + s + ' ww-info-tip-trigger ww-source-calib-icon ww-source-calib-icon--' + s + '" role="img" tabindex="0" title="" ' +
                 'aria-label="' + escapeHtml(text) + '" data-tooltip-text="' + escapeHtml(text) + '">' +
@@ -30878,7 +30934,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 '<span class="channel-color-dot" style="background:' + escapeHtml(color) + '" aria-hidden="true"></span>' +
                 '<span class="channel-name-text">' + wwRichLabelHtml(wwChannelDisplayNameHtml(source.source_id, channel.name) +
                     escapeHtml(label.slice(displayName.length))) + '</span>' +
-                wwSourceCalibrationBadgeHtml(channel) +
+                wwSourceCalibrationBadgeHtml(channel, source.source_id) +
                 wwPuReferenceBadgeHtml(reference) +
                 '</span>';
         }
@@ -36129,7 +36185,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (!calibrationBySource.has(channel.sourceId)) calibrationBySource.set(channel.sourceId,
                     new Map(((data && data.analog_channels) || []).map(item => [item.name, item])));
                 const inventory = calibrationBySource.get(channel.sourceId).get(channel.channelName);
-                const calibrationHtml = calc ? "" : wwSourceCalibrationBadgeHtml(inventory);
+                const calibrationHtml = calc ? "" : wwSourceCalibrationBadgeHtml(inventory, channel.sourceId);
                 const qualification = wwPuReferenceBadgeHtml(reference) + (calc ? wwCalcChannelProvenanceBadgeHtml(calc) : "") + wwReprChipHtml(channel);
                 return { channel, key: wwChannelKey(channel.sourceId, channel.channelName), base, calibrationHtml,
                     baseHtml: wwChannelDisplayNameHtml(channel.sourceId, channel.channelName), sourceName, context,
@@ -38313,6 +38369,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // NF-2: the release-gated Auto/Manual control; with the gate off this is the original read-only row.
             right.push(wwNfEnabled() ? wwRdNfSectionHtml(s) : row("Nominal frequency", nomFreq));
             right.push(row("Channels", chCount));
+            right.push(wwRdCalibrationRowHtml(s));
 
             let html = '<div class="ww-rd-info-card ww-rd-info-meta" data-ww-info="metadata"><div class="ww-rd-info-meta-grid">' +
                 '<div class="ww-rd-config-table">' + left.join("") + '</div>' +
@@ -38351,6 +38408,52 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }
 
             return html;
+        }
+
+        // Owner-approved relocation (2026-12-12): the recording-level calibration row of Recording Info. Presentation only; the texts are the approved ones. The
+        // limitation line is shown only for the homogeneous unverified recording: the backend gates (PU, phasor, compliance, exploratory calculated results) key on the
+        // channel status "unverified", so it states exactly what those gates already do and is never shown for another condition. A recording with no analogue channel
+        // gets no row (no physical calibration assessment is implied). Acknowledgement and verification are not offered: there is no status transition to drive.
+        const WW_RD_CALIBRATION_TEXT = {
+            unverified: ["Unverified", "Instrument calibration not verified. Absolute measurement accuracy is unconfirmed."],
+            absent: ["Not assessed", "Calibration information is not available."],
+            verified: ["Verified", "Instrument calibration has been verified."],
+            mixed: ["Mixed status", "Calibration status varies between analogue channels."],
+            invalid: ["Invalid", "One or more channels have invalid instrument calibration."],
+            loading: ["Checking\u2026", "Calibration information is being loaded."],
+            unavailable: ["Unavailable", "Calibration information could not be loaded."],
+        };
+        const WW_RD_CALIBRATION_LIMITS = "Applies to all analogue channels. Calculated results are exploratory. PU, phasor and compliance assessments are restricted.";
+
+        function wwRdCalibrationRowHtml(source) {
+            let summary = wwRecordingCalibrationSummary(source.source_id);
+            if (summary.kind === "loading" && source.analog_channel_count === 0) summary = { kind: "none" };
+            if (summary.kind === "none") return "";
+            const text = WW_RD_CALIBRATION_TEXT[summary.kind] || WW_RD_CALIBRATION_TEXT.mixed;
+            return '<span class="ww-rd-config-label" data-ww-calibration-label>Calibration</span>' +
+                '<span class="ww-rd-config-value ww-rd-calib-value" data-ww-calibration-value="' + escapeHtml(summary.kind) + '">' +
+                '<span class="ww-info-tip-trigger ww-rd-calib-chip ww-rd-calib-chip--' + escapeHtml(summary.kind) + '" tabindex="0" title="" ' +
+                'aria-describedby="wwInfoTipPortal" data-tooltip-text="' + escapeHtml(text[1]) + '">' + escapeHtml(text[0]) + '</span>' +
+                (summary.kind === "unverified" ? '<span class="ww-rd-calib-note">' + escapeHtml(WW_RD_CALIBRATION_LIMITS) + '</span>' : "") +
+                '</span>';
+        }
+
+        // The channel inventory arrives (or fails) after Recording Info may already be on screen: swap just the calibration row (no request, no other redraw).
+        function wwRdCalibrationRefresh(sourceId) {
+            if (typeof wwRdState === "undefined" || wwRdState.selectedSourceId !== sourceId || wwRdState.detailsView !== "recording") return;
+            const body = document.getElementById("wwRdDetailsBody");
+            const source = (wwRdState.sources || []).find(function(x) { return x.source_id === sourceId; });
+            if (!body || !source) return;
+            const label = body.querySelector("[data-ww-calibration-label]");
+            const value = body.querySelector("[data-ww-calibration-value]");
+            const html = wwRdCalibrationRowHtml(source);
+            if (label && value) {
+                value.insertAdjacentHTML("beforebegin", html);
+                label.remove();
+                value.remove();
+            } else if (html && !(document.activeElement && body.contains(document.activeElement))) {
+                wwRdRenderDetails();
+            }
         }
 
         // D5A-2B2B-BLOCK-START
@@ -47569,6 +47672,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // for the same definitive, non-implicit guarantee its
                 // sibling caches already get.
                 ww.sourceChannelsData.clear();
+                wwSourceChannelsFailed.clear();
                 ww.sourceTiming.clear();
                 // TG-D2: cursor state itself is now cleared unconditionally
                 // above (both branches) -- see that cleanup's own comment

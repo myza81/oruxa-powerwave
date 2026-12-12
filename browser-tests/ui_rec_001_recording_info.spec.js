@@ -64,7 +64,7 @@ test("metadata is one bordered two-column card with a divider, real values and n
   const tables = card.locator(".ww-rd-config-table");
   await expect(tables).toHaveCount(2);
   await expect(tables.nth(0).locator(".ww-rd-config-label")).toHaveText(["Station", "Recorder", "Original file", "Format", "File size (cfg+dat)"]);
-  await expect(tables.nth(1).locator(".ww-rd-config-label")).toHaveText(["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels"]);
+  await expect(tables.nth(1).locator(".ww-rd-config-label")).toHaveText(["Start time", "Trigger time", "Duration", "Sample rate", "Nominal frequency", "Channels", "Calibration"]);
   await expect(tables.nth(0)).toContainText("PULU_260306_180409317.cfg");
   await expect(tables.nth(1)).toContainText("2026-03-06 18:04:08.817733");
   await expect(tables.nth(1)).toContainText("2026-03-06 18:04:09.317733");
