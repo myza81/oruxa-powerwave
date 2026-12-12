@@ -161,6 +161,94 @@ function wwTpFmtBuildTimeline(meta, zone) {
     };
 }
 
+// ---- Canonical timestamp text (S7-5, copy) ---------------------------------------------------------------------------------------------------
+// The text a COPIED timestamp carries is the S6 export's, not the abbreviated cell text: the exact canonical key, self-contained once pasted. The authority for it is
+// the backend formatter (backend/app/services/table_export_format.py, TimestampFormatter); this is its frontend counterpart, proven equal to it by the golden vectors
+// the backend generates (backend/tests/data/table_copy_timestamp_vectors.json) in every engine the browser specs run, so the Table, a copy and an export cannot drift.
+//   absolute     YYYY-MM-DDTHH:MM:SS.fraction+HH:MM    the display timezone and the UTC offset of THAT instant (it changes across a clock change; seconds only when the
+//                                                      zone's offset has them), the date in every row, exactly `fraction_digits_exact` fraction digits
+//   time_of_day  HH:MM:SS.fraction  or  D<n> HH:MM:SS.fraction    the D<n> prefix (n = days from the recording's reference day) on every row when any copied row is off that day
+//   elapsed      seconds from the recording's origin as an exact decimal from the integer nanoseconds
+// A key that needs more fraction digits than the recording declares is refused (WwTpFmtPrecisionError), never truncated.
+class WwTpFmtPrecisionError extends Error {}
+
+function wwTpFmtCanonicalFraction(fractionNs, digits) {
+    if (digits <= 0) {
+        if (fractionNs) throw new WwTpFmtPrecisionError("a timestamp has a fractional second but the copy carries no fraction digits");
+        return "";
+    }
+    const text = wwTpFmtPad(fractionNs, 9);
+    if (digits < 9 && /[1-9]/.test(text.slice(digits))) throw new WwTpFmtPrecisionError("a timestamp needs more than " + digits + " fractional digits");
+    return "." + text.slice(0, digits);
+}
+
+// The offset text of a whole-second instant in the display timezone, from the wall clock the shared formatter gives for it: "+HH:MM" (":SS" only when non-zero).
+const wwTpFmtCanonCache = { zone: null, map: new Map() };
+const WW_TP_FMT_CANON_CACHE_MAX = 512;
+function wwTpFmtCanonicalSecond(epochSeconds) {
+    const zone = wwDisplayTimezone();
+    if (wwTpFmtCanonCache.zone !== zone) { wwTpFmtCanonCache.zone = zone; wwTpFmtCanonCache.map.clear(); }
+    let entry = wwTpFmtCanonCache.map.get(epochSeconds);
+    if (!entry) {
+        const wall = wwTpFmtWallClock(epochSeconds);
+        const [year, month, day] = wall.date.split("-").map(Number);
+        const [hour, minute, second] = wall.clock.split(":").map(Number);
+        const asUtc = new Date(0);
+        asUtc.setUTCFullYear(year, month - 1, day);          // setUTCFullYear: Date.UTC would read a year 0-99 as 19xx
+        asUtc.setUTCHours(hour, minute, second, 0);
+        const offset = asUtc.getTime() / 1000 - epochSeconds;
+        const magnitude = Math.abs(offset);
+        const offsetText = (offset >= 0 ? "+" : "-") + wwTpFmtPad(Math.floor(magnitude / 3600), 2) + ":" + wwTpFmtPad(Math.floor(magnitude % 3600 / 60), 2)
+            + (magnitude % 60 ? ":" + wwTpFmtPad(magnitude % 60, 2) : "");
+        entry = { stamp: wwTpFmtPad(year, 4) + "-" + wwTpFmtPad(month, 2) + "-" + wwTpFmtPad(day, 2) + "T" + wwTpFmtPad(hour, 2) + ":" + wwTpFmtPad(minute, 2) + ":" + wwTpFmtPad(second, 2), offsetText };
+        if (wwTpFmtCanonCache.map.size >= WW_TP_FMT_CANON_CACHE_MAX) wwTpFmtCanonCache.map.clear();
+        wwTpFmtCanonCache.map.set(epochSeconds, entry);
+    }
+    return entry;
+}
+
+// The day displacement of the first and last copied key of a time-of-day table (floor of the unwrapped clock over 24 h); the prefix is needed unless both are 0.
+function wwTpFmtCanonicalDayPrefix(meta, firstKeyNs, lastKeyNs) {
+    if (meta.kind !== "time_of_day") return false;
+    const day = (key) => Math.floor((meta.origin_time_of_day_ns + key) / WW_TP_FMT_NS_PER_DAY);
+    return !(day(firstKeyNs) === 0 && day(lastKeyNs) === 0);
+}
+
+// -> a function (elapsed_ns key) -> the canonical text. `dayPrefix`: the table-wide decision of wwTpFmtCanonicalDayPrefix for the keys being copied.
+function wwTpFmtCanonicalTimeline(meta, dayPrefix) {
+    const digits = Math.max(0, Math.min(9, meta.fraction_digits_exact | 0));
+    if (meta.kind === "absolute") {
+        return (key) => {
+            const parts = wwTpFmtAbsoluteParts(meta, key);
+            const second = wwTpFmtCanonicalSecond(parts.epochSeconds);
+            return second.stamp + wwTpFmtCanonicalFraction(parts.fractionNs, digits) + second.offsetText;
+        };
+    }
+    if (meta.kind === "time_of_day") {
+        return (key) => {
+            const total = meta.origin_time_of_day_ns + key;
+            const day = Math.floor(total / WW_TP_FMT_NS_PER_DAY);
+            const within = total - day * WW_TP_FMT_NS_PER_DAY;
+            const seconds = Math.floor(within / WW_TP_FMT_NS_PER_SECOND);
+            const clock = wwTpFmtPad(Math.floor(seconds / 3600), 2) + ":" + wwTpFmtPad(Math.floor(seconds / 60) % 60, 2) + ":" + wwTpFmtPad(seconds % 60, 2)
+                + wwTpFmtCanonicalFraction(within - seconds * WW_TP_FMT_NS_PER_SECOND, digits);
+            return dayPrefix ? "D" + day + " " + clock : clock;
+        };
+    }
+    return (key) => {
+        const magnitude = Math.abs(key);
+        const seconds = Math.floor(magnitude / WW_TP_FMT_NS_PER_SECOND);
+        return (key < 0 ? "-" : "") + seconds + wwTpFmtCanonicalFraction(magnitude - seconds * WW_TP_FMT_NS_PER_SECOND, digits);
+    };
+}
+
+// The Timestamp column's header text in a copy (S6 `timestamp_header`).
+function wwTpFmtCanonicalHeader(meta, dayPrefix) {
+    if (meta.kind === "absolute") return "Timestamp (" + wwDisplayTimezone() + ")";
+    if (meta.kind === "time_of_day") return dayPrefix ? "Time of day (no calendar date; D0 is the recording's reference day)" : "Time of day (no calendar date)";
+    return meta.elapsed_reason === "clock_unverified" ? "Elapsed time (s) - recorder clock unverified" : "Elapsed time (s)";
+}
+
 // ---- Time controls (Table Page Redesign, Slice S4) -------------------------------------------------------------------------------------------
 // Editable text of a native instant, and the label of the table's own time basis, for the per-table From / To / Go to Time inputs. The text is
 // written so that table-time.js parses it back to the SAME integer nanoseconds: the whole date and clock (an absolute instant always carries its

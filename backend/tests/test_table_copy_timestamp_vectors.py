@@ -1,0 +1,52 @@
+"""S7-5: the canonical timestamp text of a Table COPY equals the backend's S6 export text.
+
+`data/table_copy_timestamp_vectors.json` is generated from the backend formatter (`app.services.table_export_format`) by `data/gen_table_copy_timestamp_vectors.py`. The
+frontend counterpart (`wwTpFmtCanonicalTimeline` in `frontend/table-format.js`) is checked against it under Node here and in Chromium, Firefox and WebKit by
+`browser-tests/table-s7-copy-timestamps.spec.js`. Both run the same comparison (`browser-tests/support/copy_timestamp_check.js`).
+
+Known, documented limitation (not a defect of either side): the backend reads the time-zone database installed with the server and a browser reads its own, so a zone
+whose rules changed between the two database versions can give a different UTC offset for the same instant (observed while building these vectors: Africa/Casablanca after
+October 2026, tzdata 2026d in Python against ICU 78.2 / tzdata 2026a in Node). The Table's own display and the S6 export are subject to the same skew; the vectors use zones
+whose 2026 rules both databases agree on.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+DATA = Path(__file__).resolve().parent / "data"
+ROOT = Path(__file__).resolve().parents[2]
+VECTORS = DATA / "table_copy_timestamp_vectors.json"
+
+
+def test_the_vectors_are_what_the_backend_formatter_produces() -> None:
+    done = subprocess.run([sys.executable, "-I", str(DATA / "gen_table_copy_timestamp_vectors.py"), "--check"], capture_output=True, text=True, cwd=ROOT)
+    assert done.returncode == 0, "table_copy_timestamp_vectors.json is stale or the installed time-zone database differs: regenerate with gen_table_copy_timestamp_vectors.py"
+
+
+def test_the_vectors_cover_the_cases_the_owner_named() -> None:
+    data = json.loads(VECTORS.read_text(encoding="utf-8"))
+    zones = {case["zone"] for case in data["absolute"]}
+    assert {"Asia/Kuala_Lumpur", "UTC", "America/New_York", "Europe/London", "Australia/Lord_Howe", "Pacific/Chatham", "Asia/Kathmandu"} <= zones
+    digits = {case["digits"] for case in data["absolute"]}
+    assert digits == {0, 3, 6, 9}                                                  # up to nanosecond precision
+    offsets = {text[-6:] for case in data["absolute"] for text in case["texts"] if text}
+    assert {"+08:00", "+00:00", "-05:00", "-04:00", "+01:00", "+10:30", "+11:00", "+12:45", "+13:45", "+05:45"} <= offsets          # offset transitions, 30- and 45-minute zones
+    assert any(text is None for case in data["absolute"] for text in case["texts"])                                                     # a key that needs more digits is refused
+    assert any(text and text.startswith("D1 ") for case in data["time_of_day"] for text in case["texts"] if text)                       # day displacement
+    assert any(text and text.startswith("D-1 ") for case in data["time_of_day"] for text in case["texts"] if text)
+    assert any(text and text.startswith("-") for case in data["elapsed"] for text in case["texts"] if text)
+
+
+def test_the_frontend_formatter_equals_the_vectors_under_node() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    done = subprocess.run([node, str(DATA / "check_table_copy_timestamps.js")], capture_output=True, text=True, cwd=ROOT)
+    assert done.returncode == 0, done.stdout[:2000] + done.stderr[:500]
