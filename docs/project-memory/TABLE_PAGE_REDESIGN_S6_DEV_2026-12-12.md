@@ -98,3 +98,7 @@ Owner UAT checks that remain (none performed): an actual BEN5K recording; the wa
 The approved wording, the icon, its keyboard focus, and the click/Enter/Space guard are unchanged.
 
 **Tests (targeted):** `s6-calibration-icon.spec.js` extended (UAT-004: nearest-title rule for the icon, its SVG and the name, redraw and refresh survival in both sidebars, legend hover and keyboard alternation, popover, activation unchanged). 10/10 on Chromium, Firefox and WebKit; the new tests fail (4 of them) on the unfixed file; related legend specs (`waveform-legend-visibility`, `waveform-pane-modern`, `waveform-pane-native-zoom`) 34/34 on Chromium; 310 backend/static tests selected by `calibration or legend` pass. **Unverified:** the browser's own native tooltip cannot be observed from a script (the rule it follows is asserted); a headed-browser check and a screen reader remain for the owner.
+
+## 9. Calibration status lifecycle (investigation, 2026-12-12)
+
+The completed investigation of where the calibration status comes from, whether it can change, what it gates and why other formats show no warning, with a proposed (not implemented) Recording Details presentation for a homogeneous, permanent recording limitation, is recorded in [CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md](CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md). It changes no status, gate or icon.
