@@ -249,6 +249,17 @@ function wwTpDataChunk(sourceId, colId, chunk) {
     return byChunk ? byChunk.get(chunk) : undefined;
 }
 
+// S7-5 (copy): what a read-only block request needs to know about a store -- where to ask, under which revision, and what the store believes the table to be -- without
+// the store itself. The caller makes its own request; nothing here (or there) touches the store's plan, visible set or cache.
+function wwTpDataBlockContext(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    if (!store || store.gone) return null;
+    return {
+        url: wwTpDataUrl(store), workspaceId: store.workspaceId, total: store.total, meta: store.meta,
+        sync: store.sync ? { participantIds: store.sync.participantIds.slice(), revision: store.sync.revision, frozen: !!store.sync.frozen } : null,
+    };
+}
+
 // S7-2 (auto-fit): up to `limit` cached values of one column -- [{ value, state }] spread evenly over the chunks the cache holds. Read-only: nothing is requested, touched
 // for eviction or counted as a hit, and a value that has not been loaded is simply not there.
 function wwTpDataCachedSample(sourceId, colId, limit) {

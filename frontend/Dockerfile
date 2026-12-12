@@ -26,6 +26,10 @@ COPY table-workspace.js /usr/share/nginx/html/table-workspace.js
 COPY table-columns.js /usr/share/nginx/html/table-columns.js
 # Table column interactions (S7): resize, auto-fit, the header menu and (S7-3) reordering; loaded by index.html before table-workspace.js.
 COPY table-column-interact.js /usr/share/nginx/html/table-column-interact.js
+# Table cell selection (S7-4): the logical cell selection and its keyboard model; loaded by index.html before table-workspace.js.
+COPY table-cell-selection.js /usr/share/nginx/html/table-cell-selection.js
+# Table clipboard copy (S7-5): copy of the selected cells; loaded by index.html before table-workspace.js.
+COPY table-clipboard.js /usr/share/nginx/html/table-clipboard.js
 
 # Table data viewer (Table Page Redesign S3): value and timestamp text, the data cache / request lifecycle and the virtualised rows. Loaded by
 # index.html before table-workspace.js; without them DEV / PROD would 404 and the tables would show no samples.

@@ -182,6 +182,15 @@ function wwTpFmtCanonicalFraction(fractionNs, digits) {
     return "." + text.slice(0, digits);
 }
 
+// Days since 1970-01-01 of a proleptic Gregorian calendar date, in integer arithmetic (no Date object: a year below 100 and the instant's fraction cannot interfere).
+function wwTpFmtDaysFromCivil(year, month, day) {
+    const y = month <= 2 ? year - 1 : year;
+    const era = Math.floor(y / 400);
+    const yearOfEra = y - era * 400;
+    const dayOfYear = Math.floor((153 * ((month + 9) % 12) + 2) / 5) + day - 1;
+    return era * 146097 + yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear - 719468;
+}
+
 // The offset text of a whole-second instant in the display timezone, from the wall clock the shared formatter gives for it: "+HH:MM" (":SS" only when non-zero).
 const wwTpFmtCanonCache = { zone: null, map: new Map() };
 const WW_TP_FMT_CANON_CACHE_MAX = 512;
@@ -193,10 +202,7 @@ function wwTpFmtCanonicalSecond(epochSeconds) {
         const wall = wwTpFmtWallClock(epochSeconds);
         const [year, month, day] = wall.date.split("-").map(Number);
         const [hour, minute, second] = wall.clock.split(":").map(Number);
-        const asUtc = new Date(0);
-        asUtc.setUTCFullYear(year, month - 1, day);          // setUTCFullYear: Date.UTC would read a year 0-99 as 19xx
-        asUtc.setUTCHours(hour, minute, second, 0);
-        const offset = asUtc.getTime() / 1000 - epochSeconds;
+        const offset = wwTpFmtDaysFromCivil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second - epochSeconds;   // the wall clock read as if it were UTC, less the instant
         const magnitude = Math.abs(offset);
         const offsetText = (offset >= 0 ? "+" : "-") + wwTpFmtPad(Math.floor(magnitude / 3600), 2) + ":" + wwTpFmtPad(Math.floor(magnitude % 3600 / 60), 2)
             + (magnitude % 60 ? ":" + wwTpFmtPad(magnitude % 60, 2) : "");

@@ -46,6 +46,25 @@ const WW_TP_GRID_COL_MARGIN = 1;                // the run is kept while the vie
 
 const wwTpGrids = new Map();   // table id (recording source id) -> grid
 
+// S7-4: a small change notification for the modules that hold state ABOUT a grid's rows and columns (the cell selection): { tableId, type } where type is
+//   "columns"   the column list changed (a set change or a new order; a width change is not announced)     "range"     the table's time range changed
+//   "dataId"    the table was bound to another prepared revision                                            "invalidated"  the data layer dropped the rows' store
+//   "detached"  the table's grid was removed
+const wwTpGridListeners = new Set();
+function wwTpGridSubscribe(listener) {
+    wwTpGridListeners.add(listener);
+    return () => { wwTpGridListeners.delete(listener); };
+}
+function wwTpGridEmit(tableId, type) {
+    for (const listener of Array.from(wwTpGridListeners)) {
+        try {
+            listener({ tableId, type });
+        } catch (error) {
+            console.error("Table grid listener failed", error);
+        }
+    }
+}
+
 function wwTpGridAttach(section, tableId) {
     if (wwTpGrids.has(tableId)) wwTpGridDetach(tableId);
     const scroll = section.querySelector(".ww-tp-table-scroll");
@@ -66,6 +85,7 @@ function wwTpGridAttach(section, tableId) {
         widthSig: "",
         offsets: new Float64Array(1),   // S7: cumulative channel-column offsets (px, from the channel columns' own origin), length columns + 1
         timePx: null,           // the Timestamp column's width when the user set one (null = the width computed from the longest timestamp)
+        sel: null,              // S7-4: the cell selection to paint { r0, r1, c0, c1, activeRow, activeCol, version } (native rows; logical columns, -1 = Timestamp), or null
         rows: new Map(),        // native row index -> tr
         topSpacer: null, bottomSpacer: null,
         first: 0, last: -1,     // rendered rows (inclusive)
@@ -105,6 +125,7 @@ function wwTpGridDetach(tableId) {
     if (grid.ensureTimer) clearTimeout(grid.ensureTimer);
     grid.detached = true;
     wwTpGrids.delete(tableId);
+    wwTpGridEmit(tableId, "detached");
     wwTpDataRelease(grid.dataId);   // stop its requests and unpin its window; its cached data stays until the budget needs the room
 }
 
@@ -129,6 +150,8 @@ function wwTpGridSetDataId(tableId, dataId, columns) {
     grid.timelineSeen = null;
     grid.lastAnchor = null;
     grid.columnsSig = "";                         // the columns are re-declared for the new store by the caller
+    grid.sel = null;
+    wwTpGridEmit(tableId, "dataId");
     wwTpGridClearTarget(grid);
     if (columns) wwTpGridSetColumns(tableId, columns);
     wwTpGridQueue(grid, true);
@@ -188,6 +211,7 @@ function wwTpGridSetColumns(tableId, columns) {
         // a reorder or a width change needs no data: the rows are redrawn from the cache and the data layer is asked only on the throttled path
         wwTpGridQueue(grid, setChanged);
     }
+    if (changed) wwTpGridEmit(tableId, "columns");
 }
 
 // ---- Column geometry (S7-1) ----------------------------------------------------------------------------------------------------------
@@ -402,6 +426,8 @@ function wwTpGridOnData(grid, event) {
         grid.first = 0;
         grid.last = -1;
         grid.version = -1;
+        grid.sel = null;
+        wwTpGridEmit(grid.tableId, "invalidated");
         wwTpGridQueue(grid, true);
         return;
     }
@@ -595,23 +621,84 @@ function wwTpGridSyncRows(grid, start, end, m) {
         }
         return found;
     };
+    const sel = grid.sel;
     for (let index = start; index <= end; index += 1) {
         const tr = grid.rows.get(index);
-        if (tr.__sig === signature) continue;
         const native = m.base + index;
+        const selected = sel !== null && native >= sel.r0 && native <= sel.r1;      // S7-4: only the rows of the selection carry its version, so no other row is ever rewritten for it
+        const rowSignature = selected ? signature + "|s" + sel.version : signature;
+        if (tr.__sig === rowSignature) continue;
         const chunk = Math.floor(native / WW_TP_DATA_CHUNK_ROWS);
         const within = native - chunk * WW_TP_DATA_CHUNK_ROWS;
         const stamps = formatter ? wwTpDataTimeline(grid.dataId, chunk) : undefined;
         const timeAria = partial ? ' aria-colindex="1"' : "";
+        const timeSel = selected && sel.c0 <= -1 ? wwTpGridSelClasses(sel, native, -1) : "";
         let html = stamps && stamps[within] !== undefined
-            ? '<td class="ww-tp-cell ww-tp-cell--time"' + timeAria + ">" + formatter.format(stamps[within]) + "</td>"
-            : '<td class="ww-tp-cell ww-tp-cell--time ww-tp-cell--loading"' + timeAria + "></td>";
+            ? '<td class="ww-tp-cell ww-tp-cell--time' + timeSel + '"' + timeAria + ">" + formatter.format(stamps[within]) + "</td>"
+            : '<td class="ww-tp-cell ww-tp-cell--time ww-tp-cell--loading' + timeSel + '"' + timeAria + "></td>";
         if (grid.colFirst > 0) html += '<td class="ww-tp-gap" colspan="' + grid.colFirst + '" aria-hidden="true"></td>';
-        for (let c = grid.colFirst; c <= grid.colLast; c += 1) html += wwTpGridCellHtml(grid.columns[c], chunkOf(grid.columns[c].colId, chunk), within, partial ? grid.columns[c].aria : "");
+        for (let c = grid.colFirst; c <= grid.colLast; c += 1) {
+            const cell = wwTpGridCellHtml(grid.columns[c], chunkOf(grid.columns[c].colId, chunk), within, partial ? grid.columns[c].aria : "");
+            html += selected && c >= sel.c0 && c <= sel.c1 ? cell.replace('class="', 'class="' + wwTpGridSelClasses(sel, native, c).trimStart() + " ") : cell;
+        }
         if (count > 0 && grid.colLast < count - 1) html += '<td class="ww-tp-gap" colspan="' + (count - 1 - grid.colLast) + '" aria-hidden="true"></td>';
         tr.innerHTML = html;
-        tr.__sig = signature;
+        tr.__sig = rowSignature;
     }
+}
+
+// S7-4: the classes a cell of the selection carries -- the selection tint, an edge class on the rectangle's border (one outline round the whole rectangle) and the
+// active cell. `c` is the logical column (-1 = the Timestamp column).
+function wwTpGridSelClasses(sel, native, c) {
+    let cls = " ww-tp-sel";
+    if (native === sel.r0) cls += " ww-tp-sel-t";
+    if (native === sel.r1) cls += " ww-tp-sel-b";
+    if (c === sel.c0) cls += " ww-tp-sel-l";
+    if (c === sel.c1) cls += " ww-tp-sel-r";
+    if (native === sel.activeRow && c === sel.activeCol) cls += " ww-tp-sel-active";
+    return cls;
+}
+
+// Paint (or, with null, stop painting) a cell selection. Only the rendered rows of the old and the new rectangle are redrawn; the selection itself lives in
+// table-cell-selection.js (a logical rectangle: the DOM is never its authority) and is handed over in native rows and logical column indices.
+function wwTpGridSetSelection(tableId, sel) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return false;
+    const previous = grid.sel;
+    grid.sel = sel ? { r0: sel.r0, r1: sel.r1, c0: sel.c0, c1: sel.c1, activeRow: sel.activeRow, activeCol: sel.activeCol, version: sel.version } : null;
+    const touched = (native) => (previous && native >= previous.r0 && native <= previous.r1) || (grid.sel && native >= grid.sel.r0 && native <= grid.sel.r1);
+    for (const tr of grid.rows.values()) if (touched(Number(tr.getAttribute("data-row")))) tr.__sig = null;
+    wwTpGridQueue(grid, false);
+    return true;
+}
+
+// Scroll the least that shows native row `nativeRow` completely; true when it is (now) in the viewport. A position only: nothing is requested here.
+function wwTpGridRevealRow(tableId, nativeRow) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || !grid.visible) return false;
+    const m = wwTpGridMeasure(grid);
+    const position = nativeRow - m.base;
+    if (m.total === null || position < 0 || position >= m.rowCount) return false;
+    const top = wwTpGridTopRow(grid, m);
+    if (position < top) wwTpGridScrollToRow(tableId, nativeRow, { highlight: false });
+    else if (position >= top + m.visibleRows - 1) wwTpGridScrollToRow(tableId, Math.max(m.base, nativeRow - (m.visibleRows - 2)), { highlight: false });
+    return true;
+}
+
+// The native row of a rendered row element's index, and the rows now in the DOM -- for the pointer hit-test of the selection module.
+function wwTpGridRenderedRows(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    return grid ? Array.from(grid.rows.values(), (tr) => Number(tr.getAttribute("data-row"))).sort((a, b) => a - b) : [];
+}
+
+// The first and the last row the viewport shows (native indices), or null before the first layout.
+function wwTpGridVisibleRows(tableId) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || !grid.visible) return null;
+    const m = wwTpGridMeasure(grid);
+    if (m.total === null || m.total === 0) return null;
+    const first = wwTpGridTopRow(grid, m);
+    return { first: m.base + first, last: m.base + Math.min(m.rowCount - 1, first + m.visibleRows - 1), base: m.base, count: m.rowCount, pageRows: m.visibleRows };
 }
 
 function wwTpGridCellHtml(column, entry, within, aria) {
@@ -706,7 +793,7 @@ function wwTpGridState(tableId) {
         shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(grid.dataId),
         targetRow: grid.targetRow,
         widths: grid.columns.map((column) => column.width), totalColumnsPx: grid.offsets[grid.columns.length], timePx: grid.timePx,
-        timeWidth: grid.timeHeader ? grid.timeHeader.offsetWidth : 0,
+        timeWidth: grid.timeHeader ? grid.timeHeader.offsetWidth : 0, selection: grid.sel ? { ...grid.sel } : null,
     };
 }
 
@@ -781,6 +868,7 @@ function wwTpGridSetRange(tableId, range) {
     const next = range ? { start: range.start, end: range.end } : null;
     const same = (!next && !grid.range) || (next && grid.range && next.start === grid.range.start && next.end === grid.range.end);
     grid.range = next;
+    grid.sel = null;
     grid.pendingRow = null;
     grid.lastAnchor = null;
     wwTpGridClearTarget(grid);
@@ -791,6 +879,7 @@ function wwTpGridSetRange(tableId, range) {
     grid.version = -1;
     grid.scroll.scrollTop = 0;
     wwTpGridQueue(grid, true);
+    wwTpGridEmit(tableId, "range");
     return !same;
 }
 

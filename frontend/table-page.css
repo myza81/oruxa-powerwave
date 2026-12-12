@@ -391,3 +391,28 @@
     position: fixed; z-index: 91; max-width: 220px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
     background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--radius); font-size: 11px; opacity: 0.92;
 }
+
+/* ---- Cell selection (S7-4): a restrained tint over the selected cells, one accent outline round the rectangle (each edge cell adds its own edge to the shadow through a
+   custom property, so the edges compose) and an outline on the active cell; theme tokens only. The grid's cell text is not natively selectable: the selection model
+   replaces it. The summary lives in the table's own header and exists only while a selection does. ---- */
+.ww-tp-grid td { user-select: none; }
+.ww-tp-grid td.ww-tp-sel {
+    box-shadow: var(--ww-tp-sel-l, 0 0 #0000), var(--ww-tp-sel-r, 0 0 #0000), var(--ww-tp-sel-t, 0 0 #0000), var(--ww-tp-sel-b, 0 0 #0000), inset 0 0 0 100vmax var(--hover-tint);
+}
+.ww-tp-grid td.ww-tp-sel-l { --ww-tp-sel-l: inset 2px 0 0 var(--accent); }
+.ww-tp-grid td.ww-tp-sel-r { --ww-tp-sel-r: inset -2px 0 0 var(--accent); }
+.ww-tp-grid td.ww-tp-sel-t { --ww-tp-sel-t: inset 0 2px 0 var(--accent); }
+.ww-tp-grid td.ww-tp-sel-b { --ww-tp-sel-b: inset 0 -2px 0 var(--accent); }
+.ww-tp-grid td.ww-tp-sel-active { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ww-tp-sel-summary { flex: 0 0 auto; color: var(--text-dim); white-space: nowrap; }
+.ww-tp-sel-summary[hidden] { display: none; }
+
+/* ---- Clipboard copy (S7-5): a short status beside the selection summary while a copy is collecting data, finished or refused; theme tokens only. ---- */
+.ww-tp-clip-status { flex: 0 1 auto; min-width: 0; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-tp-clip-status[hidden] { display: none; }
+.ww-tp-clip-status[data-kind="error"] { color: var(--error); }
+.ww-tp-clip-action {
+    margin-left: 4px; padding: 0 8px; height: 20px; border: 1px solid var(--panel-border); border-radius: 4px;
+    background: transparent; color: var(--accent); font-size: 11px; cursor: pointer;
+}
+.ww-tp-clip-action:hover { background: var(--hover-tint); }

@@ -70183,6 +70183,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
     <!-- Table column interactions (Table Page Redesign S7): resize, auto-fit and the header menu and keyboard alternatives; S7-3 adds reordering. Delegated on
          #wwTpWorkspace; owns no state (table-columns.js does). Loads before table-workspace.js, the last script of the document. -->
     <script src="table-column-interact.js"></script>
+    <!-- Table cell selection (Table Page Redesign S7-4): a logical, spreadsheet-like selection of cells (mouse, Shift-click, keyboard) painted by the grid; cleared when its
+         meaning can no longer be guaranteed. Loads after table-grid.js and table-column-interact.js (its menu), before table-workspace.js. -->
+    <script src="table-cell-selection.js"></script>
+    <!-- Table clipboard copy (Table Page Redesign S7-5): the selected cells as tab-separated text (canonical S6 timestamps, round-trip values), bounded read-only retrieval of what
+         is not cached, all-or-nothing delivery. Loads after table-cell-selection.js, before table-workspace.js. -->
+    <script src="table-clipboard.js"></script>
     <script src="table-workspace.js"></script>
 </body>
 </html>
