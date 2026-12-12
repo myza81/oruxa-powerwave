@@ -12,6 +12,13 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign - S9-0 final hardening and release-readiness assessment (2026-12-13)
+
+[DONE] Assessment only, local: TABLE_PAGE_REDESIGN_S9_0_2026-12-13.md (branch `feature/table-s9-final-hardening` from `23ef665`; production trees equal the deployed S8 candidate `13445c3`). Nothing pushed, merged or deployed; no production change. S8 owner UAT is NOT accepted and the Table redesign is NOT declared complete by it.
+[FACT] Immutability: pandas 3.0.2 df.loc/iloc/at write in place into the owning block; the cache key (identity, address, shape, strides, first/middle/last) does not change; freezing the owner makes all three raise; a view made before the freeze stays writable; pandas' private _consolidate_inplace replaces a frozen owner; no application writer exists; a second identity cache (the S3 axis-profile cache) has the same reliance. Recommended B+E (record section C).
+[FACT] Legacy Table sub-view and GET /sources/{id}/table are live (Split View consumes it); the redesign is gated by featureFlags.tablePage (no deployment emits it). IC01 == IC03 (1d57d634). index.html is the only code file with a textual conflict (IC01, Calculated Channels UI); floating cards conflict only in HANDOFF.md.
+[NEXT] Owner review of section L (D-1 to D-10). S9-1 (immutability hardening) is not authorised until approved. Rollback reference unchanged: `uat/dev-table-s7-20261212` (`09e1967`).
+
 ## Table Page Redesign — S8 accepted, local implementation COMPLETE; published to DEV through `uat/dev-table-s8-20261212` (2026-12-12)
 
 [DECISION] ([DEC-221 Amendment 33](DECISIONS.md)) `e39eba3` accepted; S7 UAT-002 and the cosmetic CSS refinements (`.ww-tg-sticky-top`, `#wwToolbar`, `.ww-time-group-canvas`) deferred to a dedicated UI/UX exercise after the Table redesign (not blockers). DEC-015 immutability check complete: no in-place write (static + runtime audit), arrays writable by convention (freeze-at-registration is an owner-approval option).

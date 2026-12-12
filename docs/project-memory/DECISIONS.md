@@ -30508,6 +30508,15 @@ Source: owner instructions of 2026-12-12 (the S8 final closure and publication i
 - **`[DECISION]`** Publication of the complete integrated S8 candidate through the dedicated UAT branch `uat/dev-table-s8-20261212`, after the final DEC-222 scan, the existing mandatory CI and the DEV deployment workflow, with deployed-identity, frontend-asset, backend-health and representative calculated-channel retrieval, synchronisation and export verification. The S7 DEV candidate `09e1967` is the rollback reference. All documented limitations and outstanding verification items are preserved (real Excel, headed Safari, screen readers, clipboard permission prompts, the nominal-frequency Recording Details assertions, the two WebKit timing sensitivities of existing S7 assertions, cache memory behaviour over a long session).
 - **Not authorised:** merging into `main`, PROD, unrelated workstreams (IC01, IC03 and others), S9.
 
+### Amendment 34 (2026-12-13, S9-0 authorisation) — S9-0 readiness assessment authorised (assessment only, parallel with S8 owner UAT); nothing decided by the assessment
+
+Source: owner instruction of 2026-12-13. Record: [TABLE_PAGE_REDESIGN_S9_0_2026-12-13.md](TABLE_PAGE_REDESIGN_S9_0_2026-12-13.md). Amendments 15 to 33 stand; Amendment 16 (risk-based regression) applies.
+
+- **`[DECISION]`** S9 is the final slice of the core Table redesign (closure and hardening, not new feature development); **S9-0 is an assessment-only authorisation**: a separate branch and worktree (`feature/table-s9-final-hardening`) from the deployed S8 candidate (`uat/dev-table-s8-20261212` @ `13445c3`; trees `backend/app` `1899f49`, `frontend` `497d8d1`), no production-code change, no push, merge, deployment or VPS change. It is **not** S8 owner UAT acceptance.
+- **`[DECISION]`** Excluded from S9: deferred cosmetic CSS refinements, general visual redesign, S7 whole-row and whole-column selection, permanent browser-local layout persistence, unrelated calculated-channel UI redesign, speculative optimisation, new grid libraries or dependencies, new infrastructure, unrelated refactoring. These are recorded separately from release-blocking defects.
+- **`[PROPOSAL]` (not decided)** The S9-0 report's recommendations (timestamp-array freeze at registration with caches refusing a writable owner; retire nothing legacy in S9; an integration order; a single release-level validation gate; a refined S9-1 to S9-4 sequence) await owner review. No decision D-1 to D-10 has been taken.
+- **Not authorised:** S9-1 or any production change, merging into `main`, PROD, deployment, VPS, proxy or workflow changes, retirement of the legacy Table, any history rewrite.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.
