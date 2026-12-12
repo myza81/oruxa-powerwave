@@ -14,7 +14,8 @@ What it guarantees for one column of the table of recording R:
   * the RESULT REVISION (`<id>@<created_at>@<timing fingerprint>`) names exactly the result the values come from, so a response can be matched against
     the revision a client, an export snapshot or a clipboard operation expects, and a changed result is never merged into an earlier one.
 
-Nothing is recalculated here (the array of the retained result is only read), nothing is cached beyond the registry's own immutable arrays, and no
+Nothing is recalculated here (the array of the retained result is only read), the only thing cached is the OUTCOME of the existing O(N) timing comparison
+(`calculated_timing_proof_cache`, bounded, in memory, keyed on every identity the comparison reads; every other step below runs on every request), and no
 Table-level interpolation, resampling, nearest-sample substitution, forward fill or zero fill exists: a sample the engine marks unavailable (a window
 warm-up, a null policy) is a NaN of the result and stays one.
 """
@@ -28,6 +29,7 @@ import numpy as np
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
 from app.services.calculated_channel_service import calibration_provenance
 from app.services.calculated_channel_staleness import frequency_staleness
+from app.services.calculated_timing_proof_cache import DEFAULT_TIMING_PROOF_CACHE, TimingProofCache
 from app.services.calculated_timing_service import calculated_timing_metadata
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.workspace_registry import WorkspaceRegistry
@@ -58,6 +60,8 @@ class CalculatedReadContext:
     source_registry: WorkspaceRegistry
     calc_registry: CalculatedChannelRegistry
     frequency_access: NominalFrequencyAccess
+    #: The bounded in-memory proof cache of the timing check; None = the application's. Only the OUTCOME of the O(N) timing comparison is reused (DEC-221 Amendment 32).
+    timing_proof_cache: TimingProofCache | None = None
 
 
 @dataclass(slots=True)
@@ -110,7 +114,8 @@ def resolve_calculated_column(
     if participants is not None and channel.reference_source_id not in participants:
         return CalculatedResolution(calculated_channel_id, UNAVAILABLE, REASON_NOT_PARTICIPANT,
                                     "The reference recording of this calculated channel is not part of the table.")
-    timing = calculated_timing_metadata(channel, source_registry=ctx.source_registry, calc_registry=ctx.calc_registry)
+    timing = calculated_timing_metadata(channel, source_registry=ctx.source_registry, calc_registry=ctx.calc_registry,
+                                        proof_cache=DEFAULT_TIMING_PROOF_CACHE if ctx.timing_proof_cache is None else ctx.timing_proof_cache)
     revision = result_revision(channel, timing["timing_fingerprint"])
     if timing["timing_status"] != "valid":
         return CalculatedResolution(calculated_channel_id, UNAVAILABLE, REASON_TIMING, timing["timing_error"], revision)

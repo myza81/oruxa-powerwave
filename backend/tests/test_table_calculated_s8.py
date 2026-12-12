@@ -332,6 +332,40 @@ class TestValidity:
         both = _window(client, ws, a, [{"kind": "analog", "name": "VA"}, {"kind": "calculated", "name": "sum", "calculated_channel_id": total["id"]}], limit=5).json()
         assert both["columns"][0]["availability"] == "available" and both["columns"][1]["availability"] == "unavailable"
 
+    def test_a_repeated_request_reuses_the_timing_proof_and_every_other_condition_still_applies(self, client, ws):
+        """DEC-221 Amendment 32: the O(N) comparison of two recordings' sample instants runs once per proved state, not once per request; a removal, a
+        workspace reset and a changed clock are never served from the earlier proof."""
+        from app.services import calculated_timing_service as timing
+        from app.services.calculated_timing_proof_cache import DEFAULT_TIMING_PROOF_CACHE
+        a = _upload(client, ws, "a")
+        b = _upload(client, ws, "b")
+        total = _create(client, ws, "sum", "addition", [_src(a, "VA"), _src(b, "VA")])
+        ref = [{"kind": "calculated", "name": "sum", "calculated_channel_id": total["id"]}]
+        calls = []
+        real = timing.timebases_aligned
+
+        def counting(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(timing, "timebases_aligned", counting):
+            first = _window(client, ws, a, ref, limit=50).json()["columns"][0]
+            after_first = len(calls)
+            assert first["availability"] == "available" and after_first >= 1, "the first request of a state performs the full comparison"
+            for offset in (0, 50, 1000):
+                again = _window(client, ws, a, ref, offset=offset, limit=50).json()["columns"][0]
+                assert again["availability"] == "available" and again["result_revision"] == first["result_revision"]
+            assert len(calls) == after_first, "repeated windows of the unchanged state compare no sample"
+            # a removed input recording is refused at once: the proof of the earlier state is never reused
+            assert client.delete(f"/api/v1/workspaces/{ws}/sources/{b}").status_code in (200, 204)
+            gone = _window(client, ws, a, ref, limit=50).json()["columns"][0]
+            assert gone["availability"] == "unavailable" and gone["reason"] == "timing_incompatible" and gone["values"] == []
+        solo = _create(client, ws, "-VA", "reverse_polarity", [_src(a, "VA")])
+        assert _window(client, ws, a, [{"kind": "calculated", "name": "-VA", "calculated_channel_id": solo["id"]}], limit=5).status_code == 200
+        assert any(key[0] == ws for key in list(DEFAULT_TIMING_PROOF_CACHE._entries)), "a proof is held for the workspace"
+        assert client.delete(f"/api/v1/workspaces/{ws}").status_code == 204
+        assert not any(key[0] == ws for key in list(DEFAULT_TIMING_PROOF_CACHE._entries)), "workspace reset evicts the workspace's proofs"
+
     def test_a_changed_clock_on_an_input_recording_changes_the_result_revision(self, client, ws):
         a = _upload(client, ws, "a")
         b = _upload(client, ws, "b")

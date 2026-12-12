@@ -28,6 +28,7 @@ from app.services.rms_series_service import RmsDisplayRuntime
 from app.services.table_sync_cache import TableSyncRuntime
 from app.services.table_export_service import TableExportRuntime
 from app.services.event_reconstruction_registry import EventReconstructionRegistry
+from app.services.calculated_timing_proof_cache import evict_workspace as evict_timing_proofs
 from app.services.event_reconstruction_service import remove_workspace_event_reconstruction_state
 from app.services.measurement_group_registry import MeasurementGroupRegistry
 from app.services.per_unit_registry import PerUnitRegistry
@@ -222,6 +223,7 @@ def delete_workspace(
     rms_display.evict_workspace(workspace_id)  # RMS Waveform Toggle R3: cached RMS series and eligibility steps
     table_sync.evict_workspace(workspace_id)  # Table Page Redesign S5a-1: cached synchronised-table union indexes
     table_export.invalidate_workspace(workspace_id)  # Table Page Redesign S6: exports being generated are aborted, completed ones removed
+    evict_timing_proofs(workspace_id)  # Table Page Redesign S8: cached outcomes of the calculated-channel timing comparison
     voltage_group_config_registry.remove_workspace(workspace_id)
     current_group_config_registry.remove_workspace(workspace_id)
     remove_workspace_synchronization_state(workspace_id=workspace_id, registry=synchronization_registry)
