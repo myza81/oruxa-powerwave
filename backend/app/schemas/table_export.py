@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.table_time import TableTimeIn, to_spec
 from app.services.table_export_service import MAX_EXPORT_COLUMNS, ExportColumnSpec, ExportPlan, ExportSpec
@@ -25,6 +25,15 @@ class ExportColumnIn(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     display_name: str = Field("", max_length=400, description="The channel's name as the Table shows it (untrusted presentation text).")
     recording_label: str = Field("", max_length=400, description="The recording's label as the Table shows it (untrusted presentation text).")
+    calculated_channel_id: str | None = Field(None, min_length=1, max_length=128, description="Required for (and only for) a `calculated` column.")
+
+    @model_validator(mode="after")
+    def _calculated_identity(self) -> "ExportColumnIn":
+        if self.kind == "calculated" and not self.calculated_channel_id:
+            raise ValueError("A calculated column needs its calculated_channel_id.")
+        if self.kind != "calculated" and self.calculated_channel_id is not None:
+            raise ValueError("calculated_channel_id belongs to a calculated column only.")
+        return self
 
 
 class TableExportRequest(BaseModel):
@@ -48,7 +57,7 @@ class TableExportRequest(BaseModel):
             table_label=self.table_label, start=to_spec(self.start), end=to_spec(self.end), source_id=self.source_id, group_id=self.group_id,
             participant_ids=tuple(self.participant_ids), expected_time_reference_revision=self.expected_time_reference_revision,
             expected_group_revision=self.expected_group_revision,
-            columns=tuple(ExportColumnSpec(c.source_id, c.kind, c.name, c.display_name, c.recording_label) for c in self.columns))
+            columns=tuple(ExportColumnSpec(c.source_id, c.kind, c.name, c.display_name, c.recording_label, c.calculated_channel_id) for c in self.columns))
 
 
 class TableExportPlanOut(BaseModel):

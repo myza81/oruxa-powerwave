@@ -40,6 +40,9 @@ from app.services.errors import (
     TableGroupRevisionChangedError,
     TableSyncBusyError,
 )
+from app.services.calculated_channel_registry import CalculatedChannelRegistry
+from app.services.nominal_frequency_access import NominalFrequencyAccess
+from app.services.table_calculated import CalculatedReadContext
 from app.services.table_data_service import TableSignalRequest, _resolve_signal
 from app.services.table_sync_cache import TableSyncRuntime
 from app.services.table_sync_eligibility import Evaluation
@@ -72,6 +75,14 @@ _STATUS_BY_CODE: dict[str, int] = {
 
 def get_workspace_registry(request: Request) -> WorkspaceRegistry:
     return request.app.state.workspace_registry
+
+
+def get_calculated_channel_registry(request: Request) -> CalculatedChannelRegistry:
+    return request.app.state.calculated_channel_registry
+
+
+def get_nominal_frequency_access(request: Request) -> NominalFrequencyAccess:
+    return request.app.state.nominal_frequency_access
 
 
 def get_table_sync_runtime(request: Request) -> TableSyncRuntime:
@@ -111,10 +122,11 @@ def _evaluation(workspace_id: str, group_id: str, participant_ids: list[str], re
 def get_group_eligibility(
     workspace_id: str, group_id: str, body: SyncEligibilityRequest,
     registry: WorkspaceRegistry = Depends(get_workspace_registry), runtime: TableSyncRuntime = Depends(get_table_sync_runtime),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
 ) -> EligibilityOut:
     """Group eligibility, in two modes (DEC-221 Amendment 11, C-8).
 
-    Declares the participants with their active channels (every channel must be a raw analog or digital channel of its recording). A refusal
+    Declares the participants with their active channels (a raw analog or digital channel of its recording, or -- S8 -- a calculated channel grounded on it). A refusal
     is a `200` answer carrying its stable codes.
 
     * FULL PREPARATION (`build_index` omitted or true; today's behaviour): an eligible group builds (or reuses) the cached union index and the
@@ -132,9 +144,18 @@ def get_group_eligibility(
             active = evaluation.members[participant.source_id].active
             seen: set[tuple[str, str]] = set()
             for ref in participant.channels:
-                if (ref.kind, ref.name) in seen:
+                identity = (ref.kind, ref.calculated_channel_id or "") if ref.kind == "calculated" else (ref.kind, ref.name)
+                if identity in seen:
                     raise TableGroupParticipantInvalidError("A channel was declared more than once for one participant.")
-                seen.add((ref.kind, ref.name))
+                seen.add(identity)
+                if ref.kind == "calculated":
+                    # A participant may be declared by a calculated channel alone, but only by one grounded on THAT recording (S8-O4). An unusable result
+                    # (timing, calibration, stale) is still a declaration -- the column then answers per column; a channel that does not exist, or that
+                    # belongs to another recording, is not.
+                    channel = calc_registry.get(workspace_id, ref.calculated_channel_id)
+                    if channel is None or channel.reference_source_id != participant.source_id:
+                        raise TableGroupParticipantInvalidError("A calculated channel was declared for a recording that does not own it.")
+                    continue
                 _resolve_signal(active, TableSignalRequest(kind=ref.kind, name=ref.name))
         check_revision(evaluation, body.expected_group_revision)
         if not body.build_index:                       # ASSESSMENT ONLY: nothing is built, admitted, evicted or reserved
@@ -150,6 +171,8 @@ def get_group_eligibility(
 def get_group_window(
     workspace_id: str, group_id: str, body: SyncWindowRequest,
     registry: WorkspaceRegistry = Depends(get_workspace_registry), runtime: TableSyncRuntime = Depends(get_table_sync_runtime),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
 ) -> SyncWindowOut:
     """A bounded window of union rows: each row's key (signed nanoseconds relative to the group origin), the requested columns of the declared
     participants (a blank cell is `missing`: that recording has no native sample at that timestamp) and, per participant, the native row index."""
@@ -157,9 +180,11 @@ def get_group_window(
     try:
         evaluation = _evaluation(workspace_id, group_id, body.participant_ids, registry, runtime)
         result = fetch_window(
-            evaluation, runtime, columns=[SyncColumnRequest(c.source_id, c.kind, c.name) for c in body.columns], offset=body.offset,
-            limit=body.limit, include_timestamps=body.include_timestamps, include_native_indices=body.include_native_indices,
+            evaluation, runtime,
+            columns=[SyncColumnRequest(c.source_id, c.kind, c.name, c.calculated_channel_id, c.expected_result_revision) for c in body.columns],
+            offset=body.offset, limit=body.limit, include_timestamps=body.include_timestamps, include_native_indices=body.include_native_indices,
             include_row_ids=body.include_row_ids, expected_revision=body.expected_group_revision,
+            calculated=CalculatedReadContext(workspace_id, registry, calc_registry, frequency_access),
         )
     except ImportServiceError as exc:
         raise _http_error(exc) from exc

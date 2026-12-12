@@ -46,6 +46,7 @@ from app.services.calculated_timing_service import get_calculated_result, calcul
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
 from app.services.calculated_channel_service import (
     _collect_leaf_authorities,
+    calibration_provenance,
     check_rms_eligibility,
     create_calculated_channel,
     delete_calculated_channel,
@@ -224,37 +225,8 @@ def _validated_result(registry, sources, workspace_id, cid):
 
 
 def _compute_provenance(channel, workspace_id, source_registry, calc_registry):
-    """Stage 3B-2C-3 (DEC-213, OD-12): compute calibration_provenance_status/reason.
-
-    Returns (None, None) when registries are unavailable (backward compat).
-    Empty leaf set → blocked_structural (not all_verified, per owner Refinement 1).
-    """
-    if source_registry is None or workspace_id is None or calc_registry is None:
-        return None, None
-    leaf = _collect_leaf_authorities(
-        channel,
-        workspace_id=workspace_id,
-        source_registry=source_registry,
-        calc_registry=calc_registry,
-    )
-    if leaf.blocked_reason is not None:
-        return "blocked_structural", leaf.blocked_reason
-    # Empty leaf set: no resolvable source inputs — do not manufacture Verified.
-    if not leaf.authorities:
-        return "blocked_structural", "no_leaf_authorities_found"
-    elig = evaluate_calibration_eligibility(leaf.authorities, PURPOSE_ENGINEERING_CALCULATION)
-    if elig.has_invalid_leaves:
-        return "blocked_invalid", "physical_calibration_invalid"
-    if elig.has_unverified_leaves:
-        return "exploratory_unverified", "physical_calibration_unverified"
-    if elig.all_verified:
-        return "all_verified", None
-    if elig.has_not_assessed_leaves and not elig.has_unverified_leaves:
-        # has_verified distinguishes not_fully_verified from not_assessed
-        has_verified = any(a is not None for a in leaf.authorities)
-        if has_verified:
-            return "not_fully_verified", "mixed_verified_not_assessed"
-    return "not_assessed", None
+    """Stage 3B-2C-3 (DEC-213, OD-12): calibration_provenance_status/reason. The rule lives in the service layer (`calibration_provenance`), shared with the Table."""
+    return calibration_provenance(channel, workspace_id, source_registry, calc_registry)
 
 
 def _channel_out(channel, sources, registry, workspace_id=None, frequency_access=None):

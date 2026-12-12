@@ -45,6 +45,7 @@ from app.services.table_export_service import (
     plan_independent,
     plan_synchronised,
 )
+from app.services.table_calculated import CalculatedReadContext
 from app.services.table_sync_cache import TableSyncRuntime
 from app.services.workspace_registry import WorkspaceRegistry
 from app.services.workspace_session import page_session_id
@@ -58,6 +59,7 @@ _STATUS_BY_CODE: dict[str, int] = {
     "invalid_table_export": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "table_export_empty": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "table_export_unsupported_column": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "table_export_calculated_unavailable": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "table_export_format_limit": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "table_export_resource_limit": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "table_export_busy": status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -96,23 +98,29 @@ def _http_error(exc: ImportServiceError) -> HTTPException:
     return _group_http_error(exc)
 
 
-def _plan(body: TableExportRequest, workspace_id: str, registry: WorkspaceRegistry, sync: TableSyncRuntime, runtime: TableExportRuntime):
+def get_calculated_context(request: Request, workspace_id: str) -> CalculatedReadContext:
+    state = request.app.state
+    return CalculatedReadContext(workspace_id, state.workspace_registry, state.calculated_channel_registry, state.nominal_frequency_access)
+
+
+def _plan(body: TableExportRequest, workspace_id: str, registry: WorkspaceRegistry, sync: TableSyncRuntime, runtime: TableExportRuntime,
+          calculated: CalculatedReadContext | None = None):
     spec = body.to_spec(workspace_id, page_session_id.get())
     if spec.table == TABLE_INDEPENDENT:
-        return plan_independent(spec, registry, runtime.limits)
-    return plan_synchronised(spec, registry, sync, runtime.limits)
+        return plan_independent(spec, registry, runtime.limits, calculated)
+    return plan_synchronised(spec, registry, sync, runtime.limits, calculated)
 
 
 @router.post("/validate", response_model=TableExportPlanOut)
 def validate_table_export(
-    workspace_id: str, body: TableExportRequest,
+    workspace_id: str, body: TableExportRequest, request: Request,
     registry: WorkspaceRegistry = Depends(get_workspace_registry), sync: TableSyncRuntime = Depends(get_table_sync_runtime),
     runtime: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> TableExportPlanOut:
     """What this export would contain (rows, columns, cells, file name), checked against the format and resource limits. Generates nothing, holds nothing."""
     workspace_id = _validate_workspace_id(workspace_id)
     try:
-        plan = _plan(body, workspace_id, registry, sync, runtime)
+        plan = _plan(body, workspace_id, registry, sync, runtime, get_calculated_context(request, workspace_id))
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
     return TableExportPlanOut.from_plan(plan, busy=runtime.is_busy())
@@ -120,7 +128,7 @@ def validate_table_export(
 
 @router.post("", response_model=TableExportJobOut, status_code=status.HTTP_202_ACCEPTED)
 def start_table_export(
-    workspace_id: str, body: TableExportRequest,
+    workspace_id: str, body: TableExportRequest, request: Request,
     registry: WorkspaceRegistry = Depends(get_workspace_registry), sync: TableSyncRuntime = Depends(get_table_sync_runtime),
     runtime: TableExportRuntime = Depends(get_table_export_runtime),
 ) -> TableExportJobOut:
@@ -130,7 +138,7 @@ def start_table_export(
     try:
         if runtime.is_busy():
             raise TableExportBusyError("Another export is being generated. Try again when it has finished.", retry_after_s=10)
-        plan = _plan(body, workspace_id, registry, sync, runtime)
+        plan = _plan(body, workspace_id, registry, sync, runtime, get_calculated_context(request, workspace_id))
         job = runtime.start(plan, registry, sync)
     except ImportServiceError as exc:
         raise _http_error(exc) from exc

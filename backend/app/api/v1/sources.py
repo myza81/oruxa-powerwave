@@ -71,6 +71,7 @@ from app.services.recorded_side_authority import RecordedAuthority
 from app.services.per_unit_service import delete_source_per_unit_config
 from app.services.synchronization_registry import SynchronizationRegistry
 from app.services.synchronization_service import remove_source_alignment, rebase_time_reference_state
+from app.services.table_calculated import CalculatedReadContext
 from app.services.table_data_service import TableSignalRequest, fetch_table_window
 from app.services.table_time_service import resolve_table_nearest, resolve_table_range
 from app.services.table_service import TABLE_DEFAULT_LIMIT, TABLE_MAX_LIMIT, fetch_table_rows
@@ -501,6 +502,8 @@ def get_source_table_window(
     source_id: str,
     body: TableWindowRequest,
     registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
 ) -> TableWindowOut:
     """Table page data (Table Page Redesign S3): a bounded window of this recording's native rows for the SELECTED channels only, at full
     resolution -- never the `/waveform` point-budget reduction, never every channel, never the whole record. Column-oriented, with each
@@ -509,17 +512,23 @@ def get_source_table_window(
     `cursor-values` and `peak-values`; nothing is created, stored or changed.
 
     Additive: `GET .../table` (the Canonical Table View and Split View) is unchanged and unused by this endpoint. Raw analog and digital
-    channels are retrievable; a `calculated` signal is refused with `unsupported_table_signal` until its slice (S8).
+    channels are keyed by name; a `calculated` column (S8) by the calculated channel's id and must be grounded on THIS recording: its retained result is
+    read (never recalculated) and a result that is not usable answers per column (`availability`, `reason`, no values) so native columns keep loading.
     """
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)
     try:
         result = fetch_table_window(
             active,
-            channels=[TableSignalRequest(kind=ref.kind, name=ref.name) for ref in body.channels],
+            channels=[
+                TableSignalRequest(kind=ref.kind, name=ref.name, calculated_channel_id=ref.calculated_channel_id,
+                                   expected_result_revision=ref.expected_result_revision)
+                for ref in body.channels
+            ],
             offset=body.offset,
             limit=body.limit,
             include_timestamps=body.include_timestamps,
+            calculated=CalculatedReadContext(workspace_id, registry, calc_registry, frequency_access),
         )
     except ImportServiceError as exc:
         raise _http_error(exc) from exc

@@ -93,8 +93,10 @@ class TestEligibility:
     def test_a_participant_needs_a_known_raw_channel(self, client, pair):
         unknown = client.post(base_url("A") + "/eligibility", json={"participants": participants(("A", [("analog", "ZZ")]), ("B", [("analog", "VA")]))})
         assert unknown.status_code == 404 and unknown.json()["detail"]["code"] == "channel_not_found"
+        # S8: a calculated column is retrievable, but only by its calculated channel id (without one the declaration is malformed); a declared id that
+        # no recording owns is refused as a participant error (tests/test_table_calculated_sync_s8.py)
         calculated = client.post(base_url("A") + "/eligibility", json={"participants": participants(("A", [("calculated", "X")]), ("B", [("analog", "VA")]))})
-        assert calculated.status_code == 422 and calculated.json()["detail"]["code"] == "unsupported_table_signal"
+        assert calculated.status_code == 422
         empty = client.post(base_url("A") + "/eligibility", json={"participants": [{"source_id": "A", "channels": []}]})
         assert empty.status_code == 422                                              # a participant has at least one channel
         dup = client.post(base_url("A") + "/eligibility", json={"participants": participants(("A", [("analog", "VA")]), ("A", [("analog", "VA")]))})
@@ -170,7 +172,7 @@ class TestWindow:
         wrong_kind = client.post(base_url("A") + "/window", json={"participant_ids": ["A", "B"], "columns": [{"source_id": "A", "kind": "digital", "name": "VA"}]})
         assert wrong_kind.status_code == 400 and wrong_kind.json()["detail"]["code"] == "channel_not_digital"
         calculated = client.post(base_url("A") + "/window", json={"participant_ids": ["A", "B"], "columns": [{"source_id": "A", "kind": "calculated", "name": "X"}]})
-        assert calculated.status_code == 422 and calculated.json()["detail"]["code"] == "unsupported_table_signal"
+        assert calculated.status_code == 422          # S8: a calculated column needs its calculated channel id (retrieval is tested in test_table_calculated_sync_s8.py)
 
     def test_a_stale_revision_is_refused_with_the_current_tokens(self, client, pair):
         tokens = client.post(base_url("A") + "/eligibility", json={"participants": participants(("A", [("analog", "VA")]), ("B", [("analog", "VA")]))}).json()["tokens"]

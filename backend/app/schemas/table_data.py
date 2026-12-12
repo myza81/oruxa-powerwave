@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.services.table_data_service import (
     TABLE_WINDOW_DEFAULT_LIMIT,
@@ -25,6 +25,21 @@ class TableSignalRef(BaseModel):
 
     kind: Literal["analog", "digital", "calculated"]
     name: str = Field(min_length=1, max_length=512)
+    calculated_channel_id: str | None = Field(
+        None, min_length=1, max_length=128,
+        description="Required for (and only for) a `calculated` column: the calculated channel's own id. The name never identifies a calculated result.",
+    )
+    expected_result_revision: str | None = Field(
+        None, max_length=512, description="Optional, `calculated` only: the result revision the caller expects; a different current revision answers the column as unavailable.",
+    )
+
+    @model_validator(mode="after")
+    def _calculated_identity(self) -> "TableSignalRef":
+        if self.kind == "calculated" and not self.calculated_channel_id:
+            raise ValueError("A calculated column needs its calculated_channel_id.")
+        if self.kind != "calculated" and (self.calculated_channel_id is not None or self.expected_result_revision is not None):
+            raise ValueError("calculated_channel_id and expected_result_revision belong to a calculated column only.")
+        return self
 
 
 class TableWindowRequest(BaseModel):
@@ -75,11 +90,18 @@ class TableColumnDataOut(BaseModel):
     cell is not a finite number; every `null` has an entry `[i, state]` in `exceptions`, state being `nan`, `pos_inf`, `neg_inf`,
     `invalid` (unknown classification) or `missing` (no native sample). A valid zero is the number 0."""
 
-    kind: Literal["analog", "digital"]
+    kind: Literal["analog", "digital", "calculated"]
     name: str
     unit: str | None = None
     values: list[float | int | None]
     exceptions: list[tuple[int, Literal["nan", "pos_inf", "neg_inf", "invalid", "missing"]]]
+    # S8 (calculated columns). A raw column is always `available`; a `stale` or `unavailable` calculated result carries no values (`values == []`).
+    availability: Literal["available", "stale", "unavailable"] = "available"
+    reason: str | None = None
+    message: str | None = None
+    calculated_channel_id: str | None = None
+    result_revision: str | None = None
+    qualifier: Literal["exploratory"] | None = None
 
 
 class TableWindowOut(BaseModel):
@@ -120,7 +142,10 @@ class TableWindowOut(BaseModel):
             ),
             elapsed_ns=result.elapsed_ns,
             columns=[
-                TableColumnDataOut(kind=c.kind, name=c.name, unit=c.unit, values=c.values, exceptions=c.exceptions)
+                TableColumnDataOut(
+                    kind=c.kind, name=c.name, unit=c.unit, values=c.values, exceptions=c.exceptions, availability=c.availability, reason=c.reason,
+                    message=c.message, calculated_channel_id=c.calculated_channel_id, result_revision=c.result_revision, qualifier=c.qualifier,
+                )
                 for c in result.columns
             ],
         )

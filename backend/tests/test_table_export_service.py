@@ -266,9 +266,9 @@ class TestIndependentCsv:
         seen = []
         real = svc.fetch_table_window
 
-        def spy(active, *, channels, offset, limit, include_timestamps=True):
+        def spy(active, *, channels, offset, limit, include_timestamps=True, **extra):
             seen.append((len(channels), limit))
-            return real(active, channels=channels, offset=offset, limit=limit, include_timestamps=include_timestamps)
+            return real(active, channels=channels, offset=offset, limit=limit, include_timestamps=include_timestamps, **extra)
 
         monkeypatch.setattr(svc, "fetch_table_window", spy)
         analog = {f"C{j}": np.arange(5000, dtype=np.float64) for j in range(300)}
@@ -280,7 +280,7 @@ class TestIndependentCsv:
 
     def test_a_negative_digital_or_calculated_column_and_duplicates_are_refused_explicitly(self, client, single):
         calculated = client.post(BASE_URL, json=independent("S1", cols(("S1", "analog", "IA"), ("S1", "calculated", "X"))), headers=H)
-        assert calculated.status_code == 422 and calculated.json()["detail"]["code"] == "table_export_unsupported_column"
+        assert calculated.status_code == 422          # S8: a calculated column is exported by its calculated channel id (tests/test_table_calculated_export_s8.py); without one the request is malformed
         twice = client.post(BASE_URL, json=independent("S1", cols(("S1", "analog", "IA"), ("S1", "analog", "IA"))), headers=H)
         assert twice.status_code == 422 and twice.json()["detail"]["code"] == "invalid_table_export"
         assert client.post(BASE_URL, json=independent("S1", cols(("S1", "analog", "NOPE"))), headers=H).status_code == 404

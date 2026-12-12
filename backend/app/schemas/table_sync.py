@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.table_data import TABLE_WINDOW_DEFAULT_LIMIT, TABLE_WINDOW_MAX_CHANNELS, TABLE_WINDOW_MAX_LIMIT, TableSignalRef, TableTimeOut
 from app.schemas.table_time import TableTimeIn, _exact
@@ -53,9 +53,22 @@ class SyncEligibilityRequest(GroupRequestBase):
 
 
 class SyncColumnRef(BaseModel):
+    """One requested column of a declared participant. A `calculated` column (S8) belongs to its REFERENCE recording (`source_id`) and is identified by the
+    calculated channel's id; the name is informational. Never a calculated column of one recording requested under another."""
+
     source_id: str = Field(min_length=1, max_length=512)
     kind: Literal["analog", "digital", "calculated"]
     name: str = Field(min_length=1, max_length=512)
+    calculated_channel_id: str | None = Field(None, min_length=1, max_length=128)
+    expected_result_revision: str | None = Field(None, max_length=512)
+
+    @model_validator(mode="after")
+    def _calculated_identity(self) -> "SyncColumnRef":
+        if self.kind == "calculated" and not self.calculated_channel_id:
+            raise ValueError("A calculated column needs its calculated_channel_id.")
+        if self.kind != "calculated" and (self.calculated_channel_id is not None or self.expected_result_revision is not None):
+            raise ValueError("calculated_channel_id and expected_result_revision belong to a calculated column only.")
+        return self
 
 
 class SyncWindowRequest(GroupRequestBase):
@@ -247,11 +260,18 @@ def eligibility_out(evaluation: Evaluation, timeline: SyncTimeline | None, *, as
 
 class SyncColumnOut(BaseModel):
     source_id: str
-    kind: Literal["analog", "digital"]
+    kind: Literal["analog", "digital", "calculated"]
     name: str
     unit: str | None = None
     values: list[float | int | None]
     exceptions: list[tuple[int, Literal["nan", "pos_inf", "neg_inf", "invalid", "missing"]]]
+    # S8 (calculated columns). A raw column is always `available`; a `stale` or `unavailable` calculated result carries no values (`values == []`).
+    availability: Literal["available", "stale", "unavailable"] = "available"
+    reason: str | None = None
+    message: str | None = None
+    calculated_channel_id: str | None = None
+    result_revision: str | None = None
+    qualifier: Literal["exploratory"] | None = None
 
 
 class SyncWindowOut(BaseModel):
@@ -275,7 +295,9 @@ class SyncWindowOut(BaseModel):
             group=_group_out(timeline.evaluation), tokens=_tokens_out(timeline.evaluation), offset=result.offset, limit=result.limit,
             returned_row_count=result.returned_row_count, total_row_count=timeline.rows, time=_time_out(timeline), elapsed_ns=result.elapsed_ns,
             row_ids=result.row_ids, native_indices=result.native_indices,
-            columns=[SyncColumnOut(source_id=c.source_id, kind=c.kind, name=c.name, unit=c.unit, values=c.values, exceptions=c.exceptions)
+            columns=[SyncColumnOut(source_id=c.source_id, kind=c.kind, name=c.name, unit=c.unit, values=c.values, exceptions=c.exceptions,
+                                   availability=c.availability, reason=c.reason, message=c.message, calculated_channel_id=c.calculated_channel_id,
+                                   result_revision=c.result_revision, qualifier=c.qualifier)
                      for c in result.columns],
             diagnostics=DiagnosticsOut(index_cache=timeline.cache_state, build_ms=round(timeline.build_ms, 3), index_bytes=timeline.index_bytes),
         )

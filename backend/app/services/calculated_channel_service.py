@@ -981,6 +981,33 @@ def _power_frequency_provenance(power_frequency: _PowerFrequency) -> dict:
     }
 
 
+def calibration_provenance(channel, workspace_id, source_registry, calc_registry):
+    """Stage 3B-2C-3 (DEC-213, OD-12): the calibration provenance of one calculated channel -> (status, reason).
+
+    The one rule, shared by the calculated-channel API and the Table (S8): it lives here so no consumer re-derives it. Returns (None, None) when the
+    registries are unavailable (backward compatibility). An empty leaf set is blocked_structural (never all_verified, owner Refinement 1).
+    """
+    if source_registry is None or workspace_id is None or calc_registry is None:
+        return None, None
+    leaf = _collect_leaf_authorities(channel, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry)
+    if leaf.blocked_reason is not None:
+        return "blocked_structural", leaf.blocked_reason
+    if not leaf.authorities:
+        return "blocked_structural", "no_leaf_authorities_found"
+    elig = evaluate_calibration_eligibility(leaf.authorities, PURPOSE_ENGINEERING_CALCULATION)
+    if elig.has_invalid_leaves:
+        return "blocked_invalid", "physical_calibration_invalid"
+    if elig.has_unverified_leaves:
+        return "exploratory_unverified", "physical_calibration_unverified"
+    if elig.all_verified:
+        return "all_verified", None
+    if elig.has_not_assessed_leaves and not elig.has_unverified_leaves:
+        has_verified = any(a is not None for a in leaf.authorities)
+        if has_verified:
+            return "not_fully_verified", "mixed_verified_not_assessed"
+    return "not_assessed", None
+
+
 def create_calculated_channel(
     *,
     workspace_id: str,

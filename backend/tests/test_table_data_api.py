@@ -111,7 +111,8 @@ class TestTableWindowEndpoint:
 
     @pytest.mark.parametrize("payload,status,code", [
         ({"channels": [{"kind": "analog", "name": "NOPE"}]}, 404, "channel_not_found"),
-        ({"channels": [{"kind": "calculated", "name": "calc-1"}]}, 422, "unsupported_table_signal"),
+        # S8: a calculated column is retrievable, but only by its calculated channel id (the id is required; the name never identifies a result)
+        ({"channels": [{"kind": "calculated", "name": "calc-1"}]}, 422, None),
         ({"offset": -1}, 422, None),
         ({"limit": 0}, 422, None),
         ({"limit": 100000}, 422, None),

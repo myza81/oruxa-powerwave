@@ -50,6 +50,7 @@ from app.services.errors import (
     ImportServiceError,
     InvalidTableExportError,
     TableExportBusyError,
+    TableExportCalculatedUnavailableError,
     TableExportCancelledError,
     TableExportEmptyError,
     TableExportError,
@@ -95,6 +96,7 @@ from app.services.table_export_format import (
     value_texts,
     xlsx_cell_value,
 )
+from app.services.table_calculated import AVAILABLE, STALE, CalculatedReadContext, resolve_calculated_column
 from app.services.table_sync_cache import TableSyncRuntime
 from app.services.table_sync_service import (
     SyncColumnRequest,
@@ -175,6 +177,8 @@ class ExportColumnSpec:
     name: str
     display_name: str = ""
     recording_label: str = ""
+    #: S8: a `calculated` column is identified by the calculated channel's id (the name only labels it).
+    calculated_channel_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +211,24 @@ class RecordingFact:
 
 
 @dataclass(frozen=True, slots=True)
+class CalculatedExportFact:
+    """What the file says about one calculated column, taken from the authoritative result at admission (S8-O6): never invented, never re-read from the frontend.
+    `revision` is the result revision every block of every chunk is read under; a change while generating fails the export whole."""
+
+    column_index: int
+    channel_id: str
+    revision: str
+    qualifier: str | None
+    name: str
+    operation: str
+    unit: str
+    reference: str
+    inputs: tuple[str, ...]
+    parameters: tuple[str, ...]
+    provenance: str
+
+
+@dataclass(frozen=True, slots=True)
 class ExportPlan:
     """The snapshot: everything generation needs, fixed at admission. Nothing here is re-read from the frontend while the file is written."""
 
@@ -231,6 +253,9 @@ class ExportPlan:
     headers: tuple[str, ...]                     # final, unique, format-specific (neutralised for CSV)
     recordings: tuple[RecordingFact, ...]
     filename: str
+    calculated: tuple[CalculatedExportFact, ...] = ()
+    #: The registries the calculated columns are read through (references to the application's own state; no result data is held here).
+    calculated_context: CalculatedReadContext | None = None
 
     @property
     def row_count(self) -> int:
@@ -262,11 +287,9 @@ def _sanitise_columns(columns: tuple[ExportColumnSpec, ...], allowed_sources: se
         raise InvalidTableExportError(f"At most {MAX_EXPORT_COLUMNS} columns can be exported at once.")
     seen: set[tuple[str, str, str]] = set()
     for column in columns:
-        if column.kind == "calculated":
-            raise TableExportUnsupportedColumnError(
-                "This table contains a calculated channel, which cannot be exported yet. Remove it from the table to export the raw channels.",
-                details={"channel": clean_label(column.name, 120)})
-        identity = (column.source_id, column.kind, column.name)
+        if column.kind == "calculated" and not column.calculated_channel_id:
+            raise InvalidTableExportError("A calculated column needs its calculated channel id.")
+        identity = (column.source_id, column.kind, (column.calculated_channel_id or "") if column.kind == "calculated" else column.name)
         if identity in seen:
             raise InvalidTableExportError(f"Channel '{clean_label(column.name, 120)}' of one recording was requested more than once.")
         seen.add(identity)
@@ -290,9 +313,91 @@ def _recording_facts(columns: tuple[ExportColumnSpec, ...], active_of) -> tuple[
     return tuple(facts.values())
 
 
-def _headers_for(spec: ExportSpec, units: list[str | None]) -> tuple[str, ...]:
-    raw = [column_header(column.display_name or column.name, unit, column.recording_label) for column, unit in zip(spec.columns, units)]
+#: The qualifier a current EXPLORATORY result carries in its column header (S8-O6), after the unit and the recording label.
+EXPLORATORY_HEADER_SUFFIX = " [Exploratory]"
+
+_REFUSAL_TEXT = {
+    STALE: "Stale \u2014 recalculation required",
+}
+_UNAVAILABLE_TEXT = {
+    "calculated_channel_not_found": "the calculated channel no longer exists",
+    "reference_recording_mismatch": "it does not belong to this table",
+    "reference_recording_not_participating": "its reference recording is not part of this table",
+    "timing_incompatible": "its input recordings no longer have compatible sample times",
+    "reference_axis_mismatch": "it no longer shares its reference recording's sample times",
+    "physical_calibration_invalid": "the calibration of an input recording is invalid",
+    "calibration_provenance_blocked": "its calibration provenance cannot be established",
+    "result_revision_changed": "the result changed",
+}
+
+
+def _headers_for(spec: ExportSpec, units: list[str | None], qualifiers: dict[int, str | None] | None = None) -> tuple[str, ...]:
+    qualifiers = qualifiers or {}
+    raw = []
+    for index, (column, unit) in enumerate(zip(spec.columns, units)):
+        text = column_header(column.display_name or column.name, unit, column.recording_label)
+        if qualifiers.get(index) == "exploratory":
+            text += EXPLORATORY_HEADER_SUFFIX
+        raw.append(text)
     return tuple(unique_headers(raw, neutralise=spec.fmt == FORMAT_CSV))
+
+
+def _input_text(ref, ctx: CalculatedReadContext) -> str:
+    if ref.kind == "source":
+        active = ctx.source_registry.get(ctx.workspace_id, ref.source_id)
+        station = clean_label(active.metadata.station_name) if active is not None else ""
+        return clean_label(ref.channel_name, 120) + (f" ({station})" if station else "")
+    dependency = ctx.calc_registry.get(ctx.workspace_id, ref.calculated_channel_id)
+    return "calculated: " + (clean_label(dependency.name, 120) if dependency is not None else "unavailable")
+
+
+def _parameter_texts(parameters: dict) -> tuple[str, ...]:
+    out = []
+    for key in sorted(parameters):
+        value = parameters[key]
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            out.append(f"{clean_label(str(key), 60)}={clean_label(str(value), 80)}")
+    return tuple(out)
+
+
+def _resolve_calculated_columns(spec: ExportSpec, ctx: CalculatedReadContext | None, active_of, *, participants: frozenset[str] | None):
+    """-> (units by column index, qualifiers by column index, facts). A calculated column whose result may not be exported refuses the WHOLE export (atomic,
+    never an omitted column): every refusing column is named. Called once, at admission; the revisions found here bind every later read."""
+    units: dict[int, str | None] = {}
+    qualifiers: dict[int, str | None] = {}
+    facts: list[CalculatedExportFact] = []
+    refused: list[dict] = []
+    memo: dict = {}
+    for index, column in enumerate(spec.columns):
+        if column.kind != "calculated":
+            continue
+        if ctx is None:
+            raise TableExportUnsupportedColumnError("A calculated channel cannot be exported here: no calculated-channel context is available.",
+                                                    details={"channel": clean_label(column.name, 120)})
+        active = active_of(column.source_id)
+        resolution = resolve_calculated_column(
+            ctx, calculated_channel_id=column.calculated_channel_id or "", reference_source_id=column.source_id,
+            native_time=active.record.waveform_data["time"].to_numpy(), participants=participants, memo=memo)
+        if resolution.state != AVAILABLE:
+            reason = _REFUSAL_TEXT.get(resolution.state) or ("Unavailable \u2014 " + _UNAVAILABLE_TEXT.get(resolution.reason or "", "the result cannot be read"))
+            refused.append({"channel": clean_label(column.display_name or column.name, 120), "state": resolution.state, "reason": resolution.reason, "text": reason})
+            continue
+        channel = resolution.channel
+        units[index] = channel.unit
+        qualifiers[index] = resolution.qualifier
+        reference = ctx.source_registry.get(ctx.workspace_id, channel.reference_source_id)
+        facts.append(CalculatedExportFact(
+            column_index=index, channel_id=channel.id, revision=resolution.revision, qualifier=resolution.qualifier,
+            name=clean_label(channel.name, 200), operation=clean_label(channel.operation, 60), unit=clean_label(channel.unit, 40),
+            reference=clean_label(column.recording_label) or (clean_label(reference.metadata.station_name) if reference is not None else "") or "Recording",
+            inputs=tuple(_input_text(ref, ctx) for ref in channel.inputs), parameters=_parameter_texts(channel.parameters),
+            provenance=("exploratory: an input recording's calibration is unverified" if resolution.qualifier == "exploratory" else "current")))
+    if refused:
+        names = "; ".join(f"{item['channel']}: {item['text']}" for item in refused[:5]) + (f"; and {len(refused) - 5} more" if len(refused) > 5 else "")
+        raise TableExportCalculatedUnavailableError(
+            f"This table contains calculated results that cannot be exported ({names}). Nothing was exported; remove or recalculate them and try again.",
+            details={"channels": refused[:50]})
+    return units, qualifiers, tuple(facts)
 
 
 def _file_name(spec: ExportSpec, first_text: str | None, kind: str) -> str:
@@ -326,15 +431,19 @@ def _check_limits(spec: ExportSpec, rows: int, columns: int, limits: TableExport
             details={"rows": rows, "columns": columns, "cells": cells, "max_cells": cap})
 
 
-def plan_independent(spec: ExportSpec, registry: WorkspaceRegistry, limits: TableExportLimits) -> ExportPlan:
+def plan_independent(spec: ExportSpec, registry: WorkspaceRegistry, limits: TableExportLimits, calculated: CalculatedReadContext | None = None) -> ExportPlan:
     if not spec.source_id:
         raise InvalidTableExportError("An independent table export needs the recording it belongs to.")
     _sanitise_columns(spec.columns, {spec.source_id})
     active = registry.get(spec.workspace_id, spec.source_id)
     if active is None:
         raise TableExportNotFoundError("This recording is no longer in the workspace.")
+    calc_units, qualifiers, facts = _resolve_calculated_columns(spec, calculated, lambda sid: active, participants=None)
     units: list[str | None] = []
-    for column in spec.columns:
+    for index, column in enumerate(spec.columns):
+        if column.kind == "calculated":
+            units.append(calc_units[index])
+            continue
         try:
             _kind, unit = _resolve_signal(active, TableSignalRequest(kind=column.kind, name=column.name))
         except UnsupportedTableSignalError as exc:
@@ -358,18 +467,25 @@ def plan_independent(spec: ExportSpec, registry: WorkspaceRegistry, limits: Tabl
         spec, kind=info.kind, time_basis=info.time_basis, elapsed_reason=info.elapsed_reason, total=total, row_start=row_start, row_end=row_end,
         first_key=first_key, last_key=last_key, digits=info.profile.fraction_digits_exact, origin_epoch_s=info.origin_epoch_s,
         origin_frac_ns=info.origin_frac_ns, origin_tod_ns=info.origin_time_of_day_ns, revision=info.time_reference_revision,
-        participating=frozenset({spec.source_id}), units=units, active_of=lambda sid: registry.get(spec.workspace_id, sid) or active)
+        participating=frozenset({spec.source_id}), units=units, active_of=lambda sid: registry.get(spec.workspace_id, sid) or active,
+        qualifiers=qualifiers, facts=facts, calculated_context=calculated)
 
 
-def plan_synchronised(spec: ExportSpec, registry: WorkspaceRegistry, runtime: TableSyncRuntime, limits: TableExportLimits) -> ExportPlan:
+def plan_synchronised(spec: ExportSpec, registry: WorkspaceRegistry, runtime: TableSyncRuntime, limits: TableExportLimits,
+                       calculated: CalculatedReadContext | None = None) -> ExportPlan:
     if not spec.group_id or len(spec.participant_ids) < 2:
         raise InvalidTableExportError("A synchronised table export needs its group and at least two participating recordings.")
     _sanitise_columns(spec.columns, set(spec.participant_ids))
     evaluation = evaluate(spec.workspace_id, spec.group_id, list(spec.participant_ids), registry, runtime.limits, epoch=runtime.cache.epoch(spec.workspace_id))
     check_revision(evaluation, spec.expected_group_revision)
     require_eligible(evaluation)
+    calc_units, qualifiers, facts = _resolve_calculated_columns(
+        spec, calculated, lambda sid: evaluation.members[sid].active, participants=frozenset(spec.participant_ids))
     units: list[str | None] = []
-    for column in spec.columns:
+    for index, column in enumerate(spec.columns):
+        if column.kind == "calculated":
+            units.append(calc_units[index])
+            continue
         try:
             _kind, unit = _resolve_signal(evaluation.members[column.source_id].active, TableSignalRequest(kind=column.kind, name=column.name))
         except UnsupportedTableSignalError as exc:
@@ -390,11 +506,12 @@ def plan_synchronised(spec: ExportSpec, registry: WorkspaceRegistry, runtime: Ta
         spec, kind=time.kind, time_basis=time.time_basis, elapsed_reason=None, total=timeline.rows, row_start=row_start, row_end=row_end,
         first_key=first_key, last_key=last_key, digits=time.profile.fraction_digits_exact, origin_epoch_s=time.origin_epoch_s,
         origin_frac_ns=time.origin_frac_ns, origin_tod_ns=time.origin_time_of_day_ns, revision=evaluation.tokens.revision,
-        participating=frozenset(spec.participant_ids), units=units, active_of=lambda sid: evaluation.members[sid].active)
+        participating=frozenset(spec.participant_ids), units=units, active_of=lambda sid: evaluation.members[sid].active,
+        qualifiers=qualifiers, facts=facts, calculated_context=calculated)
 
 
 def _finish_plan(spec: ExportSpec, *, kind, time_basis, elapsed_reason, total, row_start, row_end, first_key, last_key, digits, origin_epoch_s, origin_frac_ns,
-                 origin_tod_ns, revision, participating, units, active_of) -> ExportPlan:
+                 origin_tod_ns, revision, participating, units, active_of, qualifiers=None, facts=(), calculated_context=None) -> ExportPlan:
     zone = spec.zone
     if kind == TIME_KIND_ABSOLUTE:
         if not zone:
@@ -416,7 +533,8 @@ def _finish_plan(spec: ExportSpec, *, kind, time_basis, elapsed_reason, total, r
         column_count=len(spec.columns), first_key_ns=first_key, last_key_ns=last_key, digits=formatter.digits, origin_epoch_s=origin_epoch_s,
         origin_frac_ns=origin_frac_ns, origin_time_of_day_ns=origin_tod_ns, day_prefix=day_prefix, revision=revision, participating=participating,
         timestamp_header=timestamp_header(kind, zone=plan_zone, elapsed_reason=elapsed_reason, day_prefix=day_prefix),
-        headers=_headers_for(spec, units), recordings=_recording_facts(spec.columns, active_of), filename=_file_name(spec, first_text, kind))
+        headers=_headers_for(spec, units, qualifiers), recordings=_recording_facts(spec.columns, active_of), filename=_file_name(spec, first_text, kind),
+        calculated=facts, calculated_context=calculated_context)
 
 
 # ---- chunk sources (the existing retrieval services, one bounded window at a time) -------------------------------------------------
@@ -429,6 +547,17 @@ def _chunk_rows(column_count: int) -> int:
 
 def _blocks(columns: tuple[ExportColumnSpec, ...]) -> list[tuple[ExportColumnSpec, ...]]:
     return [columns[i:i + TABLE_WINDOW_MAX_CHANNELS] for i in range(0, len(columns), TABLE_WINDOW_MAX_CHANNELS)]
+
+
+def _expected_revisions(plan: ExportPlan) -> dict[int, str]:
+    return {fact.column_index: fact.revision for fact in plan.calculated}
+
+
+def _check_calculated(block, results) -> None:
+    """Every calculated column of a block must still be the admitted result: an unavailable, stale or changed one invalidates the export (nothing partial)."""
+    for column, result in zip(block, results):
+        if column.kind == "calculated" and result.availability != AVAILABLE:
+            raise TableExportInvalidatedError("A calculated result changed or became unavailable while the export was being generated; no file was produced.")
 
 
 def _merge_blocks(parts: list[tuple[list[int], list[tuple[str, list, list]]]]) -> ExportChunk:
@@ -455,11 +584,16 @@ def iter_independent_chunks(plan: ExportPlan, registry: WorkspaceRegistry, befor
             raise TableExportInvalidatedError("The recording was removed while the export was being generated; no file was produced.")
         limit = min(rows_per, plan.row_end - offset)
         parts = []
+        expected = _expected_revisions(plan)
+        position = 0
         for block in blocks:
-            result = fetch_table_window(active, channels=[TableSignalRequest(kind=c.kind, name=c.name) for c in block], offset=offset, limit=limit,
-                                        include_timestamps=True)
+            requests = [TableSignalRequest(kind=c.kind, name=c.name, calculated_channel_id=c.calculated_channel_id,
+                                           expected_result_revision=expected.get(position + i)) for i, c in enumerate(block)]
+            position += len(block)
+            result = fetch_table_window(active, channels=requests, offset=offset, limit=limit, include_timestamps=True, calculated=plan.calculated_context)
             if result.time.time_reference_revision != plan.revision or result.total_row_count != plan.total_rows:
                 raise TableExportInvalidatedError("The recording's timing changed while the export was being generated; no file was produced.")
+            _check_calculated(block, result.columns)
             parts.append((result.elapsed_ns or [], [(c.kind, c.values, c.exceptions) for c in result.columns]))
         yield _merge_blocks(parts)
         offset += limit
@@ -479,12 +613,17 @@ def iter_synchronised_chunks(plan: ExportPlan, registry: WorkspaceRegistry, runt
                 evaluation = evaluate(spec.workspace_id, spec.group_id, list(spec.participant_ids), registry, runtime.limits, epoch=runtime.cache.epoch(spec.workspace_id))
                 check_revision(evaluation, plan.revision)
                 parts = []
+                expected = _expected_revisions(plan)
+                position = 0
                 for block in blocks:
+                    requests = [SyncColumnRequest(c.source_id, c.kind, c.name, c.calculated_channel_id, expected.get(position + i)) for i, c in enumerate(block)]
+                    position += len(block)
                     result = fetch_window(
-                        evaluation, runtime, columns=[SyncColumnRequest(c.source_id, c.kind, c.name) for c in block], offset=offset, limit=limit,
-                        include_timestamps=True, include_native_indices=False, expected_revision=plan.revision)
+                        evaluation, runtime, columns=requests, offset=offset, limit=limit,
+                        include_timestamps=True, include_native_indices=False, expected_revision=plan.revision, calculated=plan.calculated_context)
                     if result.timeline.rows != plan.total_rows:
                         raise TableExportInvalidatedError("The synchronised table changed while the export was being generated; no file was produced.")
+                    _check_calculated(block, result.columns)
                     parts.append((result.elapsed_ns or [], [(c.kind, c.values, c.exceptions) for c in result.columns]))
                 break
             except TableSyncBusyError as exc:                # the cache is momentarily in use: wait and retry the same window, a bounded number of times
@@ -637,6 +776,13 @@ def info_rows(plan: ExportPlan, application_version: str, generated_at: datetime
                                            f" | time basis: {recording.time_basis or 'not stated'}"))
     for index, (column, header) in enumerate(zip(spec.columns, plan.headers), start=1):
         rows.append((f"Column {index}", f"{header} | channel: {clean_label(column.name, 120)} | type: {column.kind}"))
+    for fact in plan.calculated:
+        number = fact.column_index + 1
+        rows.append((f"Calculated column {number}", f"{plan.headers[fact.column_index]} | channel: {fact.name} | calculation: {fact.operation} | unit: {fact.unit or 'none'}"
+                                                  f" | reference recording: {fact.reference}"))
+        rows.append((f"Calculated column {number} inputs", "; ".join(fact.inputs) or "not stated"))
+        rows.append((f"Calculated column {number} parameters", "; ".join(fact.parameters) or "none"))
+        rows.append((f"Calculated column {number} result", f"revision {fact.revision} | validity: {fact.provenance}"))
     rows.extend([
         ("Blank cell", "No native sample exists at that timestamp (synchronised tables). A recorded zero is written as 0; a missing sample is never zero."),
         ("Non-finite values", "NaN, Inf and -Inf are text cells; N/A marks a value whose classification is unknown."),

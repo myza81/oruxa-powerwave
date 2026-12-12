@@ -30,7 +30,9 @@ from app.services.errors import (
     TableGroupParticipantInvalidError,
     TableGroupRevisionChangedError,
     DuplicateTableChannelError,
+    UnsupportedTableSignalError,
 )
+from app.services.table_calculated import AVAILABLE, CalculatedReadContext, resolve_calculated_column
 from app.services.table_data_service import (
     STATE_MISSING,
     STATE_NAN,
@@ -70,6 +72,9 @@ class SyncColumnRequest:
     source_id: str
     kind: str
     name: str
+    #: S8: a `calculated` column belongs to its reference recording (`source_id`) and is identified by the calculated channel's id.
+    calculated_channel_id: str | None = None
+    expected_result_revision: str | None = None
 
 
 @dataclass(slots=True)
@@ -80,6 +85,13 @@ class SyncColumnData:
     unit: str | None
     values: list
     exceptions: list[tuple[int, str]] = field(default_factory=list)
+    #: S8, calculated columns only (a raw column is always `available`). A `stale` or `unavailable` result carries NO values.
+    availability: str = "available"
+    reason: str | None = None
+    message: str | None = None
+    calculated_channel_id: str | None = None
+    result_revision: str | None = None
+    qualifier: str | None = None
 
 
 @dataclass(slots=True)
@@ -366,6 +378,7 @@ def _sync_column(column: SyncColumnRequest, kind: str, unit: str | None, samples
 def fetch_window(
     evaluation: Evaluation, runtime: TableSyncRuntime, *, columns: list[SyncColumnRequest], offset: int, limit: int,
     include_timestamps: bool = True, include_native_indices: bool = True, include_row_ids: bool = False, expected_revision: str | None = None,
+    calculated: CalculatedReadContext | None = None,
 ) -> SyncWindowResult:
     """Union rows [offset, offset + limit) of the requested columns. An offset at or beyond the last row is an empty window, as in S3."""
     if offset < 0:
@@ -378,7 +391,7 @@ def fetch_window(
         raise InvalidTableWindowError(f"The request covers more than {TABLE_WINDOW_MAX_CELLS} cells; request fewer rows or channels.")
     seen: set[tuple[str, str, str]] = set()
     for column in columns:
-        identity = (column.source_id, column.kind, column.name)
+        identity = (column.source_id, column.kind, (column.calculated_channel_id or "") if column.kind == "calculated" else column.name)
         if identity in seen:
             raise DuplicateTableChannelError(f"Channel '{column.name}' ({column.kind}) of one recording was requested more than once.")
         seen.add(identity)
@@ -387,18 +400,46 @@ def fetch_window(
     check_revision(evaluation, expected_revision)
     require_eligible(evaluation)
     resolved = []
-    for column in columns:
-        kind, unit = _resolve_signal(evaluation.members[column.source_id].active, TableSignalRequest(kind=column.kind, name=column.name))
-        frame = evaluation.members[column.source_id].active.record.waveform_data
+    unusable: dict[int, SyncColumnData] = {}
+    participants = frozenset(evaluation.participant_ids)
+    memo: dict = {}
+    for position_in_request, column in enumerate(columns):
+        active = evaluation.members[column.source_id].active
+        frame = active.record.waveform_data
+        if column.kind == "calculated":
+            if calculated is None:
+                raise UnsupportedTableSignalError(f"Calculated channel '{column.name}' cannot be shown in this table: no calculated-channel context is available.")
+            resolution = resolve_calculated_column(
+                calculated, calculated_channel_id=column.calculated_channel_id or "", reference_source_id=column.source_id,
+                native_time=frame["time"].to_numpy(), participants=participants, expected_revision=column.expected_result_revision, memo=memo,
+            )
+            if resolution.state != AVAILABLE:
+                unusable[position_in_request] = SyncColumnData(
+                    column.source_id, "calculated", column.name, None, [], [], resolution.state, resolution.reason, resolution.message,
+                    resolution.channel_id, resolution.revision, None)
+                continue
+            resolved.append((column, "calculated", resolution.channel.unit, np.asarray(resolution.channel.values), resolution))
+            continue
+        kind, unit = _resolve_signal(active, TableSignalRequest(kind=column.kind, name=column.name))
         if column.name not in frame.columns:
             raise InvalidTableWindowError(f"The recording holds no sample column for channel '{column.name}'.")
-        resolved.append((column, kind, unit, frame[column.name].to_numpy()))
+        resolved.append((column, kind, unit, frame[column.name].to_numpy(), None))
 
     with acquire_index(evaluation, runtime) as lease:
         timeline = _timeline(evaluation, lease)
         rows = lease.index.window(min(offset, lease.index.rows), limit)
         position = {sid: i for i, sid in enumerate(evaluation.participant_ids)}
-        data = [_sync_column(column, kind, unit, samples, rows.native[position[column.source_id]]) for column, kind, unit, samples in resolved]
+        data = []
+        gathered = iter(resolved)
+        for position_in_request in range(len(columns)):
+            if position_in_request in unusable:
+                data.append(unusable[position_in_request])
+                continue
+            column, kind, unit, samples, resolution = next(gathered)
+            one = _sync_column(column, kind, unit, samples, rows.native[position[column.source_id]])
+            if resolution is not None:
+                one.calculated_channel_id, one.result_revision, one.qualifier = resolution.channel_id, resolution.revision, resolution.qualifier
+            data.append(one)
         keys = rows.keys.tolist()
         origin_ns = evaluation.origin_ns
         return SyncWindowResult(

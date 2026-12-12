@@ -48,8 +48,12 @@ def test_the_independent_transport_is_unchanged() -> None:
     assert '"/table-window"' in code
     body = code[code.index("function wwTpDataBody(store, job)") :]
     independent = body[: body.index("return {\n        participant_ids")]
-    for field in ("channels: job.columns.map((column) => ({ kind: column.kind, name: column.name }))", "offset: job.chunk * WW_TP_DATA_CHUNK_ROWS", "limit: WW_TP_DATA_CHUNK_ROWS", "include_timestamps: job.withTime"):
+    # S8: the column reference is built by `wwTpDataSignalRef`; for a RAW column it is exactly the S3 shape, and only a calculated column (identified by its id) differs
+    for field in ("channels: job.columns.map((column) => wwTpDataSignalRef(column))", "offset: job.chunk * WW_TP_DATA_CHUNK_ROWS", "limit: WW_TP_DATA_CHUNK_ROWS", "include_timestamps: job.withTime"):
         assert field in independent, field
+    reference = code[code.index("function wwTpDataSignalRef(column)") :]
+    reference = reference[: reference.index("\n}\n")]
+    assert ": { kind: column.kind, name: column.name };" in reference and "calculated_channel_id: column.calculatedChannelId" in reference
     assert "expected_group_revision" not in independent and "participant_ids" not in independent
 
 

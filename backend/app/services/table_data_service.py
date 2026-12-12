@@ -44,6 +44,7 @@ import numpy as np
 
 from app.domain.source import ActiveSource
 from app.domain.time_reference import effective_timing_reference, source_timestamp_utc
+from app.services.table_calculated import AVAILABLE, CalculatedReadContext, resolve_calculated_column
 from app.services.errors import (
     ChannelNotAnalogError,
     ChannelNotDigitalError,
@@ -85,6 +86,10 @@ SignalKind = Literal["analog", "digital", "calculated"]
 class TableSignalRequest:
     kind: str
     name: str
+    #: A `calculated` column is identified by the calculated channel's id (names are not unique keys and never identify a result); `name` is informational.
+    calculated_channel_id: str | None = None
+    #: The result revision the caller expects (optional): a different current revision answers the column as unavailable, never with other values.
+    expected_result_revision: str | None = None
 
 
 @dataclass(slots=True)
@@ -94,6 +99,13 @@ class TableColumnData:
     unit: str | None
     values: list
     exceptions: list[tuple[int, str]] = field(default_factory=list)
+    #: S8, calculated columns only. `availability` is `available` for every raw column; a `stale` or `unavailable` result carries NO values.
+    availability: str = "available"
+    reason: str | None = None
+    message: str | None = None
+    calculated_channel_id: str | None = None
+    result_revision: str | None = None
+    qualifier: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,11 +267,11 @@ def build_time_info(active: ActiveSource) -> TableTimeInfo:
 
 
 def _resolve_signal(active: ActiveSource, request: TableSignalRequest) -> tuple[str, str | None]:
-    """-> (kind, unit). Only a raw analog or digital channel of THIS recording can be retrieved; the key is the channel's own name inside
-    this recording (the recording is identified by the URL), never a displayed or renamed name."""
+    """-> (kind, unit). A raw analog or digital channel of THIS recording is keyed by the channel's own name inside this recording (the recording is
+    identified by the URL), never a displayed or renamed name. A calculated column is resolved separately, by its id (`_calculated_column`)."""
     if request.kind == "calculated":
         raise UnsupportedTableSignalError(
-            f"Calculated channel '{request.name}' cannot be shown in the Table yet; only raw analog and digital channels are available."
+            f"Calculated channel '{request.name}' cannot be shown in this table: no calculated-channel context is available."
         )
     analog = {ch.name: ch for ch in active.metadata.analog_channels}
     digital = {ch.name: ch for ch in active.metadata.digital_channels}
@@ -296,6 +308,29 @@ def _column_data(kind: str, name: str, unit: str | None, window: np.ndarray) -> 
     return TableColumnData(kind, name, unit, values, exceptions)
 
 
+def _calculated_column(
+    ctx: CalculatedReadContext, active: ActiveSource, request: TableSignalRequest, native_time: np.ndarray, start: int, stop: int, memo: dict,
+) -> TableColumnData:
+    """One calculated column of this recording's table: the retained result's own slice (no recalculation), or an explicit state without values."""
+    if not request.calculated_channel_id:
+        raise InvalidTableWindowError(f"Calculated column '{request.name}' needs its calculated_channel_id.")
+    resolution = resolve_calculated_column(
+        ctx, calculated_channel_id=request.calculated_channel_id, reference_source_id=active.metadata.source_id, native_time=native_time,
+        expected_revision=request.expected_result_revision, memo=memo,
+    )
+    if resolution.state != AVAILABLE:
+        return TableColumnData(
+            "calculated", request.name, None, [], [], resolution.state, resolution.reason, resolution.message, resolution.channel_id,
+            resolution.revision, None,
+        )
+    channel = resolution.channel
+    data = _column_data("calculated", request.name, channel.unit, np.asarray(channel.values)[start:stop])
+    data.calculated_channel_id = resolution.channel_id
+    data.result_revision = resolution.revision
+    data.qualifier = resolution.qualifier
+    return data
+
+
 def fetch_table_window(
     active: ActiveSource,
     *,
@@ -303,6 +338,7 @@ def fetch_table_window(
     offset: int,
     limit: int,
     include_timestamps: bool = True,
+    calculated: CalculatedReadContext | None = None,
 ) -> TableWindowResult:
     """`waveform_data.iloc[offset:offset+limit]` of the requested channels only, plus (optionally) the native timestamps of those rows.
 
@@ -321,11 +357,14 @@ def fetch_table_window(
         )
     seen: set[tuple[str, str]] = set()
     for request in channels:
-        identity = (request.kind, request.name)
+        identity = (request.kind, request.calculated_channel_id or "") if request.kind == "calculated" else (request.kind, request.name)
         if identity in seen:
             raise DuplicateTableChannelError(f"Channel '{request.name}' ({request.kind}) was requested more than once.")
         seen.add(identity)
-    resolved = [(request, *_resolve_signal(active, request)) for request in channels]
+    resolved = [
+        (request, "calculated", None) if request.kind == "calculated" and calculated is not None else (request, *_resolve_signal(active, request))
+        for request in channels
+    ]
 
     frame = active.record.waveform_data
     time_info = build_time_info(active)
@@ -338,7 +377,12 @@ def fetch_table_window(
         elapsed_ns = _elapsed_ns_array(frame["time"].to_numpy()[start:stop]).tolist()
 
     columns: list[TableColumnData] = []
+    memo: dict = {}
+    native_time = frame["time"].to_numpy() if calculated is not None and any(r.kind == "calculated" for r in channels) else None
     for request, kind, unit in resolved:
+        if kind == "calculated":
+            columns.append(_calculated_column(calculated, active, request, native_time, start, stop, memo))
+            continue
         if request.name not in frame.columns:
             raise ChannelNotFoundError(f"The recording holds no sample column for channel '{request.name}'.")
         columns.append(_column_data(kind, request.name, unit, frame[request.name].to_numpy()[start:stop]))

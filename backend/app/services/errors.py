@@ -1625,6 +1625,13 @@ class TableExportUnsupportedColumnError(TableExportError):
     code = "table_export_unsupported_column"
 
 
+class TableExportCalculatedUnavailableError(TableExportError):
+    """A selected calculated column has no result that may be exported (S8-O5): it is pending, failed or incompatible (unavailable), or stale. The whole export is
+    refused: a column is never silently omitted and an unavailable or stale result is never written as numbers."""
+
+    code = "table_export_calculated_unavailable"
+
+
 class TableExportFormatLimitError(TableExportError):
     """The table does not fit one XLSX worksheet (1,048,576 rows including the header, 16,384 columns including Timestamp). Never truncated or split."""
 
