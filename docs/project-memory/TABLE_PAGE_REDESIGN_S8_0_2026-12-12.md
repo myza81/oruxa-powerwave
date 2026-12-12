@@ -9,11 +9,11 @@ Labels: **[FACT]** read in the code of the baseline below; **[PROPOSAL]** a desi
 | Item | Value |
 |---|---|
 | Branch / worktree | `feature/table-s8-calculated-channels` — the `oruxa-powerwave-table-s8` worktree (a sibling of the main checkout) |
-| Assessment baseline | `096cdef677af6e6f0bdfc4b3c1f80dcf1af7fdff` — the latest coherent, committed S7 candidate (S7-1 to S7-5, record, Amendments 24–25) |
-| Ancestry | descends from the deployed S6 UAT candidate `3bd5ab0` through 10 commits; **it contains `bf15096` (the S7-0 commit that carries a workstation path): this branch is not a publication candidate until that history is sanitised (DEC-222 gate)** |
-| Production trees | `backend/app` `862b0c010d63f185ba88b83acd4044db009972a0` (unchanged since the deployed S6 candidate), whole `backend` `2fa8690b8858bd10a827cb36a415b12b80440407`, `frontend` `5509e6f9b322d7f83bbdb146bf2c5026c7723527` |
-| Not included | the S7 worktree's uncommitted file (`table-s7-lifecycle.spec.js`); the S6 UAT-004 correction (`a098c12`, unaccepted); IC01 / IC03 / `feature/calculated-channels-ui-redesign` (separate, unmerged lines) |
-| Isolation | the S7 worktree and its running validation were not modified; `main`, PROD, the UAT branches and every unrelated worktree untouched; nothing pushed |
+| Assessment baseline | the **sanitised** S7 tip `3ef2932d7b2214715089a811a37620355aeaa971` (S7-1 to S7-5, the accepted S6 UAT-004 correction, the Loading-race correction, the S7 closure records). The assessment itself was first made on the pre-sanitisation candidate `096cdef`; after the owner's closure instruction the S8 commit was **rebased onto the sanitised tip** (the only conflicts were the documentation anchors, both amendments kept), so the unsanitised ancestry is no longer in this branch |
+| Ancestry | descends from the published S6 UAT candidate `3bd5ab0` through the sanitised S7 line; **it does not contain `bf15096`** (the S7-0 commit that carried a workstation path); the DEC-222 rescan of `origin/uat/dev-table-s6-uat-20261212..HEAD` for the S7 line is clean |
+| Production trees (the baseline, unchanged by S8-0) | `backend/app` `862b0c010d63f185ba88b83acd4044db009972a0`, whole `backend` `2c36c8045bc800601b459991e29daabffe3e52ac`, `frontend` `cd5b8e7041aae009435f82957df0011e06f2876a` |
+| Not included | any uncommitted S7 change; IC01 / IC03 / `feature/calculated-channels-ui-redesign` (separate, unmerged lines) |
+| Isolation | the S7 worktree was not modified for S8; `main`, PROD, the UAT branches and every unrelated worktree untouched; nothing pushed |
 
 Reconciliation with the final accepted S7 baseline is a merge of that baseline into this branch before any production work (S7 changes `table-grid.js`, `table-data.js`, `table-column*.js`, `table-clipboard.js`; S8 will touch the same files in other regions).
 
