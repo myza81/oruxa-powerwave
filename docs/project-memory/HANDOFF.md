@@ -12,6 +12,12 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign — S7 COMPLETE, OWNER UAT ACCEPTED; UAT-001 cosmetic correction local (2026-12-12)
+
+[DECISION] ([DEC-221 Amendment 31](DECISIONS.md)) The owner accepted S7 on DEV `09e1967`. DEV deployment and rollback reference (`uat/dev-table-s6-uat-20261212` at `3bd5ab0`) preserved. Limitations stand (Excel timestamp interpretation, headed Safari, screen readers, clipboard permission prompts, no universal wall-clock parity).
+[DONE] S7 UAT-001: the active cell is outlined only when the selection is one cell (`ww-tp-sel-single`; one CSS rule, two lines in `table-grid.js`); selection state, keyboard and clipboard untouched; targeted spec red before / green after; local on `feature/table-s7-interactions-20261212`, not deployed. Record: [S7 record section 15](TABLE_PAGE_REDESIGN_S7_2026-12-12.md).
+[NEXT] Accumulate further S7 UAT findings with it before any S7 republication; the S8 integration candidate already carries it. Not authorised: S9, S8 publication.
+
 ## Table Page Redesign — S7-1 to S7-5 implemented and validated locally (2026-12-12)
 
 [DECISION] ([DEC-221 Amendment 24](DECISIONS.md), [Amendment 25](DECISIONS.md)) O-1 to O-12 approved; S7-1 to S7-5 authorised as one phase; the S6-UAT hold lifted; the delegated choices (16 MiB payload, 250,000 cells, separate modules, Alt+Shift chords, 48-column overscan cap, 4 px threshold, Go to Time keeps the selection) accepted. Not a statement that S6 UAT-004 or S6 final UAT passed.

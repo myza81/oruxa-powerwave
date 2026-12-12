@@ -30467,6 +30467,14 @@ Source: owner instruction of 2026-12-12 ("Workstream C — S8 Calculated-Channel
 - **`[DELEGATED]`** Recorded in the S8 record §5 (result revision format, per-column answers, `pending` wired but unreachable, `stale` = NF-3E staleness, the id-less safety net, the shared-renderer context flag, no persistent cache).
 - **Stop conditions not reached.** No change to calculation mathematics, no new time-axis authority, no Table interpolation, no relaxed eligibility, no new endpoint beyond the additive request kinds, no new infrastructure, no change to S6 security or download semantics or to the clipboard limits. **One item needs owner approval if wanted:** a revision-bound timing-validation cache (record §7). Nothing is pushed or deployed; S9 is not started; whole-row and whole-column selection stay deferred.
 
+### Amendment 31 (2026-12-12, S7 owner UAT accepted) - S7 COMPLETE - OWNER UAT ACCEPTED; S7 UAT-001 registered and corrected locally
+
+Source: owner instruction of 2026-12-12 (S7 owner UAT passes on `09e1967`; S7 UAT-001 registered and to be implemented). Record: [TABLE_PAGE_REDESIGN_S7_2026-12-12.md](TABLE_PAGE_REDESIGN_S7_2026-12-12.md) section 15. (Numbered 31 because 29 and 30 are reserved on the calibration and S8 lines.)
+
+- **`[DECISION]`** S7 is recorded **COMPLETE - OWNER UAT ACCEPTED** on the DEV candidate `09e19671837ff0f0e4b2c4e7b681e2f9377bb7b6`. The DEV deployment and the rollback reference (`uat/dev-table-s6-uat-20261212` at `3bd5ab0`) are preserved. Acceptance does **not** mean that every outstanding browser, accessibility or infrastructure verification has been performed; all previously documented technical limitations are retained.
+- **`[DECISION]`** **S7 UAT-001** (cosmetic): a one-cell selection keeps its individual outline; a rectangle of two or more cells shows only the continuous outer border and the uniform tint; the active cell's outline is suppressed visually only, with the selection model, anchor, active cell, keyboard navigation, clipboard and virtualised selection unchanged. Implemented locally (`ww-tp-sel-single` class, one CSS rule); validated by targeted tests on Chromium, Firefox and WebKit; accumulated with later S7 UAT findings, **not** redeployed independently; carried into the S8 integration candidate.
+- **`[DECISION]`** Not authorised by this amendment: S9, publication of S8, merging to `main`, PROD.
+
 ## DEC-222 — Publication confidentiality: owner recordings and recording-derived evidence are private by default
 
 Date: 2026-12-06. Status: **Approved** (owner, 2026-12-06, in the publication approval of the Table Page Redesign S0–S3 branch). Supersedes nothing; applies to everything published from this repository from now on.

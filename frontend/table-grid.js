@@ -661,6 +661,8 @@ function wwTpGridSelClasses(sel, native, c) {
     if (c === sel.c0) cls += " ww-tp-sel-l";
     if (c === sel.c1) cls += " ww-tp-sel-r";
     if (native === sel.activeRow && c === sel.activeCol) cls += " ww-tp-sel-active";
+    // S7 UAT-001: the rectangle of ONE cell is that cell; only then does the active cell's own outline show (a larger rectangle has one outer border).
+    if (sel.r0 === sel.r1 && sel.c0 === sel.c1) cls += " ww-tp-sel-single";
     return cls;
 }
 
