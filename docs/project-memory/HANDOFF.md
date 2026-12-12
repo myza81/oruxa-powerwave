@@ -23,6 +23,14 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign — S8-0 readiness assessment (2026-12-12)
+
+[DECISION] ([DEC-221 Amendment 26](DECISIONS.md)) Assessment only; no S8 production code. Worktree `oruxa-powerwave-table-s8` (a sibling of the main checkout), branch `feature/table-s8-calculated-channels`, from the committed S7 candidate `096cdef` (it contains the S7-0 commit `bf15096` with a workstation path: **not a publication candidate** until sanitised).
+[DONE] The assessment [TABLE_PAGE_REDESIGN_S8_0_2026-12-12.md](TABLE_PAGE_REDESIGN_S8_0_2026-12-12.md): the engine inventory, the time-axis matrix (every family keeps the reference recording's sample axis), ownership, the synchronisation and retrieval proposal (additive `calculated` kind, per-column unavailable and result revision, no new endpoint or cache), export and S7 compatibility, sidebar options, the lifecycle table, the risks, the owner decisions S8-O1 to S8-O10 and the proposed slices S8-1 to S8-5.
+[NEXT] The owner's decisions. Do not start S8 production work, S9, a push, a merge or a deployment; reconcile with the final accepted S7 baseline (and IC01 / IC03) before implementation.
+
+---
+
 ## Table Page Redesign — S6 accepted COMPLETE (2026-12-12): deny-list relocated, `origin/main` findings classified, conditional DEV publication
 
 [DECISION] ([DEC-221 Amendment 22](DECISIONS.md)) S6 is COMPLETE at `6a43e21` (trees `backend/app` `862b0c01…`, `frontend` `7cd3532f…`); the four closure changes are accepted; the limitations are retained (the storage check is not a strict quota). [DONE] The DEC-222 deny-list was copied to a durable private directory outside all repositories (SHA-256 verified identical); locate it with `--denylist` or `PUBLICATION_SCAN_DENYLIST`; the scan tool exits 2 on a missing, unreadable or empty list. [DONE] The 172 `origin/main` items are all already published (84 of the 97 commits are on remote refs; the 13 proposed commits add no term that is not already in a remote tree): [PUBLICATION_CONFIDENTIALITY.md](PUBLICATION_CONFIDENTIALITY.md) §7. The main-integration confidentiality review stays an open gate.
