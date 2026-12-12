@@ -6,7 +6,7 @@ const path = require("path");
 const vm = require("vm");
 
 const root = path.resolve(__dirname, "..", "..", "..");
-const { checkVectors } = require(path.join(root, "browser-tests", "support", "copy_timestamp_check.js"));
+const { checkVectors, checkInstantParity } = require(path.join(root, "browser-tests", "support", "copy_timestamp_check.js"));
 const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, "table_copy_timestamp_vectors.json"), "utf8"));
 
 let zone = "Asia/Kuala_Lumpur";
@@ -22,5 +22,6 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, "frontend", "table-format.js"), "utf8"), sandbox);
 const result = vm.runInContext(`(${checkVectors.toString()})(vectors, setZone)`, sandbox);
-console.log(JSON.stringify({ compared: result.compared, failures: result.failures }));
-process.exit(result.failures.length === 0 && result.compared > 1000 ? 0 : 1);
+const instants = vm.runInContext(`(${checkInstantParity.toString()})(setZone)`, sandbox);
+console.log(JSON.stringify({ compared: result.compared, failures: result.failures, instantsCompared: instants.compared, instantFailures: instants.failures }));
+process.exit(result.failures.length === 0 && result.compared > 1000 && instants.failures.length === 0 && instants.compared > 5000 ? 0 : 1);

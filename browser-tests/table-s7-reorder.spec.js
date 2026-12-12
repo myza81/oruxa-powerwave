@@ -348,3 +348,97 @@ test.describe("S7-3 export order", () => {
     expect(posts[0].columns.map((c) => c.name)).toEqual(NAMES);
   });
 });
+
+// ---- the S6 XLSX follows the logical order too (closure of the S7 review) --------------------------------------------------------------------
+const { spawnSync } = require("child_process");
+const PYTHON = process.env.PW_PYTHON || "python3";
+async function xlsxOf(download) {
+  const path = require("os").tmpdir() + "/s7-" + Date.now() + "-" + Math.random().toString(16).slice(2) + ".xlsx";
+  await download.saveAs(path);                                                              // openpyxl reads by extension
+  const script = "import sys,json,openpyxl\nwb=openpyxl.load_workbook(sys.argv[1])\nt=wb['Table']\nprint(json.dumps({'sheets':wb.sheetnames,'rows':t.max_row,'cols':t.max_column,'head':[c.value for c in t[1]],'first':[c.value for c in t[2]]}))";
+  const done = spawnSync(PYTHON, ["-c", script, path], { encoding: "utf8" });
+  expect(done.status, done.stderr).toBe(0);
+  fs.unlinkSync(path);
+  return JSON.parse(done.stdout);
+}
+async function exportXlsx(page, index = 0) {
+  await openExport(page, index);
+  await popover(page, index).locator('input[data-role="export-format"][value="xlsx"]').check();
+  const downloading = page.waitForEvent("download");
+  await popover(page, index).locator('[data-action="export-go"]').click();
+  return downloading;
+}
+const labelOf = (header) => String(header).split(" (")[0];
+
+test.describe("S7-3 export order (XLSX)", () => {
+  test("an independent wide table exports an XLSX in the user's order, including channels outside the rendered window; the cell values belong to their own headers", async ({ page }) => {
+    const channels = await openWide(page);
+    await settled(page);
+    await page.evaluate(() => {
+      const t = wwTpSelTables()[0];
+      const scope = "rec:" + t.id;
+      let keys = wwTpGridLogicalColumns(t.id).map((c) => c.key);
+      keys = wwTpColMove(scope, keys, t.keys[33], 0);
+      keys = wwTpColMove(scope, keys, t.keys[0], 39);
+      wwTpWsRender();
+    });
+    const expected = ["CH33", ...NAMES.filter((n) => n !== "CH33" && n !== "CH00"), "CH00"];
+    await expect.poll(() => orderOf(page)).toEqual(expected);
+    const sheet = await xlsxOf(await exportXlsx(page));
+    expect(sheet.sheets).toContain("Table");
+    expect(String(sheet.head[0])).toMatch(/^Timestamp/);                                       // the Timestamp column stays first
+    expect(sheet.head.slice(1).map(labelOf)).toEqual(expected);
+    const byName = new Map(channels.map((c) => [c.name, c]));
+    expected.forEach((name, i) => expect(Number(sheet.first[i + 1]), name).toBeCloseTo(sineValue(byName.get(name), 0), 6));   // the first data row is row 0
+  });
+
+  test("a synchronised table exports an XLSX in the group's arranged order, each header keeping its recording, blank cells where a recording has no sample", async ({ page }) => {
+    await H.openTable(page, [A, B]);
+    await S.activateChannels(page, ["V1", "I1"], 0);
+    await S.activateChannels(page, ["V1", "I1"], 1);
+    await H.waitLoaded(page, 0);
+    await H.waitLoaded(page, 1);
+    await S.syncBtn(page).click();
+    await expect(S.syncTable(page)).toHaveAttribute("data-state", "ready");
+    const syncId = await S.syncTable(page).getAttribute("data-table-id");
+    await page.evaluate((id) => {
+      const scope = wwTpColScopeOf(id);
+      const cols = wwTpGridLogicalColumns(id);
+      wwTpColMove(scope, cols.map((c) => c.key), cols[3].key, 0);                              // the second recording's I1 first
+      wwTpWsRender();
+    }, syncId);
+    await expect.poll(() => page.evaluate((id) => wwTpGridLogicalColumns(id).map((c) => c.name), syncId)).toEqual(["I1", "V1", "I1", "V1"]);
+    const sheet = await xlsxOf(await exportXlsx(page, 0));
+    expect(sheet.head.slice(1).map(labelOf)).toEqual(["I1", "V1", "I1", "V1"]);
+    expect(sheet.head.slice(1).map((h) => String(h).split("\u2014 ")[1])).toEqual(["STN_B", "STN_A", "STN_A", "STN_B"]);   // the recording identity travels with each column
+    const union = S.unionAB();
+    expect(sheet.first[1], "recording B has no native sample at the first union row").toBe(null);
+    expect(Number(sheet.first[3]), "recording A's I1").toBeCloseTo(S.sine(union[0].a, 1000, 50, 50), 9);
+  });
+
+  test("an XLSX being generated keeps the column order of its own request, whatever is rearranged afterwards", async ({ page }) => {
+    await openWide(page);
+    await settled(page);
+    let release;
+    const hold = new Promise((resolve) => { release = resolve; });
+    let holding = true;
+    await page.route("**/table-exports/*", async (route) => {
+      if (route.request().method() === "GET" && holding) await hold;
+      return route.continue();
+    });
+    const posts = [];
+    page.on("request", (request) => { if (/\/table-exports$/.test(new URL(request.url()).pathname) && request.method() === "POST") posts.push(request.postDataJSON()); });
+    await openExport(page);
+    await popover(page).locator('input[data-role="export-format"][value="xlsx"]').check();
+    const downloading = page.waitForEvent("download");
+    await popover(page).locator('[data-action="export-go"]').click();
+    await expect.poll(() => posts.length).toBe(1);
+    await page.evaluate(() => { const t = wwTpSelTables()[0]; wwTpColMove("rec:" + t.id, wwTpGridLogicalColumns(t.id).map((c) => c.key), t.keys[10], 0); wwTpWsRender(); });
+    await expect.poll(async () => (await orderOf(page))[0]).toBe("CH10");
+    holding = false;
+    release();
+    const sheet = await xlsxOf(await downloading);
+    expect(sheet.head.slice(1).map(labelOf)).toEqual(NAMES);                                  // the order of the request, not the current one
+    expect(posts[0].columns.map((c) => c.name)).toEqual(NAMES);
+  });
+});

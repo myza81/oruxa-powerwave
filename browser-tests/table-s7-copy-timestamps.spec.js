@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("./support/test");
-const { checkVectors } = require("./support/copy_timestamp_check");
+const { checkVectors, checkInstantParity } = require("./support/copy_timestamp_check");
 
 const VECTORS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "backend", "tests", "data", "table_copy_timestamp_vectors.json"), "utf8"));
 
@@ -36,4 +36,29 @@ test("a key that needs more fraction digits than the recording declares is refus
   });
   expect(out.ok).toBe("2026-03-06T09:05:00.001+08:00");
   expect(out.refused).toBe(true);
+});
+
+test("every copied timestamp denotes exactly the instant it was made from, in every engine's own time-zone database (instant parity; Africa/Casablanca included)", async ({ page, browserName }) => {
+  await page.goto("/index.html");
+  const result = await page.evaluate(({ source }) => {
+    const check = (0, eval)("(" + source + ")");
+    window.POWERWAVE_CONFIG = window.POWERWAVE_CONFIG || {};
+    return check((zone) => { window.POWERWAVE_CONFIG.displayTimezone = zone; });
+  }, { source: checkInstantParity.toString() });
+  expect(result.compared, `${browserName}: compared`).toBeGreaterThan(5000);
+  expect(result.failures, `${browserName}: every text encodes its own instant`).toEqual([]);
+});
+
+test("a display time zone this browser does not know is refused, never replaced by another zone or by UTC", async ({ page }) => {
+  await page.goto("/index.html");
+  const out = await page.evaluate(() => {
+    window.POWERWAVE_CONFIG = window.POWERWAVE_CONFIG || {};
+    window.POWERWAVE_CONFIG.displayTimezone = "Mars/Olympus_Mons";
+    const meta = { kind: "absolute", origin_epoch_s: 1772759100, origin_frac_ns: 0, fraction_digits_exact: 3 };
+    try { wwTpFmtCanonicalTimeline(meta, false)(0); return { threw: false }; } catch (error) { return { threw: true, name: error.name, mapped: wwTpClipExplain(error) }; }
+  });
+  expect(out.threw).toBe(true);
+  expect(out.name).toBe("RangeError");
+  expect(out.mapped).toMatch(/time zone/i);
+  expect(out.mapped).toMatch(/not supported by this browser/i);
 });

@@ -247,6 +247,15 @@ async function wwTpClipGatherMissing(plan, job, state, progress) {
     if (signal.aborted) throw new WwTpClipFailure("Copy cancelled.", "cancelled");
 }
 
+// A timestamp that cannot be written exactly is REFUSED with a plain reason; it is never written with another zone, with UTC or truncated.
+//   * the recording needs more fraction digits than it declares (never truncated);
+//   * the display time zone is not one this browser's Intl knows (a RangeError from the shared wall-clock formatter): the copy stops, nothing is written.
+function wwTpClipExplain(error) {
+    if (error instanceof WwTpFmtPrecisionError) return "A timestamp in the selection cannot be copied exactly.";
+    if (error instanceof RangeError) return "The display time zone is not supported by this browser, so timestamps cannot be copied exactly. Nothing was copied.";
+    return null;
+}
+
 function wwTpClipTimestampTexts(plan, keys) {
     const { meta, rows } = plan;
     const first = keys[0];
@@ -257,7 +266,8 @@ function wwTpClipTimestampTexts(plan, keys) {
     try {
         for (let r = 0; r < rows; r += 1) out[r] = line(keys[r]);
     } catch (error) {
-        if (error instanceof WwTpFmtPrecisionError) throw new WwTpClipFailure("A timestamp in the selection cannot be copied exactly.", "failed");
+        const explained = wwTpClipExplain(error);
+        if (explained) throw new WwTpClipFailure(explained, "failed");
         throw error;
     }
     return { out, dayPrefix };

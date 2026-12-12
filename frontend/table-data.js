@@ -39,7 +39,7 @@ const WW_TP_DATA_KEY_SEP = "\u0001";
 
 const wwTpData = {
     stores: new Map(),        // source id -> store
-    listeners: new Set(),     // functions called with { type: "data" | "invalidated" | "error", sourceId }
+    listeners: new Set(),     // functions called with { type: "data" | "invalidated" | "error" | "idle", sourceId }
     jobs: new Set(),          // requests in flight (any recording)
     entries: new Map(),       // "source|column|chunk" -> { store, colId, chunk, cells }, oldest first (the eviction order)
     timelines: new Map(),     // "source|chunk" -> { store, chunk, rows }, oldest first
@@ -448,6 +448,10 @@ async function wwTpDataSend(job) {
     if (job.aborted || !live) {
         if (!job.aborted) wwTpData.stats.stale += 1;     // a response for a store that was dropped or replaced while it was in flight
         wwTpDataPump();
+        // An aborted request that settles for a store that is still live is the end of "loading" work the grid may have counted when it last rendered (it renders before it
+        // aborts a window it has left). Nothing else announces it, so without this the table stays at "loading" with nothing in flight. A plain announcement: no data,
+        // revision or cache changed, the stale / replaced / gone cases above still announce nothing.
+        if (job.aborted && live) wwTpDataNotify({ type: "idle", sourceId: store.sourceId });
         return;
     }
     if (failure !== null && store.sync) {
