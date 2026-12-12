@@ -81,3 +81,34 @@ The owner accepted the S7 report in principle, accepted the 6 px handle, 912 px 
 * **Timestamp parity: what is and is not claimed.** The 6,052 backend-generated golden comparisons pass in Node, Chromium, Firefox and WebKit. **Universal timestamp parity is not claimed.** Two different guarantees: (1) **instant parity is unconditional** — every copied text, in every engine's own time-zone database, denotes *exactly* the instant it was made from (integer arithmetic; 9,576 comparisons over 19 zones including `Africa/Casablanca`, parsed back with an independent days-from-civil; `browser-tests/support/copy_timestamp_check.js`, `checkInstantParity`); (2) **wall-clock and offset text parity with the S6 export holds only where the browser's and the backend's time-zone databases agree** (the vectors use zones both agree on). *User-visible consequence:* where the databases disagree (Casablanca after October 2026: the backend's tzdata 2026d says `07:59:59+00:00`, the browser's ICU `08:59:59+01:00`) a **pasted** timestamp and the **exported** one differ in wall-clock digits and offset by that difference but are the same instant; a spreadsheet that reads the offset (Excel does) converts both to the same value; a text comparison of a copy with an export would flag them; the Table's own display follows the browser's database in either case. *Safe handling policy (no architectural change):* the copy always carries the explicit offset and its header names the display zone; an unsupported display zone is **refused** with "The display time zone is not supported by this browser … Nothing was copied" and is never replaced by another zone or UTC (tested); a key that needs more digits than the recording declares is refused, never truncated; the skew is documented here and in the vector tests. **Owner approval would be needed** for anything that guarantees wall-clock parity under skew: a UTC-only copy option, a server-supplied offset table (a backend endpoint), or a runtime time-zone-database probe against the backend; none is recommended now.
 * **Confidentiality.** The unpublished S7 history was sanitised (below); production trees were verified identical before and after; the complete intended publication history was rescanned with the private deny-list.
 * **Calibration lifecycle.** Recorded on the S6 line (`CALIBRATION_STATUS_LIFECYCLE_2026-12-12.md`, now also in this branch) with the proposed, **not implemented** Recording Details presentation for the homogeneous, mixed, invalid and absent cases and for the direct engineering-analysis limitations that stay where they are. Awaiting owner approval.
+
+## 12. History sanitisation record (2026-12-12) [FACT]
+
+The only finding of the DEC-222 scan was a workstation path in the S7-0 record (`bf15096`, line 9). The 16 unpublished commits after the published S6 UAT candidate `3bd5ab0` were rewritten (`git filter-branch`, a tree filter that replaces that one phrase by "the `oruxa-powerwave-table-s7` worktree (a sibling directory of the main checkout)"); nothing else was touched.
+
+* **Production trees verified before and after, for every commit pair:** `backend/app` `862b0c010d63f185ba88b83acd4044db009972a0`, whole `backend` `2c36c8045bc800601b459991e29daabffe3e52ac`, `frontend` `cd5b8e7041aae009435f82957df0011e06f2876a` at the sanitised tip, each **identical** to the pre-sanitisation tip; the only file that differs between any original and its sanitised commit is the S7-0 record. The whole-tree hash changed from `0134c8a1…` to `fa432378…` (the record only). The three S6 commits (`ee30a72`, `a098c12`, `4d14f97`) are unchanged.
+* **Rescan of the complete intended publication history** (`origin/uat/dev-table-s6-uat-20261212..HEAD`, 16 commits, the private deny-list of 922 terms and the generic rules, baseline the published S6 UAT line): **no findings.**
+* **Private traceability.** The original tip is kept under a local, non-publishable reference (`refs/private/s7-presanitisation/…`, outside `refs/heads` and `refs/tags`, never pushed by a branch push) and the full original-to-sanitised mapping in the private directory that holds the deny-list (outside every repository). The table below gives the short identities of the milestones; **the left-hand commits must never be published**, and every earlier record in this branch that cites a left-hand identity (the S7 plan and record, Amendments 24–27, CURRENT_STATE, HANDOFF) refers to the commit now shown on the right.
+
+| Original (never publish) | Sanitised | What it is |
+|---|---|---|
+| `bf15096` | `1ba9082` | S7-0 readiness record (carried the workstation path) |
+| `33aafe8` | `b7400b6` | reconciliation merge of the S6 line |
+| `157e50a` | `401f5ee` | Amendment 24, S7 plan, state and handoff |
+| `6beb306` | `48f5b8c` | plan facts and headers |
+| `9fb5348` | `6949021` | S7-1 geometry and column state |
+| `461d808` | `a6e764d` | S7-2 / S7-3 resize, auto-fit, reorder |
+| `18d364f` | `adcb7e0` | S7-5a canonical timestamp text and backend vectors |
+| `e8d7213` | `e04f7d1` | S7-4 selection and S7-5 clipboard |
+| `096cdef` | `20eda60` | S7 record, Amendment 25, specification section 18 |
+| `8f14907` | `6e9cbec` | lifecycle specification, record finalisation |
+| `27ae6a7` | `a7461c9` | Loading-race correction, XLSX order specifications, instant parity |
+| `ab7f81d` | `cbce49d` | merge of the accepted S6 UAT-004 line |
+| `166ce1f` | `287f49c` | closure documentation (Amendment 27) |
+
+**S8.** The S8 branch is to be based on the sanitised S7 tip (this record's commit or later), never on the left-hand commits.
+
+## 13. Additional closure evidence [FACT]
+
+* After the merge of the S6 UAT-004 line: `s6-calibration-icon` 10/10 on Chromium, Firefox and WebKit.
+* `waveform-legend-visibility` ("legend and sidebar synchronize hidden members and overflow", Grouped and Custom) fails intermittently, in a legend-width assertion after a viewport change: **8 of 12 runs failed before the UAT-004 merge and 8 of 12 after it** under identical conditions, so it is the retained technical debt of Amendment 23, unrelated to the tooltip correction and to S7. The rest of the legend specifications (`waveform-legend-visibility` other tests, `waveform-pane-modern`) pass.
