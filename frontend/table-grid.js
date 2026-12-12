@@ -39,9 +39,10 @@ const WW_TP_GRID_PREFETCH_ROWS = 150;
 const WW_TP_GRID_MAX_SCROLL_PX = 8000000;
 const WW_TP_GRID_END_RAMP_PX = 8 * WW_TP_GRID_ROW_HEIGHT;   // scaled geometry: the distance before the end of the scroll range over which the window is lifted (see wwTpGridEndLift)
 const WW_TP_GRID_ENSURE_DELAY_MS = 90;
-const WW_TP_GRID_CHANNEL_COLUMN_PX = 152;
-const WW_TP_GRID_COL_OVERSCAN = 6;      // channel columns drawn beyond each edge of the viewport when the run is (re)placed
-const WW_TP_GRID_COL_MARGIN = 1;        // the run is kept while the viewport stays at least this many columns inside it
+const WW_TP_GRID_CHANNEL_COLUMN_PX = 152;       // the default width of a channel column (S7: the column model, table-columns.js, may give a column another)
+const WW_TP_GRID_COL_OVERSCAN_PX = 912;         // pixels of channel columns drawn beyond each edge of the viewport when the run is (re)placed (6 default columns)
+const WW_TP_GRID_COL_OVERSCAN_MAX = 48;         // ... but never more than this many columns beyond the VISIBLE ones on a side (visible columns are never cut)
+const WW_TP_GRID_COL_MARGIN = 1;                // the run is kept while the viewport stays at least this many columns inside it
 
 const wwTpGrids = new Map();   // table id (recording source id) -> grid
 
@@ -59,8 +60,12 @@ function wwTpGridAttach(section, tableId) {
         colgroup: table.querySelector("colgroup"),
         tbody: table.querySelector("tbody"),
         status: section.querySelector(".ww-tp-table-status"),
-        columns: [],            // [{ key, colId, kind, name, available }] in activation order
-        columnsSig: "",
+        columns: [],            // [{ key, colId, kind, name, available, width }] in the table's logical order (S7: the user's arrangement)
+        columnsSig: "",         // the keys in order: the rows are redrawn when it changes
+        setSig: "",             // the keys as a SET: only a change of the set (not of the order or a width) needs data and shows the loading state
+        widthSig: "",
+        offsets: new Float64Array(1),   // S7: cumulative channel-column offsets (px, from the channel columns' own origin), length columns + 1
+        timePx: null,           // the Timestamp column's width when the user set one (null = the width computed from the longest timestamp)
         rows: new Map(),        // native row index -> tr
         topSpacer: null, bottomSpacer: null,
         first: 0, last: -1,     // rendered rows (inclusive)
@@ -160,20 +165,68 @@ function wwTpGridSetColumns(tableId, columns) {
         header: column.header || null,        // the column's header cell, made and kept by table-workspace.js; the grid decides which of them are in the DOM
         colId: column.sourceId ? wwTpDataSyncColumnId(column.sourceId, column.kind, column.name) : wwTpDataColumnId(column.kind, column.name),
         available: column.origin === "raw",   // calculated-channel retrieval is a later slice: such a column says so instead of showing nothing
+        width: wwTpGridClampWidth(column.width),   // S7: the column's logical width in px (the column model's, table-columns.js)
     }));
     grid.columns.forEach((column, i) => { column.aria = ' aria-colindex="' + (i + 2) + '"'; });   // the timestamp column is column 1
     grid.table.setAttribute("aria-colcount", String(grid.columns.length + 1));
     const sig = grid.columns.map((column) => column.key).join("\u0001");
+    const setSig = grid.columns.map((column) => column.key).sort().join("\u0001");
+    const widthSig = grid.columns.map((column) => column.width).join(",");
     const changed = sig !== grid.columnsSig;
+    const setChanged = setSig !== grid.setSig;
+    const widthsChanged = widthSig !== grid.widthSig;
     grid.columnsSig = sig;
-    if (changed) grid.colLast = -1;                    // other columns: the rendered run is placed again
+    grid.setSig = setSig;
+    grid.widthSig = widthSig;
+    wwTpGridBuildOffsets(grid);
+    if (changed) grid.colLast = -1;                    // other columns (or the same in another order): the rendered run is placed again
     wwTpGridUpdateWindow(grid);                        // (the header cells are in the DOM before this call returns)
-    if (changed) {
+    if (changed || widthsChanged) {
         wwTpGridSyncColgroup(grid);
-        grid.tbody.querySelectorAll(".ww-tp-spacer td[colspan], .ww-tp-row--empty td[colspan]").forEach((td) => td.setAttribute("colspan", String(grid.columns.length + 1)));
-        grid.section.setAttribute("data-state", "loading");   // until the next render has looked at what the new columns still need
-        wwTpGridQueue(grid, true);
+        if (changed) grid.tbody.querySelectorAll(".ww-tp-spacer td[colspan], .ww-tp-row--empty td[colspan]").forEach((td) => td.setAttribute("colspan", String(grid.columns.length + 1)));
+        if (setChanged) grid.section.setAttribute("data-state", "loading");   // until the next render has looked at what the new columns still need
+        // a reorder or a width change needs no data: the rows are redrawn from the cache and the data layer is asked only on the throttled path
+        wwTpGridQueue(grid, setChanged);
     }
+}
+
+// ---- Column geometry (S7-1) ----------------------------------------------------------------------------------------------------------
+// Every channel column has its own width. offsets[i] is where column i starts, measured from the channel columns' own origin (the right edge of the frozen
+// Timestamp column), and offsets[count] is their total width: the scroll extent, the visible-column lookup, the gap cells (a colspan over fixed <col>s adds up to
+// the real sum) and the pointer hit-tests of the interaction modules all read this one array, never the DOM.
+function wwTpGridClampWidth(px) {
+    const value = Number(px);
+    if (!Number.isFinite(value) || value <= 0) return WW_TP_GRID_CHANNEL_COLUMN_PX;
+    return value;
+}
+
+function wwTpGridBuildOffsets(grid) {
+    const count = grid.columns.length;
+    const offsets = new Float64Array(count + 1);
+    for (let i = 0; i < count; i += 1) offsets[i + 1] = offsets[i] + grid.columns[i].width;
+    grid.offsets = offsets;
+}
+
+// The largest column index i in [0, count - 1] with offsets[i] <= x (0 when x is before the first column).
+function wwTpGridColumnAtOrBefore(offsets, count, x) {
+    let low = 0;
+    let high = count - 1;
+    while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (offsets[middle] <= x) low = middle; else high = middle - 1;
+    }
+    return low;
+}
+
+// The largest column index i in [0, count - 1] with offsets[i] < x (0 when there is none).
+function wwTpGridColumnBefore(offsets, count, x) {
+    let low = 0;
+    let high = count - 1;
+    while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (offsets[middle] < x) low = middle; else high = middle - 1;
+    }
+    return low;
 }
 
 function wwTpGridSyncColgroup(grid) {
@@ -183,7 +236,7 @@ function wwTpGridSyncColgroup(grid) {
     cols.push(time);
     for (let i = 0; i < grid.columns.length; i += 1) {
         const col = document.createElement("col");
-        col.style.width = WW_TP_GRID_CHANNEL_COLUMN_PX + "px";
+        col.style.width = grid.columns[i].width + "px";
         cols.push(col);
     }
     grid.colgroup.replaceChildren(...cols);
@@ -195,12 +248,47 @@ function wwTpGridApplyTimeWidth(grid, force) {
     const time = grid.colgroup.firstElementChild;
     if (!time) return;
     const chars = grid.timeColumnCh || 12;
-    if (force || time.getAttribute("data-ch") !== String(chars)) {
+    const timeKey = grid.timePx ? "px" + grid.timePx : "ch" + chars;
+    if (force || time.getAttribute("data-time-key") !== timeKey) {
+        time.setAttribute("data-time-key", timeKey);
         time.setAttribute("data-ch", String(chars));
-        time.style.width = "calc(" + chars + "ch + 24px)";
+        time.style.width = grid.timePx ? grid.timePx + "px" : "calc(" + chars + "ch + 24px)";
     }
-    // fixed table layout needs the table's own width: the sum of the column widths (the min-width keeps it at least the container wide)
-    grid.table.style.width = "calc(" + chars + "ch + 24px + " + grid.columns.length * WW_TP_GRID_CHANNEL_COLUMN_PX + "px)";
+    // fixed table layout needs the table's own width: the Timestamp column plus the sum of the channel column widths (the min-width keeps it at least the container wide)
+    const total = grid.offsets[grid.columns.length];
+    grid.table.style.width = grid.timePx ? grid.timePx + total + "px" : "calc(" + chars + "ch + 24px + " + total + "px)";
+}
+
+// S7-2: one column's width changed (a drag, a keyboard step, an auto-fit). Only that column's <col>, the table width and the offsets change; no cell is
+// rewritten and nothing is requested -- the cell text does not depend on a width, and the rendered run is re-placed by the render this queues (rows are
+// redrawn only if the run moved).
+function wwTpGridSetColumnWidth(tableId, key, px) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return false;
+    const index = grid.columns.findIndex((column) => column.key === key);
+    if (index < 0) return false;
+    const width = wwTpGridClampWidth(px);
+    if (grid.columns[index].width === width) return false;
+    grid.columns[index].width = width;
+    grid.widthSig = grid.columns.map((column) => column.width).join(",");
+    wwTpGridBuildOffsets(grid);
+    const col = grid.colgroup.children[index + 1];
+    if (col) col.style.width = width + "px";
+    wwTpGridApplyTimeWidth(grid, false);
+    wwTpGridQueue(grid, false);
+    return true;
+}
+
+// S7-2: the Timestamp column's own width (px), or null for the width computed from the table's timestamps.
+function wwTpGridSetTimeWidth(tableId, px) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return false;
+    const next = px === null || px === undefined ? null : wwTpGridClampWidth(px);
+    if (grid.timePx === next) return false;
+    grid.timePx = next;
+    wwTpGridApplyTimeWidth(grid, true);
+    wwTpGridQueue(grid, false);
+    return true;
 }
 
 // ---- Column window (S5c-6, OP-F1A) ---------------------------------------------------------------------------------------------------
@@ -216,21 +304,26 @@ function wwTpGridUpdateWindow(grid, measure) {
     let last = count - 1;
     if (measure) grid.view = { left: Math.max(0, grid.scroll.scrollLeft), width: grid.scroll.clientWidth || 0, timeWidth: grid.timeHeader ? grid.timeHeader.offsetWidth : 0 };
     if (count > 0) {
-        const per = WW_TP_GRID_CHANNEL_COLUMN_PX;
+        const offsets = grid.offsets;
         const view = grid.view || { left: 0, width: 0, timeWidth: 0 };
         const timeWidth = view.timeWidth;
         const left = view.left;
         const width = view.width || 1200;                   // not laid out yet: a typical viewport (the run is placed again at the first layout)
-        const visibleFirst = Math.min(count - 1, Math.floor(left / per));
-        const visibleLast = Math.min(count - 1, Math.max(visibleFirst, Math.ceil((left + width - timeWidth) / per) - 1));
+        const right = left + width - timeWidth;             // the channel columns' own coordinates: [left, right) is what the viewport shows of them
+        const visibleFirst = wwTpGridColumnAtOrBefore(offsets, count, left);
+        const visibleLast = Math.max(visibleFirst, wwTpGridColumnBefore(offsets, count, right));
         const keep = grid.colLast >= grid.colFirst && grid.colLast < count
             && grid.colFirst <= Math.max(0, visibleFirst - WW_TP_GRID_COL_MARGIN) && grid.colLast >= Math.min(count - 1, visibleLast + WW_TP_GRID_COL_MARGIN);
         if (keep) {
             first = grid.colFirst;
             last = grid.colLast;
         } else {
-            first = Math.max(0, visibleFirst - WW_TP_GRID_COL_OVERSCAN);
-            last = Math.min(count - 1, visibleLast + WW_TP_GRID_COL_OVERSCAN);
+            // a pixel overscan (the columns within WW_TP_GRID_COL_OVERSCAN_PX of the viewport), bounded to WW_TP_GRID_COL_OVERSCAN_MAX columns beyond the visible ones
+            // on each side so a table of narrow columns cannot draw hundreds of cells per row; the visible columns themselves are never cut
+            first = Math.max(wwTpGridColumnAtOrBefore(offsets, count, left - WW_TP_GRID_COL_OVERSCAN_PX), visibleFirst - WW_TP_GRID_COL_OVERSCAN_MAX, 0);
+            last = Math.min(wwTpGridColumnBefore(offsets, count, right + WW_TP_GRID_COL_OVERSCAN_PX), visibleLast + WW_TP_GRID_COL_OVERSCAN_MAX, count - 1);
+            first = Math.min(first, visibleFirst);
+            last = Math.max(last, visibleLast);
         }
     }
     const moved = first !== grid.colFirst || last !== grid.colLast;
@@ -612,7 +705,60 @@ function wwTpGridState(tableId) {
         range: grid.range ? { start: grid.range.start, end: grid.range.end } : null,
         shown: grid.range ? grid.range.end - grid.range.start : wwTpDataTotal(grid.dataId),
         targetRow: grid.targetRow,
+        widths: grid.columns.map((column) => column.width), totalColumnsPx: grid.offsets[grid.columns.length], timePx: grid.timePx,
+        timeWidth: grid.timeHeader ? grid.timeHeader.offsetWidth : 0,
     };
+}
+
+// ---- Column geometry for the interaction modules (S7) ----------------------------------------------------------------------------------
+// Arithmetic on the logical geometry, never on the DOM (a column outside the rendered run has no cell). `clientX` is a viewport x coordinate.
+// -> { time: true } over the frozen Timestamp column, { index } over a channel column (index = null past the last), or null when the grid is unknown.
+function wwTpGridColumnAtClientX(tableId, clientX) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid) return null;
+    const rect = grid.scroll.getBoundingClientRect();
+    const timeWidth = grid.timeHeader ? grid.timeHeader.offsetWidth : 0;
+    const x = clientX - rect.left;
+    if (x < timeWidth) return { time: true };
+    const count = grid.columns.length;
+    if (count === 0) return { index: null };
+    const channelX = x - timeWidth + grid.scroll.scrollLeft;
+    if (channelX >= grid.offsets[count]) return { index: null };
+    return { index: wwTpGridColumnAtOrBefore(grid.offsets, count, Math.max(0, channelX)) };
+}
+
+// The viewport x range [left, right) of channel column `index` (null when it has no logical place); it may lie outside the viewport.
+function wwTpGridColumnClientRange(tableId, index) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || index < 0 || index >= grid.columns.length) return null;
+    const rect = grid.scroll.getBoundingClientRect();
+    const timeWidth = grid.timeHeader ? grid.timeHeader.offsetWidth : 0;
+    const origin = rect.left + timeWidth - grid.scroll.scrollLeft;
+    return { left: origin + grid.offsets[index], right: origin + grid.offsets[index + 1] };
+}
+
+// Scroll horizontally the least that shows channel column `index` completely (a column wider than the room is aligned to its left edge) and place the rendered
+// run for it at once, so its header cell is in the DOM when this returns (keyboard focus needs it).
+function wwTpGridRevealColumn(tableId, index) {
+    const grid = wwTpGrids.get(tableId);
+    if (!grid || index < 0 || index >= grid.columns.length) return false;
+    const timeWidth = grid.timeHeader ? grid.timeHeader.offsetWidth : 0;
+    const room = Math.max(1, grid.scroll.clientWidth - timeWidth);
+    const start = grid.offsets[index];
+    const end = grid.offsets[index + 1];
+    const left = grid.scroll.scrollLeft;
+    if (start < left) grid.scroll.scrollLeft = start;
+    else if (end > left + room) grid.scroll.scrollLeft = Math.min(start, end - room);
+    wwTpGridUpdateWindow(grid, true);
+    wwTpGridQueue(grid, false);
+    return true;
+}
+
+// The header cell of a column when it is in the DOM (null when the column is outside the rendered run).
+function wwTpGridHeaderOf(tableId, key) {
+    const grid = wwTpGrids.get(tableId);
+    const column = grid && grid.columns.find((candidate) => candidate.key === key);
+    return column && column.header && column.header.isConnected ? column.header : null;
 }
 
 // ---- Time range and navigation (Slice S4) --------------------------------------------------------------------------------------------------

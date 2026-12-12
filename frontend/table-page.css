@@ -130,7 +130,7 @@
     white-space: nowrap;
 }
 .ww-tp-col--time { min-width: 120px; }
-.ww-tp-col--channel { min-width: 96px; }
+.ww-tp-col--channel { min-width: 60px; }   /* S7: the narrowest a channel column may be made (table-columns.js); the fixed layout takes widths from the <col>s */
 /* S5c-6 (OP-F1A): the one cell per row (and in the header) that stands for the channel columns outside the rendered run. It carries no data, no right border
    (the columns it stands for are off screen) and is hidden from assistive technology; the header's own bottom border stays continuous. */
 .ww-tp-grid th.ww-tp-col--gap, .ww-tp-grid td.ww-tp-gap { padding: 0; border-right: 0; }

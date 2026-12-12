@@ -134,7 +134,11 @@ function wwTpWsReconcileTable(section, table, recording, sync) {
     const headers = [];
     const infos = [];
     let fallbackTitle = "";
-    for (const key of table.keys) {
+    // S7: the columns in the user's arrangement (table-columns.js is the only authority for it); the arranged list is what the grid, the headers, the data layer,
+    // the selection and the per-table export all see, so a value can never be shown under another channel's header
+    const scope = typeof wwTpColScopeOf === "function" ? wwTpColScopeOf(table.id) : null;
+    const orderedKeys = typeof wwTpColArrange === "function" ? wwTpColArrange(scope, table.keys) : table.keys;
+    for (const key of orderedKeys) {
         const info = wwTpSelColumnInfo(key);
         if (!info) continue;
         infos.push(info);
@@ -161,7 +165,9 @@ function wwTpWsReconcileTable(section, table, recording, sync) {
     // the grid draws the rows under exactly these columns, in this order, and places their header cells (the run it draws) in the header row
     wwTpGridSetColumns(table.id, infos.map((info, i) => ({
         key: info.key, kind: info.signalType, name: info.channelName, origin: info.origin, sourceId: sync ? info.sourceId : undefined, header: headers[i],
+        width: typeof wwTpColWidth === "function" ? wwTpColWidth(info.key) : undefined,
     })));
+    if (typeof wwTpColTimeWidth === "function") wwTpGridSetTimeWidth(table.id, wwTpColTimeWidth(scope));
 
     const heading = sync ? sync.heading : title || fallbackTitle;
     if (!sync) {

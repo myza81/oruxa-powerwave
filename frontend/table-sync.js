@@ -72,6 +72,12 @@ function wwTpSyncMembersOf(groupId) {
     return group && Array.isArray(group.sourceIds) ? group.sourceIds.slice() : [];
 }
 
+// The S5 lineage of a group's controller (S7: the key of a synchronised table's column order and Timestamp width), or null when it has none.
+function wwTpSyncLineageOf(groupId) {
+    const ctl = wwTpSync.controllers.get(groupId);
+    return ctl && ctl.lineage ? ctl.lineage : null;
+}
+
 // { groupId -> [participant] }: a participant is a recording with at least one active RAW channel in the Table (a calculated column is not retrievable
 // before S8 and the eligibility endpoint refuses it), in sidebar order. channels: [{ kind, name, key }] in activation order.
 function wwTpSyncParticipantsByGroup() {

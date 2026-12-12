@@ -22,6 +22,8 @@ COPY table-sidebar.js /usr/share/nginx/html/table-sidebar.js
 # Loaded by index.html after table-sidebar.js; without them the Table sidebar would select nothing and show no tables on DEV / PROD.
 COPY table-selection.js /usr/share/nginx/html/table-selection.js
 COPY table-workspace.js /usr/share/nginx/html/table-workspace.js
+# Table column presentation state (S7): column widths and order. table-workspace.js reads it; without it DEV / PROD would 404 and the Table page would not load.
+COPY table-columns.js /usr/share/nginx/html/table-columns.js
 
 # Table data viewer (Table Page Redesign S3): value and timestamp text, the data cache / request lifecycle and the virtualised rows. Loaded by
 # index.html before table-workspace.js; without them DEV / PROD would 404 and the tables would show no samples.
