@@ -103,11 +103,11 @@ test.describe("Export popover and the independent table", () => {
     await openExport(page);
     await expect(popover(page).locator('input[data-role="export-format"][value="csv"]')).toBeChecked();
     await expect(popover(page).locator('[data-role="export-range-group"]')).toBeHidden();                       // no range applied: one line, not two choices
-    await expect(popover(page).locator('[data-role="export-entire-line"]')).toHaveText("Entire table — 10,001 rows");
-    await expect(popover(page).locator('[data-role="export-summary"]')).toHaveText("10,001 rows × 2 channels plus the timestamp");
-    await expect(popover(page).locator('[data-role="export-hint"]')).toContainText("full precision");
+    await expect(popover(page).locator('[data-role="export-entire-line"]')).toHaveText("Entire table");
+    await expect(popover(page).locator('[data-role="export-summary"]')).toHaveText("10,001 rows · 2 channels");
+    await expect(popover(page).locator('[data-role="export-hint"]')).toBeHidden();
     await popover(page).locator('input[data-role="export-format"][value="xlsx"]').check();
-    await expect(popover(page).locator('[data-role="export-hint"]')).toContainText("CSV");
+    await expect(popover(page).locator('[data-role="export-hint"]')).toHaveText("Use CSV for full numerical precision.");
     await page.keyboard.press("Escape");
     await expect(popover(page)).toBeHidden();
     await expect(exportButton(page)).toBeFocused();
@@ -135,7 +135,7 @@ test.describe("Export popover and the independent table", () => {
     }
     await expect(statusLine(page)).toContainText("Export ready");
     await expect(statusLine(page).locator('[data-action="export-download"]')).toBeVisible();
-    await expect(statusLine(page)).toContainText("download was started");
+    await expect(statusLine(page)).toHaveText(/^Export ready: \S+ · 10,001 rows · 2 channels\. If the download didn’t start, click Download\./);
   });
 
   test("the applied time range is exported, inclusive of both bounds, and the other scope is the entire table", async ({ page }) => {

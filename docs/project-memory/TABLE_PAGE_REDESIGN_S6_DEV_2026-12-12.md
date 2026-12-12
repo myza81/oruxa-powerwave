@@ -55,3 +55,13 @@ Tickets are never printed: the smoke masks download paths in its output (checked
 6. **Start new workspace** while an export is generating or ready: nothing from it appears in the new workspace.
 7. Headed **Chrome, Edge, Firefox and Safari**: the automatic download after a long generation (and the Download button as the fallback).
 8. Confirm or refuse the proxy-log verification of §4 and decide the open items of Amendment 22 (production hardening of the ticket and budget settings; the deployment sizing; the main-integration confidentiality gate).
+
+## 6. Owner UAT corrections (accumulated locally; NOT deployed — DEV stays at `9b0c4d9` until the owner completes UAT and approves the set)
+
+| ID | Correction | State |
+|---|---|---|
+| **S6 UAT-001** | Export popover text simplified. The duplicated row count is gone (with no applied range the line reads `Entire table`; the summary carries the count). Summary: `7,719 rows · 1 channel` (singular/plural correct). The Excel precision note is now the single line `Use CSV for full numerical precision.` (shown for Excel only); the timestamp-as-text sentence is removed from the popover. The workbook's `Export information` sheet keeps the detailed precision text (*Excel numeric precision*) and the timestamp precision row; it has no row saying that timestamps are text cells (not added: backend change, not requested). | implemented locally (`frontend/table-export.js`, spec updated); targeted browser check passed (Chromium) |
+| **S6 UAT-002** | Export-ready status shortened to `Export ready: <filename> · <rows> rows · <n> channel(s). If the download didn’t start, click Download.` Singular/plural correct; automatic download, Download and Dismiss, the status transitions and the lifecycle are unchanged; the two other ready suffixes (link used as often as allowed; workspace-gone message) are unchanged. | implemented locally; targeted browser check passed (Chromium) |
+| **S6 UAT-003** | Replace the permanent `⚠ Calibration unverified` label in the channel sidebar with an amber warning icon and a reason-specific tooltip. | **investigated; wording awaiting owner approval; not implemented** (findings in the S6 UAT-003 report) |
+
+Validation of UAT-001/002 was targeted only (Amendment 16): the popover and CSV/applied-range/Excel scenarios of `table-s6-export.spec.js` on Chromium and `test_frontend_table_export_s6.py`; no backend change, no full regression.

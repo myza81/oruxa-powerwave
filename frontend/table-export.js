@@ -342,7 +342,7 @@ function wwTpExportReady(exp) {
     exp.phase = "ready";
     exp.kind = "info";
     exp.ticketUntil = Date.now() + (job.ticket_expires_in_s || 0) * 1000;
-    exp.text = "Export ready: " + job.filename + " (" + job.rows_total.toLocaleString("en-US") + " rows × " + job.columns.toLocaleString("en-US") + " channels). ";
+    exp.text = "Export ready: " + job.filename + " · " + job.rows_total.toLocaleString("en-US") + (job.rows_total === 1 ? " row" : " rows") + " · " + job.columns.toLocaleString("en-US") + (job.columns === 1 ? " channel" : " channels") + ". ";
     wwTpExportTrigger(exp);
     wwTpExportRender(exp);
     clearTimeout(exp.expiryTimer);
@@ -488,15 +488,16 @@ function wwTpExportRender(exp) {
         refs.entireLine.hidden = hasApplied;
         refs.appliedText.textContent = hasApplied ? "Applied time range — " + counts.applied.toLocaleString("en-US") + (counts.applied === 1 ? " row" : " rows") : "";
         refs.entireText.textContent = "Entire table — " + counts.total.toLocaleString("en-US") + (counts.total === 1 ? " row" : " rows");
-        refs.entireLine.textContent = "Entire table — " + counts.total.toLocaleString("en-US") + (counts.total === 1 ? " row" : " rows");
+        // With no applied range the one line names the scope only: the summary below carries the row count, so it is not stated twice.
+        refs.entireLine.textContent = "Entire table";
         for (const input of refs.popover.querySelectorAll('input[data-role="export-format"]')) input.checked = input.value === exp.format;
         for (const input of refs.popover.querySelectorAll('input[data-role="export-scope"]')) input.checked = input.value === exp.scope;
         refs.summary.textContent = result
-            ? result.rows.toLocaleString("en-US") + (result.rows === 1 ? " row" : " rows") + " × " + result.columns.toLocaleString("en-US") + (result.columns === 1 ? " channel" : " channels") + " plus the timestamp"
+            ? result.rows.toLocaleString("en-US") + (result.rows === 1 ? " row" : " rows") + " · " + result.columns.toLocaleString("en-US") + (result.columns === 1 ? " channel" : " channels")
             : exp.validate.pending ? "Checking…" : "";
-        refs.hint.textContent = exp.format === "xlsx"
-            ? "Excel keeps about 15 significant digits. Choose CSV when the exact numerical values must be preserved. Timestamps are written as text."
-            : "Values and timestamps are written at full precision.";
+        // The detail (Excel's 15 digits, timestamps as text) is in the workbook's Export information sheet; the popover keeps one short pointer.
+        refs.hint.textContent = exp.format === "xlsx" ? "Use CSV for full numerical precision." : "";
+        refs.hint.hidden = exp.format !== "xlsx";
         const error = exp.validate.error;
         refs.error.hidden = !error;
         refs.error.textContent = error || "";
@@ -517,7 +518,7 @@ function wwTpExportRender(exp) {
     }
     if (exp.phase === "ready") {
         text += !wwTpExportDownloadsLeft(exp) ? "The download was started; the link has been used as often as allowed, so export again to get another copy."
-            : exp.downloaded ? "The download was started; if nothing happened, use Download." : "Use Download to save it.";
+            : exp.downloaded ? "If the download didn’t start, click Download." : "Use Download to save it.";
     }
     refs.statusText.textContent = text;
     refs.download.hidden = exp.phase !== "ready" || !wwTpExportDownloadsLeft(exp);
