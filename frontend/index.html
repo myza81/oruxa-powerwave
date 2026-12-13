@@ -463,6 +463,16 @@
             font-weight: 400;
             white-space: nowrap;
         }
+        /* LTR-1: why the table is not (fully) shown. refused = the shared Table service cannot present this recording's timestamps (no values are shown);
+           refresh-failed = the last refresh failed and the previous values are still displayed. */
+        .ww-split-event-status {
+            font-size: 0.68rem;
+            font-weight: 400;
+            color: var(--text);
+            overflow-wrap: anywhere;
+        }
+        .ww-split-event-status[data-kind="refresh-failed"] { color: var(--warn); }
+        .ww-split-event-status[hidden] { display: none; }
         /* Horizontal scroll ONLY -- task's own explicit "avoid nested
            vertical scrolling for every event table" requirement; the
            outer .ww-split-table-pane above owns the one vertical
@@ -50767,7 +50777,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             table.className = "ww-table";
             scroll.appendChild(table);
 
+            const statusEl = document.createElement("div");
+            statusEl.className = "ww-split-event-status";
+            statusEl.setAttribute("role", "status");
+            statusEl.hidden = true;
+
             section.appendChild(header);
+            section.appendChild(statusEl);
             section.appendChild(scroll);
             return section;
         }
@@ -50838,7 +50854,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (!response.ok) {
                 const error = new Error("HTTP " + response.status);
                 error.status = response.status;
-                try { error.code = ((await response.json()).detail || {}).code; } catch (ignored) { /* no JSON body */ }
+                try { const detail = (await response.json()).detail || {}; error.code = detail.code; error.serverMessage = detail.message; } catch (ignored) { /* no JSON body */ }
                 throw error;
             }
             return response.json();
@@ -50852,6 +50868,20 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const answer = await wwSplitPostJson(wwSplitSourceUrl(sourceId, "/table-window"), { channels: [], offset: 0, limit: 1, include_timestamps: false });
             wwSplit.basis.set(wwSplitBasisKey(sourceId), answer.time);
             return answer.time;
+        }
+
+        // What a rendered page is valid for: the workspace, the recording, the displayed channel selection and the timing authority (the time-reference
+        // revision and basis kind) it was retrieved under. A failed refresh may keep showing the previous values only while this is still the same.
+        function wwSplitContextKey(sourceId, basis, analogNames, digitalNames) {
+            return JSON.stringify([currentWorkspaceId(), sourceId, analogNames, digitalNames, basis ? [basis.time_reference_revision, basis.kind] : null]);
+        }
+
+        function wwSplitCurrentContextKey(sourceId) {
+            const data = ww.sourceChannelsData.get(sourceId) || {};
+            const wantAnalog = new Set(wwDisplayedAnalogChannelNamesForSource(sourceId)), wantDigital = new Set(wwDisplayedDigitalChannelNamesForSource(sourceId));
+            return wwSplitContextKey(sourceId, wwSplit.basis.get(wwSplitBasisKey(sourceId)) || null,
+                (data.analog_channels || []).filter((c) => wantAnalog.has(c.name)).map((c) => c.name),
+                (data.digital_channels || []).filter((c) => wantDigital.has(c.name)).map((c) => c.name));
         }
 
         // A time, in seconds on this source's native elapsed axis, as the table's OWN basis expects it (never reinterpreted across bases).
@@ -50953,7 +50983,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     const columns = [{ kind: "time", key: "time", label: wwSplitTimeColumnLabel(basis) }];
                     for (const c of analogCols) columns.push({ kind: "analog", key: c.name, label: c.name, unit: c.unit, engineering_quantity: c.engineering_quantity });
                     for (const c of digitalCols) columns.push({ kind: "digital", key: c.name, label: c.name });
-                    const emptyBody = { columns, rows: [], row_native_times: [], offset: 0, returned_row_count: 0, total_row_count: 0 };
+                    const context = wwSplitContextKey(sourceId, basis, analogCols.map((c) => c.name), digitalCols.map((c) => c.name));
+                    const emptyBody = { columns, rows: [], row_native_times: [], offset: 0, returned_row_count: 0, total_row_count: 0, context };
                     if (first === null || last === null) return emptyBody;                  // a recording without samples
 
                     const startNs = Math.round(nativeStart * WW_SPLIT_NS_PER_S);
@@ -51007,13 +51038,57 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         rows.push(row);
                         rowNativeTimes.push(timestamps[r] / WW_SPLIT_NS_PER_S);
                     }
-                    return { columns, rows, row_native_times: rowNativeTimes, offset: offsetLocal, returned_row_count: rows.length, total_row_count: total };
+                    return { columns, rows, row_native_times: rowNativeTimes, offset: offsetLocal, returned_row_count: rows.length, total_row_count: total, context };
                 } catch (error) {
                     if (error && error.status === 409 && attempt === 0) { wwSplit.basis.delete(wwSplitBasisKey(sourceId)); continue; }   // the time reference changed: one retry on the fresh basis
                     throw error;
                 }
             }
             return null;
+        }
+
+        function wwSplitSetStatus(section, kind, text) {
+            const statusEl = section.querySelector(".ww-split-event-status");
+            if (!statusEl) return;
+            statusEl.textContent = text;
+            if (kind) statusEl.setAttribute("data-kind", kind); else statusEl.removeAttribute("data-kind");
+            statusEl.hidden = !kind;
+        }
+
+        // An engineering or time-axis REFUSAL (HTTP 4xx from the shared Table service, other than a timeout, a busy server or a time-reference conflict)
+        // is a statement about this recording, not a transient fault.
+        function wwSplitIsRefusal(error) {
+            return !!error && typeof error.status === "number" && error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status);
+        }
+
+        function wwSplitClearTable(section, sourceId) {
+            const table = section.querySelector("table");
+            if (table) table.innerHTML = "";
+            const noteEl = section.querySelector(".ww-split-event-note");
+            if (noteEl) noteEl.textContent = "";
+            wwSplit.lastPage.delete(sourceId);                    // nothing is rendered any more: the cursor logic must not reason about a page that is gone
+        }
+
+        // What the user is told when a retrieval fails (called only for the latest request of a still-present section):
+        //  * refusal -> the values are cleared and the service's own reason is shown; the recording's data is not altered or judged;
+        //  * transient failure -> the previous values stay ONLY while the recording, the channel selection and the timing authority are still those they were
+        //    retrieved under, and are labelled as the previous ones; otherwise they are cleared.
+        function wwSplitHandleFailure(sourceId, error) {
+            const section = wwSplitEventSectionEl(sourceId);
+            if (!section) return;
+            if (wwSplitIsRefusal(error)) {
+                wwSplitClearTable(section, sourceId);
+                const reason = String(error.serverMessage || error.code || ("HTTP " + error.status)).split(/\s+/).filter(Boolean).join(" ");
+                wwSplitSetStatus(section, "refused", "The table cannot be shown for this recording: " + reason + " The recording's data is unchanged.");
+                return;
+            }
+            const page = wwSplit.lastPage.get(sourceId);
+            if (page && page.context && page.context === wwSplitCurrentContextKey(sourceId)) {
+                wwSplitSetStatus(section, "refresh-failed", "The table could not be refreshed. The values shown are from the previous request and may not match the current window or cursor.");
+            } else {
+                wwSplitClearTable(section, sourceId);
+                wwSplitSetStatus(section, "refresh-failed", "The table could not be loaded. Change the view or reopen Split View to try again.");
+            }
         }
 
         // One independent retrieval per event -- see this module's own header comment for why this can never become a cross-event merge.
@@ -51039,7 +51114,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     if (!body || !isCurrent()) return;
                     wwSplitRenderEventTable(sourceId, body);
                 })
-                .catch(() => { /* best-effort, as before: a failed retrieval leaves whatever was last rendered rather than clearing it */ });
+                .catch((error) => { if (isCurrent()) wwSplitHandleFailure(sourceId, error); });
         }
 
         // Refreshes only the events belonging to ONE Time Group, in
@@ -51093,6 +51168,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             });
             html += "</tbody>";
             table.innerHTML = html;
+            wwSplitSetStatus(section, null, "");                  // a successful current retrieval clears any refusal or failed-refresh message
 
             const noteEl = section.querySelector(".ww-split-event-note");
             if (noteEl) {
@@ -51113,6 +51189,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 rowNativeTimes: body.row_native_times,
                 totalRowCount: body.total_row_count,
                 returnedRowCount: body.returned_row_count,
+                context: body.context || null,
             });
             wwSplitRefreshCursorHighlightForSource(sourceId);
         }
