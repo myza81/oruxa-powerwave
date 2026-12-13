@@ -16,6 +16,16 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 The owner accepted the core Table redesign at `c8b5b74` (trees backend/app `5a889e9`, frontend `1906002`; branch `uat/dev-table-s9-20261213`, preserved) and recorded "Additional findings: None" ([DEC-221 Amendment 39](DECISIONS.md), [TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md](TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md)). This is not main-integration or production approval (D-6, D-8, DEC-222 main gate, residual-risk acceptance remain). TUX (Table UI/UX refinement) runs on worktree `feature/table-ux-refinement`; TUX-0 is assessment only; owner design approval comes before visual changes. The historical redaction branch is an independent local workstream. Nothing pushed.
 
+## Recording Details and Waveform Analysis floating cards, adaptive single-pane height (2026-12-07, local)
+
+[HISTORICAL STATE] The text below is the 2026-12-07 record of the package as it stood then (local, unintegrated). It was integrated onto the accepted S9 baseline as three commits plus sanitised records on 2026-12-13 (DEC-221 Amendment 41); the original unsanitised branch history is not part of the integrated history.
+
+[DONE] Owner UAT passed; implementation frozen. Three local commits on `feature/rd-floating-cards-ui-20261207` (worktree `.local-data/rd-floating-cards`, base `origin/main` `930c782`): `236c70d8` (Recording Details cards), `62143094` (Waveform Analysis cards), `d4afa894` (adaptive single-waveform pane height), plus one documentation-only commit holding this entry. Not pushed, merged or deployed. Record: [FLOATING_CARDS_AND_ADAPTIVE_PANE_UAT_2026-12-07.md](FLOATING_CARDS_AND_ADAPTIVE_PANE_UAT_2026-12-07.md).
+
+- Only `frontend/index.html` changed (+188 / −14) plus three new browser specs. Every new rule is ID-scoped; the Waveform rules sit in one block between `WF-CARDS-START` and `WF-CARDS-END`. The adaptive function never writes `ww.panelHeights`.
+- Gotchas: switch themes in tests with `PowerwaveTheme.setTheme(t)`, not by flipping `data-theme` (the latter leaves Plotly un-themed and produced a false "white paper in Dark" finding); the UAT launcher on 8310/8311 serves the worktree live, so do not edit `frontend/` there while the owner is testing; stage per-commit versions with `git update-index --cacheinfo`, never by rewriting the working file; `node_modules` in a worktree's `browser-tests` is a junction (delete with `(Get-Item <path>).Delete()` before `git worktree remove`).
+- [NEXT] Owner decides push, review and merge order. Recommended sequence and the Codex coordination check are in the record.
+
 ## Table Page Redesign - S9 final local candidate prepared (2026-12-13)
 
 [DECISION] DEC-221 Amendment 37: S9-2 accepted (`8176a4b` / `4efed1e`); confidentiality dispositions approved (26 retained, 25 S4 authorised, 3 labels accepted, 27 inherited path lines redacted forward-only - done in this commit, 19 lines of this file; exposure record kept; no history rewrite; not blanket; final DEC-222 scan mandatory); scanner hardening accepted; D-3/D-6/D-7/D-8/D-10 unresolved; S8 owner UAT still pending (DEV = S8 `13445c3`, no correction exists).
