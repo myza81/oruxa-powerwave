@@ -16,6 +16,7 @@
 // Evidence screenshots are written only when TABLE_S3_EVIDENCE_DIR is set.
 const fs = require("fs");
 const path = require("path");
+const GOLDEN = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "backend", "tests", "data", "ltr_legacy_table", "legacy_table_golden_vectors.json"), "utf-8"));
 const { test, expect } = require("./support/test");
 const { BACKEND_PORT } = require("./support/relay_import_helpers");
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
@@ -119,8 +120,10 @@ test.describe("native samples", () => {
       const text = await rowText(page, row);
       expect(text.cells).toEqual([String(sineValue(CHANNELS[0], row, RATE)), String(sineValue(CHANNELS[2], row, RATE))]);
     }
-    // oracle 2: the existing Canonical Table endpoint, an independent route to the same stored samples
-    const legacy = await (await page.request.get(`http://127.0.0.1:${BACKEND_PORT}/api/v1/workspaces/${await page.evaluate(() => currentWorkspaceId())}/sources/${source}/table?offset=0&limit=60`)).json();
+    // oracle 2: the retired legacy Canonical Table endpoint's FROZEN answer for this very recording (the 5 kHz recording of the golden vectors: its rows 0..499, captured
+    // before the endpoint was retired), an independent route to the same stored samples
+    const golden = GOLDEN.recordings.short_5khz;
+    const legacy = { columns: golden.legacy_columns, rows: golden.scenarios.find((sc) => sc.name === "full window, no cursor").legacy.rows };
     const v1 = legacy.columns.findIndex((c) => c.key === "V1");
     const i1 = legacy.columns.findIndex((c) => c.key === "I1");
     for (const row of [0, 3, 12, 28]) {

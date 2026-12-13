@@ -133,7 +133,8 @@ test.describe("Split View retrieval equals the frozen legacy golden vectors", ()
       expectGolden(result, rec, rid);
       // the time-text kind is the one the vectors were captured under (a clock, the UTC instant, a wrapping clock, or seconds)
       const sample = result.scenarios[0].page.rows[0][0];
-      const pattern = { "recorder clock, ISO with microseconds": /^2026-03-06T10:05:00\.123456$/, "UTC instant, ISO +00:00": /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3,6})?\+00:00$/,
+      const pattern = { "recorder clock, ISO with microseconds": /^2026-03-06T10:05:00\.123456$/,
+        "recorder clock, ISO (milliseconds; microseconds only when a sample has sub-millisecond content)": /^2026-03-06T10:00:00\.\d{3,6}$/, "UTC instant, ISO +00:00": /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3,6})?\+00:00$/,
         "HH:MM:SS.mmm, wraps at midnight": /^\d\d:\d\d:\d\d\.\d{3}$/, "seconds, three decimals": /^-?\d+\.\d{3}$/, "seconds since the start, three decimals": /^-?\d+\.\d{3}$/ }[rec.time_text];
       expect(sample, rid + " time text kind").toMatch(pattern);
     });

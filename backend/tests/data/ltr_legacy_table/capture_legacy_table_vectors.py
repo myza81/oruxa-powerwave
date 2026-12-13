@@ -70,7 +70,7 @@ RECORDINGS = {
     },
     "comtrade_fixture_synth_ascii": {
         "description": "the repository's committed COMTRADE test fixture backend/tests/fixtures/comtrade/synth_ascii (40 rows, analogue and digital channels): the recording the Table API tests use",
-        "import": {"kind": "comtrade"}, "files": ["synth_ascii.cfg", "synth_ascii.dat"], "source_dir": "comtrade", "time_text": "recorder clock, ISO with microseconds", "small": True,
+        "import": {"kind": "comtrade"}, "files": ["synth_ascii.cfg", "synth_ascii.dat"], "source_dir": "comtrade", "time_text": "recorder clock, ISO (milliseconds; microseconds only when a sample has sub-millisecond content)", "small": True,
     },
     "ben_fast_verified_utc": {
         "description": "synthetic BEN fast-layout recording (committed fixture backend/tests/fixtures/ben/synthetic_fast.ben): 500 rows, a VERIFIED UTC time basis, no time reference to assign",
