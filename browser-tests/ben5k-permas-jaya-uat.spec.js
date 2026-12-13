@@ -2,7 +2,7 @@
 //
 // Prerequisites:
 //   • Backend running on port 8200 (or PW_BACKEND_PORT) with BEN5K_EXPERIMENTAL_ENABLED=1
-//   • Permas Jaya .ben file accessible at PERMAS_BEN_PATH (env or default below)
+//   • Permas Jaya .ben file accessible at PERMAS_BEN_PATH (environment only; see below)
 //
 // Run from the browser-tests directory:
 //   PW_BACKEND_PORT=8200 npx playwright test ben5k-permas-jaya-uat.spec.js
@@ -19,9 +19,14 @@ const { test, expect } = require("./support/test");
 const fs = require("fs");
 const path = require("path");
 
-const PERMAS_BEN_PATH =
-  process.env.PERMAS_BEN_PATH ||
-  "D:\\OneDrive - Tenaga Nasional Berhad\\WorkFiles\\Tripping Event\\2026\\20261016 132kV_KTBR\\BEN\\261016_175827403_Permas_Jaya.ben";
+// The real-recording fixture is private and never lives in the repository: its location comes ONLY from the environment (the pattern
+// ben5k-physical-mapping.spec.js and the other owner-reference specs use). When PERMAS_BEN_PATH is not set, every test in this file is skipped
+// with an explicit reason -- never silently passed and never replaced by synthetic data. When it IS set, every assertion below runs unchanged,
+// including the exact file-size / identity precondition (a set-but-missing file fails that precondition loudly).
+const PERMAS_BEN_PATH = process.env.PERMAS_BEN_PATH || "";
+test.beforeEach(() => {
+  test.skip(!PERMAS_BEN_PATH, "Exact owner BEN5K recording unavailable; set PERMAS_BEN_PATH");
+});
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

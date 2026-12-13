@@ -1,12 +1,12 @@
 // Stage 8 — BEN5K GPTH 275kV Browser UAT
 //
-// Real-recording UAT using 261016_180314535_GPTH_275kV.ben.
+// Real-recording UAT using the owner's GPTH 275kV .ben recording (location from the environment only).
 // Verifies end-to-end: upload modal → recordings table → workspace →
 // waveform rendering for analog and digital channels.
 //
 // Prerequisites:
 //   • Backend running on port 8000 with BEN5K_EXPERIMENTAL_ENABLED=1
-//   • GPTH .ben file accessible at GPTH_BEN_PATH (env or default below)
+//   • GPTH .ben file accessible at GPTH_BEN_PATH (environment only; see below)
 //
 // Run from the browser-tests directory:
 //   npx playwright test ben5k-gpth-uat.spec.js
@@ -17,9 +17,14 @@ const fs = require("fs");
 
 // ── File path ─────────────────────────────────────────────────────────────────
 
-const GPTH_BEN_PATH =
-  process.env.GPTH_BEN_PATH ||
-  "D:\\OneDrive - Tenaga Nasional Berhad\\WorkFiles\\Tripping Event\\2026\\20261016 132kV_KTBR\\BEN\\261016_180314535_GPTH_275kV.ben";
+// The real-recording fixture is private and never lives in the repository: its location comes ONLY from the environment (the pattern
+// ben5k-physical-mapping.spec.js and the other owner-reference specs use). When GPTH_BEN_PATH is not set, every test in this file is skipped
+// with an explicit reason -- never silently passed and never replaced by synthetic data. When it IS set, every assertion below runs unchanged,
+// including the exact file-size / identity precondition (a set-but-missing file fails that precondition loudly).
+const GPTH_BEN_PATH = process.env.GPTH_BEN_PATH || "";
+test.beforeEach(() => {
+  test.skip(!GPTH_BEN_PATH, "Exact owner BEN5K recording unavailable; set GPTH_BEN_PATH");
+});
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
