@@ -40,7 +40,7 @@ to decode this older family.
 Input, read without alteration:
 
 ```text
-D:\OneDrive - Tenaga Nasional Berhad\WorkFiles\Tripping Event\2026\20261016 132kV_KTBR\BEN\261016_180314535_GPTH_275kV.ben
+<owner-reference-dir>\BEN\<recording-file>.ben
 Size:   1,629,786 bytes
 SHA256: 55bf6866b6d86262930afc6282fb5255f7124c966fc2a507e06897b912acfa88
 ```
@@ -84,7 +84,7 @@ from pathlib import Path
 from app.providers.ben import parse_ben_file
 
 parse_ben_file(Path(
-    r"D:\OneDrive - Tenaga Nasional Berhad\WorkFiles\Tripping Event\2026\20261016 132kV_KTBR\BEN\261016_180314535_GPTH_275kV.ben"
+    r"<owner-reference-dir>\BEN\<recording-file>.ben"
 ))
 ```
 

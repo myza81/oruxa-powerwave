@@ -252,7 +252,7 @@ Notes:
 
   ```bash
   cd backend
-  pytest -m ben_reference --ben-reference-dir "D:/OneDrive - .../Tripping Event"
+  pytest -m ben_reference --ben-reference-dir "<owner-reference-dir>"
   # or: POWERWAVE_BEN_REFERENCE_DIR=... pytest -m ben_reference
   ```
 

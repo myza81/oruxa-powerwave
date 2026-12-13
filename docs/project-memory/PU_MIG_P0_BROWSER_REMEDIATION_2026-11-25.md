@@ -172,7 +172,7 @@ run (as instructed): `calculated-channel-preview.spec.js` (5 tests, 5 pass) and 
 (`ben5k-bphe-layout`, `ben5k-gpth-slow`, `ben5k-physical-mapping`). The 8 remaining skips are those four owner-data
 specs' tests: they skip, unchanged and by their own pre-existing condition, unless `GPTH_BEN_PATH`, `PERMAS_BEN_PATH`,
 `BPHE_BEN_PATH`, `GPTH_SLOW_BEN_PATH` point at the owner recordings. With the recordings on this machine
-(`D:\OneDrive - Tenaga Nasional Berhad\WorkFiles\Tripping Event`) all 8 run and **pass** (targeted run). On
+(`<owner-reference-dir>`) all 8 run and **pass** (targeted run). On
 that basis the corrected-tree expectation is 15 failures, but the measured full-run figure is the 20 above.
 
 ### 10.2 Every remaining failure (20 measured; the first 5 were fixed afterwards)

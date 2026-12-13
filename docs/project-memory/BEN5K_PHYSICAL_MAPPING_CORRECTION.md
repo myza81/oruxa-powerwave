@@ -149,7 +149,7 @@ all four recorded Voltage-group bay names (PLTG1, PLTG2, PGPS1, KTBR2) have
 an independently documented 275 kV network context. This uses the SOE device
 identity text, not its timing as proof of synchronization with the BEN file.
 The private source remains at
-`D:/OneDrive - Tenaga Nasional Berhad/WorkFiles/Tripping Event/2026/20261016 132kV_KTBR/SOE PMJY.pdf`;
+`<owner-reference-dir>/<event-folder>/<relay-event-sheet>.pdf`;
 its SHA-256 and extracted matching lines are retained in the isolated
 `permas-soe-assessment.json`. PDF SHA-256:
 `1b9e44901e798eb63ca9dcb5eeae9615a015ae1ebfa18f1e4f8d1dbf126d3955`.
