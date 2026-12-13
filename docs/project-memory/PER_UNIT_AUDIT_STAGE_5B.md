@@ -267,7 +267,7 @@ test code changed. The affected backend notation guard, which scans browser
 files, also reruns successfully: **11/11**, zero failures/errors/skips/warnings,
 exit 0. Full backend results are retained at unchanged production code; this
 test-only maintenance does not rerun that entire suite. Closure evidence is isolated in
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-stage5b-closure-c0ce8e9f34174a6bb119eebd16816b67`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-stage5b-closure-c0ce8e9f34174a6bb119eebd16816b67`.
 
 The final browser selection contains 431 cases in 37 explicitly named files:
 the 33-file PU/Power/Waveform/ER/Compliance/lifecycle selection, plus
@@ -380,9 +380,9 @@ the large viewport bypassed existing reduction. Those probes were corrected to
 the documented fixture/range contract; no production change accommodated them.
 
 New backend evidence is isolated in
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-stage5b-20261103-jlhzg8h7`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-stage5b-20261103-jlhzg8h7`.
 Browser evidence/server storage is isolated in
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-stage5b-browser-5db4d2f589b04367b92d4c84f8f7654d`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-stage5b-browser-5db4d2f589b04367b92d4c84f8f7654d`.
 The initial server launch encountered a Windows account/TEMP ACL mismatch;
 fresh server-account-owned TEMP directories resolved it. Only verified owned
 test servers are managed; all Stage 5B test servers are now stopped. Existing

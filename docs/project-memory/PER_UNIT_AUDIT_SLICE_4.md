@@ -203,7 +203,7 @@ Stop for owner review; do not begin Slice 5.
 ## Evidence and delivery
 
 Fresh isolated TEMP evidence directory:
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-slice4-20261103-rhegcftn`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-slice4-20261103-rhegcftn`.
 It contains baseline/targeted/expanded/full-backend and browser logs,
 JUnit XML and actual exit-code files; selected browser files, frozen code
 hashes, numerical proof, boundary experiment, performance and linked-dependency

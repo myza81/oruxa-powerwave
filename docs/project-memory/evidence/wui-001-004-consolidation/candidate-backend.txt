@@ -260,7 +260,7 @@ tests/test_relay_defeated_zone_delay.py::TestP441Sample::test_zone_p_with_a_10_s
     fixturefunc = resolve_fixture_function(fixturedef, request)
 
 tests/test_sources_api.py::TestUpload::test_malformed_cfg_is_rejected
-  D:\Programming\oruxa-powerwave\.local-data\wui-001-004-current-dev\backend\app\providers\comtrade.py:391: UserWarning: Unrecognized rev_yr 'valid' in 'C:\Users\fairizat\AppData\Local\Temp\oruxa-comtrade-nfezy8w0\event.cfg', defaulting to '1999'
+  <local-drive-path>\.local-data\wui-001-004-current-dev\backend\app\providers\comtrade.py:391: UserWarning: Unrecognized rev_yr 'valid' in '<local-user-profile-path>\AppData\Local\Temp\oruxa-comtrade-nfezy8w0\event.cfg', defaulting to '1999'
     warnings.warn(
 
 tests/test_vi_pairs_api.py::TestChannelIdentityStability::test_duplicate_names_within_source_uniquified_by_importer

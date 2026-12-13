@@ -157,7 +157,7 @@ Changing the **base** selector cannot establish missing **measurement** side.
 Evidence, including complete response bodies and before/after assertions:
 
 ```text
-C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
+<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
   lim001_characterization_v2.py
   lim001-characterization-v2.json
   lim001-characterization-v2-summary.json

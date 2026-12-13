@@ -78,7 +78,7 @@ No push, deployment, VPS/configuration change or subsequent feature work occurre
 
 ### Backend
 
-- Full suite with `RELAY_SAMPLE_PDF_DIR=C:\Users\fairizat\Desktop`:
+- Full suite with `RELAY_SAMPLE_PDF_DIR=<local-user-profile-path>\Desktop`:
   **10,406 passed, 167 skipped, zero failures**, 1,606.51 seconds (26m46s).
 - Skips: 49 require an unconfigured BEN reference directory, 17 require POSIX
   `sh`, 101 are relay-sheet/catalog applicability conditions. No new skips and no

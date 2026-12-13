@@ -303,7 +303,7 @@ after rollback and preserve the failed UAT evidence for a separately scoped fix.
 ## Evidence and review boundary
 
 New review outputs are isolated at:
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-dev-readiness-4952a4fb3d65445dac6272369262a230`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-dev-readiness-4952a4fb3d65445dac6272369262a230`.
 They include release commit/file lists, rehashed test applicability, separate
 focused browser JSON/logs, numerical/geometry evidence, screenshots and generated
 synthetic UAT files. Original evidence is not reused as an output directory.
@@ -316,7 +316,7 @@ The five readiness/UAT deliverables are included in the scoped local
 release-preparation commit. No protected path is included in that commit.
 
 Release-preparation evidence, created without overwriting the initial review:
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-modal-fix-c43300494509406ca36598544dcbacc6`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-modal-fix-c43300494509406ca36598544dcbacc6`.
 It retains the failing baseline, corrected focused/browser reports, selected
 backend JUnit/logs, exact selected file lists, source hashes, screenshots and
 final Git/evidence preservation checks. Test output is not committed.

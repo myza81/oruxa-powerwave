@@ -1509,7 +1509,7 @@ no new full local run is claimed. All 2250 protected files are unchanged and
 remain untracked. Only CURRENT_STATE and HANDOFF are updated on documentation
 branch docs/pu-post-merge-dev-verification, based on this merge. No runtime/test
 change, main push/merge or deployment is performed by that result record.
-New post-merge evidence: `C:\Users\fairizat\AppData\Local\Temp\oruxa-pu-postmerge-20261107-233ce5c17c8a48c6b3ce4980ecbbff6d`.
+New post-merge evidence: `<local-user-profile-path>\AppData\Local\Temp\oruxa-pu-postmerge-20261107-233ce5c17c8a48c6b3ce4980ecbbff6d`.
 
 [BOUNDARY] Post-merge DEV verification is complete; stop for owner direction.
 PROD and CT/VT enhancement work were not started. Existing accepted ephemeral

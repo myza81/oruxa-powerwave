@@ -207,7 +207,7 @@ the full tests. Engineering arrays are compared independently of PU availability
 no stored sample rescaling or input-group mutation is introduced.
 
 Evidence is isolated under
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-stage5a-20261103-a64oug4y`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-stage5a-20261103-a64oug4y`.
 Original audit/evidence and all five pre-existing untracked paths are preserved.
 Final comparison confirms **2,250 files**, no additions/removals/changes to their
 hashes, sizes or modification times. Audit SHA-256 remains

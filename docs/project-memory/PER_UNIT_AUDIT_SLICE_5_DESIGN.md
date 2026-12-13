@@ -247,7 +247,7 @@ Every case verifies engineering arrays/configuration snapshots before the
 eligibility assertion. This is baseline evidence, not a fixed implementation.
 
 The exact prototype, XML/log/exit and baseline summary are preserved under
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-slice5-20261103-r9iy6a_2`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-slice5-20261103-r9iy6a_2`.
 The new expected-failing prototype was moved out of the normal test tree to
 that fresh evidence directory after the owner switched to design-only work;
 no pre-existing file was moved. Production and existing tests are unchanged.

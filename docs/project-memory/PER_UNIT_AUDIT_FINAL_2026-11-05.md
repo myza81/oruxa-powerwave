@@ -71,7 +71,7 @@ Calculator and three-phase calculated Power functionality.
 Fresh scripts, JSON/JUnit results, logs and screenshots are isolated under:
 
 ```text
-C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-final-audit-20261105-ee2a39ad987b43f2b8ff4d73d09c63e3/
+<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-final-audit-20261105-ee2a39ad987b43f2b8ff4d73d09c63e3/
 ```
 
 This is local audit evidence, not a committed, portable artifact archive.
@@ -749,7 +749,7 @@ No existing evidence or untracked screenshot test was staged or modified.
 New outputs are isolated in:
 
 ```text
-C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
+<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
 ```
 
 No push, merge or deployment. No LIM-001 runtime restriction, new scaling,
@@ -809,7 +809,7 @@ Complete policy, changed-file list, numerical reproductions, exact test evidence
 performance observations, skips, limits and Git boundary:
 [PER_UNIT_AUDIT_LIM_001_IMPLEMENTATION.md](PER_UNIT_AUDIT_LIM_001_IMPLEMENTATION.md).
 New outputs only:
-C:/Users/fairizat/AppData/Local/Temp/oruxa-lim001-f7c1a499069b416097aabd49a5d828e5
+<local-user-profile-path>/AppData/Local/Temp/oruxa-lim001-f7c1a499069b416097aabd49a5d828e5
 
 LIM-001's local acceptance checks pass. Overall PU audit acceptance still
 requires owner review; no automatic full closure is claimed. Historical Unknown,

@@ -236,7 +236,7 @@ necessary. No √2/16 factor is authorized or implemented.
   and not-applicable relay geometry cases; no new correction tests skipped.
 
 All test output is isolated under:
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-ben-correction-assessment-20261111-a1d271de151d4073b44d199cbc48a1c0`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-ben-correction-assessment-20261111-a1d271de151d4073b44d199cbc48a1c0`.
 Key evidence: `red.xml`, `green.xml`, `targeted.xml`,
 `five-channel-before-after.csv`, `slow-correction-verification.json`,
 `real-five-channel-api.json`,
@@ -283,7 +283,7 @@ local A/B commits, with the final adjustments and reruns below.
    nominal detection, side authority, PU and calibration policy are unchanged.
 
 Fresh outputs are isolated at:
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-ben-ab-local-commits-20261111-dd7aa91e464b4aa29c3372e1de2ac280`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-ben-ab-local-commits-20261111-dd7aa91e464b4aa29c3372e1de2ac280`.
 
 | Fresh check after the two adjustments | Result |
 |---|---|

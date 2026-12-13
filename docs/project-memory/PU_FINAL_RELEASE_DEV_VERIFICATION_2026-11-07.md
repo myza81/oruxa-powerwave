@@ -118,7 +118,7 @@ that record does not redeploy DEV or merge main. CI for the closure record is
 separately checked; the runtime release gates above apply to the deployed SHA.
 
 New evidence only:
-C:\Users\fairizat\AppData\Local\Temp\oruxa-pu-final-dev-20261107-bf637a9452a64a33a85dc314d130b120
+<local-user-profile-path>\AppData\Local\Temp\oruxa-pu-final-dev-20261107-bf637a9452a64a33a85dc314d130b120
 
 Known limits remain the approved ephemeral workspace lifetime, historical
 Unknown as Unverified, no shared Secondary identity/CT-VT conversion, deferred
@@ -211,7 +211,7 @@ failures, later corrections, prerequisites and limitations. The original
 Only six documentation paths are included in this preparation commit. All
 protected evidence directories and both screenshot specs remain untracked,
 unstaged and untouched. New release outputs only:
-`C:\Users\fairizat\AppData\Local\Temp\oruxa-pu-final-dev-20261107-bf637a9452a64a33a85dc314d130b120`.
+`<local-user-profile-path>\AppData\Local\Temp\oruxa-pu-final-dev-20261107-bf637a9452a64a33a85dc314d130b120`.
 
 ## Secure pre-deployment observation
 

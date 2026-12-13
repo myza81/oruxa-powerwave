@@ -104,7 +104,7 @@ no unrelated layout/theme or Peak/modal behavior is changed.
 All outputs are isolated in:
 
 ```text
-C:/Users/fairizat/AppData/Local/Temp/oruxa-lim001-f7c1a499069b416097aabd49a5d828e5/
+<local-user-profile-path>/AppData/Local/Temp/oruxa-lim001-f7c1a499069b416097aabd49a5d828e5/
 ```
 
 Prerequisites: Windows, repository virtualenv Python 3.12.10 / pytest 9.1.1,

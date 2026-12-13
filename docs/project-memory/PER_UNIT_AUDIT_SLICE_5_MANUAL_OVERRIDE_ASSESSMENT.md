@@ -218,7 +218,7 @@ Existing registry, group-aware calculated endpoint and Source Default API suites
 An isolated probe made 12 endpoint observations plus provenance/configuration
 checks; a separate generated-OpenAPI inventory and AST caller scan confirm the
 workflow gap. New evidence is isolated under
-`C:/Users/fairizat/AppData/Local/Temp/oruxa-pc001-manual-assessment-20261103-vh5oepnm`.
+`<local-user-profile-path>/AppData/Local/Temp/oruxa-pc001-manual-assessment-20261103-vh5oepnm`.
 The earlier PC-001 reproduction remains **24 expected failures / 24 passes**;
 this is not a claim that the defect or new manual workflow is implemented.
 Full backend/browser reruns await an approved implementation.

@@ -123,7 +123,7 @@ focused local revision identity.
 New outputs only:
 
 ```text
-C:/Users/fairizat/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
+<local-user-profile-path>/AppData/Local/Temp/oruxa-pu-followup-20261105-0c938079ecc74c33a4025c18138a7666/
 ```
 
 Key artifacts: `fa001-before-v2.json`, `fa001-after.json`,

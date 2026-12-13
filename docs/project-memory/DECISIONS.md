@@ -22788,7 +22788,7 @@ segmented/joined-pill geometry for tool groups).
 ### Implementation (`[FACT]`)
 
 - **Source and destination.** The owner's approved SVG files live in
-  `C:\Users\fairizat\Downloads` (the owner's own source copy, never
+  `<local-user-profile-path>\Downloads` (the owner's own source copy, never
   moved or deleted); copied byte-for-byte into
   `frontend/assets/icons/{common,navigation,waveform}/` and
   `frontend/assets/branding/` (the latter empty except its own
