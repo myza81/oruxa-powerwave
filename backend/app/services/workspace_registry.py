@@ -48,6 +48,7 @@ from collections.abc import Callable
 from app.services.workspace_session import page_session_id
 
 from app.domain.source import ActiveSource
+from app.domain.timestamp_ownership import freeze_frame_time
 from app.domain.time_reference import TimeReferenceInterpretation, validate_interpretation
 
 
@@ -77,6 +78,10 @@ class WorkspaceRegistry:
         self._time_revisions: dict[tuple[str, str, str], int] = {}
 
     def add(self, source: ActiveSource) -> None:
+        # The authoritative registration boundary of a recording's sample instants (DEC-015, S9-1): the array that owns the `time` column is made read-only
+        # here, before the source becomes visible, so the identity caches (S3 axis profile, S8 timing proof) can trust it. Zero copy; the importer has
+        # finished with the frame by now. Outside the lock (the lock guards the dict only). See app.domain.timestamp_ownership for what this protects.
+        freeze_frame_time(getattr(getattr(source, "record", None), "waveform_data", None))
         with self._lock:
             self._sources[(source.metadata.workspace_id, source.metadata.source_id)] = source
 

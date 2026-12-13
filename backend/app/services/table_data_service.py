@@ -43,6 +43,7 @@ from typing import Literal
 import numpy as np
 
 from app.domain.source import ActiveSource
+from app.domain.timestamp_ownership import anchor
 from app.domain.time_reference import effective_timing_reference, source_timestamp_utc
 from app.services.table_calculated import AVAILABLE, CalculatedReadContext, resolve_calculated_column
 from app.services.errors import (
@@ -216,8 +217,10 @@ def _compute_profile(time_seconds: np.ndarray, base_ns: int) -> TableTimeProfile
 
 
 # One entry per live recording, keyed by the identity of its DataFrame; a weak reference proves the entry still belongs to that very frame
-# (an id can be reused after a garbage collection), and a removed recording's entry is dropped on the next insertion.
-_PROFILE_CACHE: dict[int, tuple[weakref.ref, tuple, TableTimeProfile]] = {}
+# (an id can be reused after a garbage collection), and a removed recording's entry is dropped on the next insertion. Since S9-1 an entry also records the
+# read-only array that owns the frame's `time` column (token and weak reference): it is served only while that very array is still the frame's, and still
+# read-only (DEC-015; app.domain.timestamp_ownership).
+_PROFILE_CACHE: dict[int, tuple[weakref.ref, tuple, TableTimeProfile, tuple, weakref.ref]] = {}   # frame ref, key, profile, owner token, owner ref
 _PROFILE_CACHE_MAX = 64
 # Request threads (the independent Table services, the Table time services and the synchronised-table service) all read, insert into and PRUNE the dict above,
 # and the pruning iterates it: without a lock another thread's insertion makes that iteration fail ("dictionary changed size during iteration"). One plain
@@ -228,19 +231,32 @@ _PROFILE_LOCK = threading.Lock()
 
 
 def _profile_for(active: ActiveSource, base_ns: int, revision_key: tuple) -> TableTimeProfile:
+    """The axis profile of `active`'s recording: from the cache iff the entry belongs to this very frame AND to the very array that owns its `time` column,
+    that array is still READ-ONLY (it was frozen at registration, DEC-015 / S9-1) and the view is unchanged; otherwise computed afresh from the live array.
+    A frame whose `time` owner was replaced (`df["time"] = ...`, an in-place sort or replace, a block consolidation) or is writable can change under an
+    unchanged frame identity, so it is neither served from nor admitted to the cache -- the profile is still computed and returned, exactly as without a cache."""
     frame = active.record.waveform_data
     key = (revision_key, base_ns, int(frame.shape[0]))
+    time_view = frame["time"].to_numpy()
+    anchored = anchor(time_view)                              # None: no ndarray owner, or a writable owner -> not cacheable
+    if anchored is not None:
+        with _PROFILE_LOCK:
+            entry = _PROFILE_CACHE.get(id(frame))
+            if entry is not None and entry[0]() is frame and entry[1] == key and entry[3] == anchored[1] and entry[4]() is anchored[0]:
+                return entry[2]
+    profile = _compute_profile(time_view, base_ns)
+    if anchored is None:
+        return profile
+    # Admit only a profile of a state that did not move while it was computed: the live owner is read again and must be the same, still read-only, object.
+    again = anchor(frame["time"].to_numpy())
+    if again is None or again[0] is not anchored[0] or again[1] != anchored[1]:
+        return profile
     with _PROFILE_LOCK:
-        entry = _PROFILE_CACHE.get(id(frame))
-        if entry is not None and entry[0]() is frame and entry[1] == key:
-            return entry[2]
-    profile = _compute_profile(frame["time"].to_numpy(), base_ns)
-    with _PROFILE_LOCK:
-        for stale in [k for k, (ref, _, _) in _PROFILE_CACHE.items() if ref() is None]:
+        for stale in [k for k, (ref, _, _, _, owner_ref) in _PROFILE_CACHE.items() if ref() is None or owner_ref() is None]:
             _PROFILE_CACHE.pop(stale, None)
         if len(_PROFILE_CACHE) >= _PROFILE_CACHE_MAX:
             _PROFILE_CACHE.pop(next(iter(_PROFILE_CACHE)), None)
-        _PROFILE_CACHE[id(frame)] = (weakref.ref(frame), key, profile)
+        _PROFILE_CACHE[id(frame)] = (weakref.ref(frame), key, profile, anchored[1], weakref.ref(anchored[0]))
     return profile
 
 

@@ -170,6 +170,9 @@ class ActiveSource:
     (app.services.waveform_service) can slice it directly instead of
     re-parsing the COMTRADE file. `record.waveform_data` must never be
     mutated in place -- see DisturbanceRecord's own docstring and DEC-015.
+    Since Table S9-1 `WorkspaceRegistry.add` enforces this for the sample
+    instants: the array that owns the frame's `time` column is made read-only
+    (app.domain.timestamp_ownership), so an in-place edit raises.
 
     This is the single object app.services.workspace_registry.WorkspaceRegistry
     stores per (workspace_id, source_id); dropping this object (on source

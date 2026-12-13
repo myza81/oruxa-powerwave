@@ -28,6 +28,7 @@ from __future__ import annotations
 import threading
 
 from app.domain.calculated_channel import CalculatedChannel
+from app.domain.timestamp_ownership import freeze_owner
 
 
 class CalculatedChannelRegistry:
@@ -39,6 +40,9 @@ class CalculatedChannelRegistry:
         self._channels: dict[tuple[str, str], CalculatedChannel] = {}
 
     def add(self, channel: CalculatedChannel) -> None:
+        # The registration boundary of a retained result's sample instants (DEC-015, S9-1): the result's `time` normally IS the reference recording's own
+        # array (already read-only; freezing is idempotent), otherwise the result owns it. Only `time` is protected, never `values`.
+        freeze_owner(channel.time)
         with self._lock:
             self._channels[(channel.workspace_id, channel.id)] = channel
 

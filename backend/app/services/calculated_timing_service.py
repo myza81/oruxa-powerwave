@@ -12,15 +12,18 @@ from __future__ import annotations
 import hashlib
 import json
 
-import numpy as np
+
 
 from app.domain.calculated_channel import TIME_ALIGNMENT_TOLERANCE_SECONDS, timebases_aligned
+from app.domain.timestamp_ownership import anchor
 from app.domain.time_reference import source_start_epoch, source_timestamp_utc, effective_timing_reference
 from app.services.calculated_timing_proof_cache import TimingProof, TimingProofCache
 from app.services.errors import IncompatibleTimeBaseError, ImportServiceError
 
 
-def _inspect(channel, *, workspace_id, source_registry, calc_registry):
+def _inspect(channel, *, workspace_id, source_registry, calc_registry, time_arrays=None):
+    """The element-by-element timing check. `time_arrays` (sid -> the sample-instant array) is given only for a check run on a CAPTURED state (see
+    `_CapturedState`): the arrays the proof key describes are then the arrays compared, never a re-read of a frame that may have been replaced meanwhile."""
     sources, checked, visiting = {}, {}, set()
 
     def source(sid):
@@ -30,7 +33,8 @@ def _inspect(channel, *, workspace_id, source_registry, calc_registry):
                 raise IncompatibleTimeBaseError("A recording required by this calculated channel is no longer available.")
             sources[sid] = active
         active = sources[sid]
-        return sid, active.record.waveform_data["time"].to_numpy(), source_start_epoch(active.metadata)
+        instants = time_arrays[sid] if time_arrays is not None else active.record.waveform_data["time"].to_numpy()
+        return sid, instants, source_start_epoch(active.metadata)
 
     def visit(node):
         if node.id in checked:
@@ -62,35 +66,58 @@ def _inspect(channel, *, workspace_id, source_registry, calc_registry):
     return sources
 
 
-def _owning_array(array):
-    """The ndarray that owns the memory `array` views (a pandas column is handed out as a fresh read-only view each time; the owner is the stable object).
-    None when the chain ends in something that is not an ndarray: such an array cannot be anchored and its proof is never cached."""
-    root = array
-    while isinstance(root, np.ndarray) and root.base is not None:
-        root = root.base
-    return root if isinstance(root, np.ndarray) else None
-
-
 def _array_token(array):
-    """(owning array, hashable token) of a sample-instant array, or None. The token is the owner's identity, the view's address, shape, strides and dtype, and
-    the first, middle and last instants -- the last three are a tripwire against an in-place change, not a proof of content."""
-    root = _owning_array(array)
-    if root is None or array.ndim != 1:
+    """(owning array, hashable token) of a sample-instant array, or None when it cannot be anchored (see `app.domain.timestamp_ownership.anchor`: no ndarray
+    owner, not one-dimensional, or -- since S9-1 -- a WRITABLE owner, which can change under an unchanged token). None makes `timing_proof_key` return None, so
+    the full element-by-element check runs and answers, and nothing is stored. The token is the owner's identity, the view's address, shape, strides and
+    dtype, and the first, middle and last instants -- the last three are a diagnostic tripwire against an in-place change, NOT a proof of content; the proof
+    that the content cannot change is the read-only owner."""
+    anchored = anchor(array)
+    if anchored is None:
         return None
+    root, token = anchored
     n = array.shape[0]
     edges = (array[0].item(), array[n // 2].item(), array[n - 1].item()) if n else ()
-    return root, (id(root), array.__array_interface__["data"][0], array.shape, array.strides, array.dtype.str, edges)
+    return root, token + (edges,)
 
 
-def timing_proof_key(channel, *, source_registry, calc_registry):
-    """Everything the timing check `_inspect` decides FROM, read cheaply (no sample is compared): `(key, anchors)`, or None when the graph cannot be
-    described (a missing recording or parent, a cycle, an array that cannot be anchored) -- the caller then runs the full check, which gives the existing answer.
+class _CapturedState:
+    """The exact recordings, calculated parents and sample-instant arrays a proof key was built from (S9-1, DEC-221 Amendment 35).
+
+    The check that produces a proof must run on THIS state and no other. Re-reading the registries after the key was built lets a state that flips to another
+    and back (A, B, A) between the two reads pass the "key unchanged" test while the comparison saw B -- a mixed-state proof stored under A's key. Running the
+    comparison on the captured objects makes the proof a pure function of the key, whatever the registries do meanwhile."""
+
+    def __init__(self):
+        self.sources, self.nodes, self.time_arrays = {}, {}, {}
+
+    class _View:
+        def __init__(self, items):
+            self._items = items
+
+        def get(self, _workspace_id, item_id):
+            return self._items.get(item_id)
+
+    @property
+    def source_view(self):
+        return self._View(self.sources)
+
+    @property
+    def calc_view(self):
+        return self._View(self.nodes)
+
+
+def capture_timing_state(channel, *, source_registry, calc_registry):
+    """`(key, anchors, captured)` of the state the timing check decides from, read cheaply (no sample is compared), or None when the graph cannot be
+    described (a missing recording or parent, a cycle, an array that cannot be anchored -- among them any WRITABLE owner) -- the caller then runs the full
+    check on the live registries, which gives the existing answer.
 
     The walk mirrors `_inspect`: every source the graph reads (inputs and reference recordings) with its effective start instant, read live from the session's
     view of the recording, and every calculated node with its stored instants. Two calls return an equal key only if every one of those facts is unchanged and
     every anchor (the arrays that own the sample instants) is the same live object."""
     workspace_id = channel.workspace_id
     items, anchors, seen_sources, seen_nodes = [], [], set(), set()
+    captured = _CapturedState()
 
     def source(sid):
         if sid in seen_sources:
@@ -98,10 +125,13 @@ def timing_proof_key(channel, *, source_registry, calc_registry):
         active = source_registry.get(workspace_id, sid)
         if active is None:
             return False
-        token = _array_token(active.record.waveform_data["time"].to_numpy())
+        instants = active.record.waveform_data["time"].to_numpy()
+        token = _array_token(instants)
         if token is None:
             return False
         seen_sources.add(sid)
+        captured.sources[sid] = active
+        captured.time_arrays[sid] = instants
         items.append(("s", sid, source_start_epoch(active.metadata), token[1]))
         anchors.append(token[0])
         return True
@@ -130,13 +160,20 @@ def timing_proof_key(channel, *, source_registry, calc_registry):
             return False
         visiting.discard(node.id)
         seen_nodes.add(node.id)
+        captured.nodes[node.id] = node
         items.append(("n", node.id, node.created_at.isoformat(), node.reference_source_id, tuple(refs), token[1]))
         anchors.append(token[0])
         return True
 
     if not visit(channel, set()):
         return None
-    return (workspace_id, channel.id, TIME_ALIGNMENT_TOLERANCE_SECONDS, tuple(items)), tuple(anchors)
+    return (workspace_id, channel.id, TIME_ALIGNMENT_TOLERANCE_SECONDS, tuple(items)), tuple(anchors), captured
+
+
+def timing_proof_key(channel, *, source_registry, calc_registry):
+    """`(key, anchors)` of `capture_timing_state`, or None."""
+    state = capture_timing_state(channel, source_registry=source_registry, calc_registry=calc_registry)
+    return None if state is None else state[:2]
 
 
 def get_calculated_result(workspace_id, calculated_channel_id, *, source_registry, calc_registry):
@@ -191,19 +228,27 @@ def calculated_timing_metadata(channel, *, source_registry, calc_registry, proof
 
 def _timing_error(channel, source_registry, calc_registry, proof_cache):
     """The refusal message of the existing check, or None when compatible -- from the cache when it holds the proof of exactly this state."""
-    keyed = timing_proof_key(channel, source_registry=source_registry, calc_registry=calc_registry) if proof_cache is not None else None
+    state = capture_timing_state(channel, source_registry=source_registry, calc_registry=calc_registry) if proof_cache is not None else None
+    keyed = state[:2] if state is not None else None
     if keyed is not None:
         hit = proof_cache.lookup(*keyed)
         if hit is not None:
             return hit.error
     error = None
     try:
-        _inspect(channel, workspace_id=channel.workspace_id, source_registry=source_registry, calc_registry=calc_registry)
+        if state is not None:
+            # A proof is computed on the captured state the key describes (see `_CapturedState`), never on a re-read that a flip-and-flip-back could change.
+            captured = state[2]
+            _inspect(channel, workspace_id=channel.workspace_id, source_registry=captured.source_view, calc_registry=captured.calc_view,
+                     time_arrays=captured.time_arrays)
+        else:
+            _inspect(channel, workspace_id=channel.workspace_id, source_registry=source_registry, calc_registry=calc_registry)
     except ImportServiceError as exc:
         error = exc.message
     if keyed is not None:
         # Store only a proof of a state that did not move while it was computed: the key is read again, and a different key (a recording replaced, a time
         # interpretation changed, a result replaced mid-check) stores nothing -- the answer returned is the existing check's, exactly as without a cache.
+        # (The captured-state check above is what makes an A-B-A flip harmless; this re-read keeps the existing, stricter "did not move" rule.)
         again = timing_proof_key(channel, source_registry=source_registry, calc_registry=calc_registry)
         if again is not None and again[0] == keyed[0] and len(again[1]) == len(keyed[1]) and all(a is b for a, b in zip(again[1], keyed[1])):
             proof_cache.store(keyed[0], keyed[1], TimingProof(error))

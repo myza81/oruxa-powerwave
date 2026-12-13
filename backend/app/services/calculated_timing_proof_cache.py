@@ -14,9 +14,13 @@ the full existing validation runs again. A hit therefore skips only the element 
 What a hit never bypasses (they are separate steps of the Table resolver, run on every request): the existence and ownership of the calculated channel, the
 result revision, the axis identity of the result, the calibration provenance, the NF-3E staleness, and the synchronised-table eligibility.
 
-Precondition (stated, not new): the sample-instant arrays of a recording are never mutated in place (DEC-015; `ActiveSource` docstring), which is also what the
-registries' "immutable arrays" and the S8 axis-identity proof rely on. A replaced array is a different owning array and so a different key. There is no content
-revision of an array to key on; if that contract is ever relaxed, this cache must go (or key on a revision) -- see the S8 record.
+Precondition (DEC-015, enforced since S9-1, DEC-221 Amendment 35): the sample-instant arrays of a recording are never mutated in place. The registries freeze the
+array that OWNS each recording's (and each calculated result's) `time` column when it is registered, and this cache anchors ONLY on a read-only owning array
+(`app.domain.timestamp_ownership.anchor`): a writable owner, a replaced owner or an array without an ndarray owner is not cacheable -- no proof is stored or
+served for it and the full comparison answers. A replaced array is a different owning array and so a different key. The first / middle / last instants in the key
+remain a diagnostic tripwire, not a proof. The proof is computed on the exact state its key describes (`_CapturedState`), so a state that flips and flips back
+during the check cannot store another state's outcome. Residual: a writable view created BEFORE registration, or a deliberate re-enabling of writes, is not
+detectable (see the S9-1 record).
 
 Bounds: `capacity` entries in all, `per_workspace` per workspace (least recently used first out). An entry is a few hundred bytes (a tuple key, a handful of
 weak references and one string): the cache never holds an array. Dead entries (an anchor array that was garbage collected -- a removed recording, a workspace
