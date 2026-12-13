@@ -1,0 +1,25 @@
+LTR frozen golden vectors - mutation checks (2026-12-13, DEC-221 Amendment 45)
+
+Each deviation below was applied to the working copy of the code the vectors protect, the vector test was run, the file was restored from git, and the outcome was
+recorded. "DETECTED" means the golden test went red. Baselines were green before and after every run. Nothing here changed the expected data. Counts after an arrow are those at the first failure (a run stops there).
+
+[backend: backend/tests/test_ltr_legacy_table_golden.py against the surviving services (table_time_service.py)]
+baseline: 169 passed (the first capture; 191 passed after the units-and-quantities recording was added)
+DETECTED  range upper bound exclusive (inclusive window -> half-open)
+DETECTED  range lower bound exclusive
+DETECTED  equally near pair goes to the LATER sample
+DETECTED  duplicate timestamps: LAST row of the chosen timestamp instead of the first
+DETECTED  row time floors instead of rounding to the nanosecond
+
+[frontend: browser-tests/ltr1-split-view-retrieval.spec.js against the Split View adapter (wwSplitLoadPage and its text helpers in frontend/index.html), Chromium]
+DETECTED      page offset clamp +1 (cursor page starts one row later) -> 1 failed
+DETECTED      page offset clamp -1 at the window end -> 1 failed
+DETECTED      three-decimal text: the exactly-half-way Python rounding case removed (toFixed alone) -> 5 passed (30.9s)
+DETECTED      ISO microsecond rounding: half-to-even replaced by floor -> 1 failed
+DETECTED      Time-of-Day text no longer wraps at midnight -> 2 passed (20.4s)
+DETECTED      one native value perturbed -> 1 failed
+DETECTED      UTC suffix dropped from the absolute text -> 1 passed (17.5s)
+(first run: 'header text loses the engineering quantity' was NOT DETECTED because the expected header text was produced by the same helper under test; the expectation is now frozen
+ data computed independently by the capture script, a recording with units and engineering quantities was added, and the header mutations were re-run:)
+DETECTED      header text loses the engineering quantity -> 4 passed (25.5s)
+DETECTED      header text loses the unit -> 1 failed

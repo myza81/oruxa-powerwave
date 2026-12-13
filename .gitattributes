@@ -34,3 +34,6 @@ backend/tests/fixtures/comtrade/*.dat binary
 backend/tests/fixtures/ben/*.ben binary
 backend/tests/fixtures/ben/*.cfg binary
 backend/tests/fixtures/ben/*.dat binary
+
+# LTR frozen golden-vector inputs (backend/tests/data/ltr_legacy_table): byte-exact synthetic recordings whose SHA-256 is recorded in the golden file.
+backend/tests/data/ltr_legacy_table/inputs/* binary

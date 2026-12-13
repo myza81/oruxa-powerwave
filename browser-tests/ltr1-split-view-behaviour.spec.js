@@ -1,9 +1,17 @@
 // LTR-1: the UI behaviour of Split View that the migrated retrieval must keep -- what is shown, which channels, stale-response protection, a rebuild,
 // a failed retrieval leaving the last render, recovery from a stale timestamp basis, the Floating Cards containment and navigation/state restoration.
-// (Row-for-row equality with the legacy endpoint is in ltr1-split-view-retrieval.spec.js; cursor correctness is in table-redesign-s0-baseline.spec.js.)
+// (Row-for-row equality with the frozen legacy golden vectors is in ltr1-split-view-retrieval.spec.js; here the 5 kHz recording's two Split View pages are compared with the
+// vectors captured for it; cursor correctness is in table-redesign-s0-baseline.spec.js.)
 // FIXTURES are synthetic (DEC-222).
 const { test, expect } = require("./support/test");
 const T = require("./support/table_s4_helpers");
+const { syntheticComtrade } = require("./support/synthetic_comtrade");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const GOLDEN = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "backend", "tests", "data", "ltr_legacy_table", "legacy_table_golden_vectors.json"), "utf-8"));
+const SHORT_GOLDEN = GOLDEN.recordings.short_5khz;
 
 async function openSplitView(page, analog = ["V1"], digital = []) {
   await page.setViewportSize(T.WIDE);
@@ -22,25 +30,23 @@ async function openSplitView(page, analog = ["V1"], digital = []) {
   return section;
 }
 
-// What the LEGACY endpoint returns for exactly the request the old Split View code made (the group's visible range, the cursor, the 500-row cap), reduced to
-// the displayed channels and rendered with the legacy cell/header text helpers: the table a user used to see.
+// What the retired LEGACY endpoint answered for exactly the request the old Split View made (the group's whole visible range, 500 rows, centred on the cursor the page
+// holds, if any: none, 2/3 s where cursor mode places it, or 1.5 s) for THIS recording: the frozen golden page, reduced to the displayed channels and rendered with the legacy cell / header text helpers -- the table a user used
+// to see.
 async function legacyExpectation(page) {
-  return page.evaluate(async () => {
+  const cursor = await page.evaluate(() => wwSplitNativeCursorTimeForSource(wwSplitDisplayedEventSourceIds()[0]));
+  const scenario = SHORT_GOLDEN.scenarios.find((s) => s.center === cursor);          // the cursor the page holds must be one the vectors were captured for
+  expect(scenario, "golden page for the cursor " + cursor).toBeTruthy();
+  return { ...(await page.evaluate(({ columns, rows, total, returned }) => {
     const id = wwSplitDisplayedEventSourceIds()[0];
-    const range = wwTimeGroupVisibleRange(wwTimeGroupIdForDisplaySourceId(id));
-    const start = wwWorkspaceTimeToSourceTime(id, range.start), end = wwWorkspaceTimeToSourceTime(id, range.end), center = wwSplitNativeCursorTimeForSource(id);
-    let url = apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources/" + encodeURIComponent(id) +
-      "/table?offset=0&limit=" + WW_SPLIT_ROW_CAP + "&start_time=" + encodeURIComponent(start) + "&end_time=" + encodeURIComponent(end);
-    if (center !== null) url += "&center_time=" + encodeURIComponent(center);
-    const body = await (await fetch(url)).json();
     const analog = new Set(wwDisplayedAnalogChannelNamesForSource(id)), digital = new Set(wwDisplayedDigitalChannelNamesForSource(id));
-    const shown = body.columns.map((c, i) => i).filter((i) => { const c = body.columns[i]; return c.kind === "time" || (c.kind === "analog" && analog.has(c.key)) || (c.kind === "digital" && digital.has(c.key)); });
+    const shown = columns.map((c, i) => i).filter((i) => { const c = columns[i]; return c.kind === "time" || (c.kind === "analog" && analog.has(c.key)) || (c.kind === "digital" && digital.has(c.key)); });
     return {
-      headers: shown.map((i) => wwTableColumnHeaderText(body.columns[i])),
-      rows: body.rows.map((row) => shown.map((i) => wwTableCellText(row[i], body.columns[i].kind))),
-      total: body.total_row_count, returned: body.returned_row_count, usedCursor: center !== null,
+      headers: shown.map((i) => columns[i].header_text),                                  // frozen legacy header text
+      rows: rows.map((row) => shown.map((i) => wwTableCellText(row[i], columns[i].kind))),
+      total, returned,
     };
-  });
+  }, { columns: SHORT_GOLDEN.legacy_columns, rows: scenario.legacy.rows, total: scenario.legacy.total_row_count, returned: scenario.legacy.returned_row_count })), usedCursor: cursor !== null };
 }
 
 async function renderedTable(section) {
@@ -61,6 +67,15 @@ async function instrumentRenderer(page) {
   });
 }
 
+test("the 5 kHz recording the specs upload is the one the golden vectors were captured from", () => {
+  const { cfg, dat } = syntheticComtrade({
+    station: T.SHORT.station, date: T.SHORT.date, startClock: T.SHORT.clock, triggerClock: T.SHORT.clock, rateHz: T.SHORT.rateHz, durationS: T.SHORT.durationS,
+    channels: T.CHANNELS, digital: [{ name: "DIG00", toggleAtS: 0.05 }],
+  });
+  const hash = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
+  expect({ "short_5khz.cfg": hash(cfg), "short_5khz.dat": hash(dat) }).toEqual(SHORT_GOLDEN.input_hashes);
+});
+
 test.describe("LTR-1 Split View behaviour on the authoritative Table retrieval", () => {
   test("shows the legacy header information, the recorder-clock time text, the bounded-page note, and only the displayed channels", async ({ page }) => {
     const errors = [];
@@ -69,7 +84,7 @@ test.describe("LTR-1 Split View behaviour on the authoritative Table retrieval",
     const headers = await section.locator("thead th").allTextContents();
     expect(headers).toHaveLength(2);                                   // Time + the one displayed channel: V2, I1 and DIG00 are not columns
     expect(headers[0]).toBe("Time");
-    // the whole table equals what the legacy endpoint rendered for the same request: header, every time cell, every value
+    // the whole table equals what the legacy endpoint rendered for the same request (frozen golden page): header, every time cell, every value
     const legacy = await legacyExpectation(page);
     const rendered = await renderedTable(section);
     expect(rendered.headers).toEqual(legacy.headers);
@@ -105,9 +120,8 @@ test.describe("LTR-1 Split View behaviour on the authoritative Table retrieval",
     await row.click();
     await expect(section.locator("tr.ww-split-cursor-row")).toHaveCount(1);
     expect(Math.abs(Number(await section.locator("tr.ww-split-cursor-row").getAttribute("data-native-time")) - clicked)).toBeLessThanOrEqual(1e-9);
-    // (b) the cursor placed far outside the page (the same call a row click makes): a cursor-centred page is fetched, equal to the legacy page for it
+    // (b) the cursor placed far outside the page (the same call a row click makes): a cursor-centred page is fetched, equal to the frozen legacy page for it
     await page.evaluate((sourceId) => wwSplitHandleRowClick(sourceId, 1.5), id);
-    await expect.poll(async () => (await legacyExpectation(page)).usedCursor).toBe(true);
     await expect.poll(async () => JSON.stringify((await renderedTable(section)).rows) === JSON.stringify((await legacyExpectation(page)).rows)).toBe(true);
     const legacy = await legacyExpectation(page);
     const rendered = await renderedTable(section);

@@ -6,8 +6,8 @@ const { BACKEND_PORT } = require("./relay_import_helpers");
 const base = (workspace) => `http://127.0.0.1:${BACKEND_PORT}/api/v1/workspaces/${workspace}`;
 
 // csv: the file text (first line a header). valueColumns: how many waveform columns follow the time column. interpreter: the Time-Axis interpreter id
-// (`time_of_day`, `absolute_datetime`, `elapsed_numeric`, `repeated_timestamp_precision_loss`, ...). -> { sourceId, summary }
-async function createCsvSource(page, { filename, csv, interpreter, valueColumns = 1, intervalSeconds, unit, options }) {
+// (`time_of_day`, `absolute_datetime`, `elapsed_numeric`, `repeated_timestamp_precision_loss`, ...). columns: optional [{ quantity, unit }]. -> { sourceId, summary }
+async function createCsvSource(page, { filename, csv, interpreter, valueColumns = 1, intervalSeconds, unit, options, columns }) {
   const workspace = await page.evaluate(() => currentWorkspaceId());
   const root = base(workspace);
   const upload = await page.request.post(`${root}/preparation-sources`, { multipart: { csv_file: { name: filename, mimeType: "text/csv", buffer: Buffer.from(csv, "utf-8") } } });
@@ -20,6 +20,11 @@ async function createCsvSource(page, { filename, csv, interpreter, valueColumns 
   };
   await put(`${prep}/working/columns/0/role`, { role: "time_axis" });
   for (let column = 1; column <= valueColumns; column += 1) await put(`${prep}/working/columns/${column}/role`, { role: "waveform" });
+  // optional per-column Engineering Quantity and Measured Unit: [{ quantity, unit }] for the value columns 1..n (the quantity first: a unit is valid only for the quantity it belongs to)
+  for (const [index, column] of (columns || []).entries()) {
+    await put(`${prep}/working/columns/${index + 1}/engineering-quantity`, { engineering_quantity: column.quantity });
+    await put(`${prep}/working/columns/${index + 1}/measured-unit`, { measured_unit: column.unit });
+  }
   const axis = { interpreter_id: interpreter, column_indices: [0], confirmed: true, options: options || {} };
   if (intervalSeconds !== undefined) axis.interval_seconds = intervalSeconds;
   if (unit !== undefined) axis.unit = unit;
