@@ -12,6 +12,14 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign - S9-1 timestamp-array hardening complete locally; S9 owner decisions recorded; confidentiality assessment done privately (2026-12-13)
+
+[DECISION] DEC-221 Amendment 35: S9-0 (`b7ec883`) accepted; D-1, D-2 (direction only), D-4, D-5 (gate retained) and D-9 approved; D-3, D-6, D-7, D-8, D-10 unresolved (exact wording and recommendations in the S9-1 record, section 12). S8 owner UAT still pending. Nothing pushed, merged or deployed; DEV is still S8 `13445c3`.
+[DONE] S9-1: record TABLE_PAGE_REDESIGN_S9_1_2026-12-13.md; implementation commit `e3cc354` on `feature/table-s9-final-hardening` (`backend/app` tree `5a889e9`, `frontend` tree `497d8d1` unchanged). The `time` owner is read-only from `WorkspaceRegistry.add` / `CalculatedChannelRegistry.add`; the S3 profile cache and S8 proof cache anchor only on a read-only owner and otherwise compute afresh. Also fixed: a pre-existing A-B-A mixed-state gap in S8 proof storage (the proof is computed on the captured state). Targeted: 42 new tests (mutation-checked), 3,830 passed / 97 skipped / 0 failed on the affected files. Residual: a pre-registration writable view or a deliberate re-enable of writes is undetectable.
+[FACT] pandas ownership: `Series.array`, `_values` and block accessors are read-only once the owner is frozen; in-place sort/replace/update and `df["time"]=` install a NEW writable owner under the same frame (the caches refuse it); `_consolidate_inplace` replaces the owner only on an unconsolidated frame (correction of the S9-0 wording).
+[FACT] Scanner blind spot: added lines of files git classifies as binary are not scanned; HANDOFF.md has a stray NUL byte (11 historical versions affected). Supplementary text-mode run: no newly introduced exposure; 27 local-path lines already in origin/main's HANDOFF.md. Private register and summary are in the private evidence directory; the confidentiality gate is NOT cleared.
+[NEXT] Owner review of S9-1; D-8 before the S9-3 gate; D-2 DEV exposure = approved configuration step (assessment: S9-1 record section 10); scanner correction proposed. No push/deploy/merge/PROD/VPS; unrelated lines not integrated.
+
 ## Table Page Redesign - S9-0 final hardening and release-readiness assessment (2026-12-13)
 
 [DONE] Assessment only, local: TABLE_PAGE_REDESIGN_S9_0_2026-12-13.md (branch `feature/table-s9-final-hardening` from `23ef665`; production trees equal the deployed S8 candidate `13445c3`). Nothing pushed, merged or deployed; no production change. S8 owner UAT is NOT accepted and the Table redesign is NOT declared complete by it.
