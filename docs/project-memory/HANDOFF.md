@@ -12,6 +12,13 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign - S9-1 accepted; S9-2 (DEV default Table exposure, scanner hardening, evidence review) complete locally (2026-12-13)
+
+[DECISION] DEC-221 Amendment 36: S9-1 accepted (`e3cc354` / `0528e4e`; write protection, not absolute immutability; float analogue channels sharing the block are read-only; release-level regression must include analogue processing, conversion and calculation; no further ownership refactoring). S9-2 authorised. S8 owner UAT still pending; DEV = S8 `13445c3`; nothing pushed/merged/deployed.
+[DONE] Record TABLE_PAGE_REDESIGN_S9_2_2026-12-13.md. (1) DEV default exposure: `featureFlags.tablePageDefault` from `TABLE_PAGE_DEFAULT_ENABLED` (entrypoint, development only, other environments refuse to start; set only in `compose.dev.yaml`; never from the URL); main "Table" entry opens the redesigned page, legacy = "Table (legacy)" entry; index.html unchanged; PREPARED, NOT APPLIED to live DEV. (2) Scanner: binary-classified text is assessed/scanned, unassessable binary refuses clearance (`unassessable-binary-content`), printed paths masked, hunk-aware parser; 28 tests. (3) All 51 PNG versions viewed: synthetic; 26 covered by the 2026-12-05/06 owner decision, 25 S4 items need explicit owner authorisation; 3 historical terms = labels; 27 inherited local-path lines in HANDOFF.md. Gate NOT cleared.
+[FACT] Gotchas: tests under `backend/tests/test_frontend_*` run the real entrypoint with `sh` (slow, ~3 min for the three files); `browser-tests/node_modules` in this worktree is a junction to the primary clone's (untracked); engines other than Chromium run with `--config playwright.s5c-browsers.config.js --project=<engine>`; the scanner numbers deny-list terms 1-based over the case-insensitively de-duplicated list.
+[NEXT] Owner review; S8 UAT corrections reconciled when they exist; publication of the S9 candidate only on authorisation; D-3/D-6/D-7/D-8/D-10 unresolved (wording in the S9-2 record).
+
 ## Table Page Redesign - S9-1 timestamp-array hardening complete locally; S9 owner decisions recorded; confidentiality assessment done privately (2026-12-13)
 
 [DECISION] DEC-221 Amendment 35: S9-0 (`b7ec883`) accepted; D-1, D-2 (direction only), D-4, D-5 (gate retained) and D-9 approved; D-3, D-6, D-7, D-8, D-10 unresolved (exact wording and recommendations in the S9-1 record, section 12). S8 owner UAT still pending. Nothing pushed, merged or deployed; DEV is still S8 `13445c3`.

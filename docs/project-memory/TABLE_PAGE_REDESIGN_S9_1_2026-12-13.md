@@ -1,4 +1,6 @@
-# Table Page Redesign — S9-1 engineering hardening: timestamp-array immutability (2026-12-13)
+# Table Page Redesign — S9-1 engineering hardening: timestamp-array write protection (2026-12-13)
+
+> **Accepted by the owner on 2026-12-13 ([DEC-221 Amendment 36](DECISIONS.md)) at `e3cc354` / `0528e4e`** (production trees `backend/app` `5a889e9…`, `frontend` `497d8d1…`). The accepted wording is *write protection of the owning timestamp array with cache-admission safeguards*, **not absolute immutability**; the residual limitations of section 9 are retained. The float analogue channels that share the owning pandas block **become read-only** (finding F-2); the final release-level regression must therefore include the existing analogue processing, conversion and calculation workflows. No further ownership refactoring, array duplication or cache optimisation is authorised.
 
 **Status: S9-1 COMPLETE LOCALLY — awaiting owner review. Nothing was pushed, merged or deployed; the deployed S8 configuration, PROD exposure, workflows and VPS infrastructure are unchanged. S8 owner UAT is NOT accepted by this record, and the Table redesign is NOT declared complete.**
 
