@@ -50683,6 +50683,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // whether a re-centered refetch is required (cursor-
             // correctness fix, see that function's own comment).
             lastPage: new Map(),
+            // workspace|sourceId -> the recording's timestamp authority as table-window last stated it (LTR-1 retrieval adapter)
+            basis: new Map(),
         };
 
         // Cursor-correctness fix: the ONE authoritative cursor-time
@@ -50806,27 +50808,217 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // here can go stale in a visible way.
         function wwSplitOnDeactivated() {}
 
-        // One independent GET per event -- see this module's own header
-        // comment for why this can never become a cross-event merge.
-        // start_time/end_time convert THIS group's own current visible
-        // range into this SOURCE's own native elapsed-seconds axis
-        // first (wwWorkspaceTimeToSourceTime()), exactly like the
-        // existing cursor-values fetch already does -- the backend then
-        // returns only the matching bounded page (see
-        // app.services.table_service.fetch_table_rows's own docstring).
+        // ---- LTR-1: Split View retrieval through the authoritative Table services ---------------------------------------------------
+        // Split View used to read GET .../sources/{id}/table. It now reads the SAME retrieval the standalone Table page uses -- the shared
+        // timestamp authority and native values of `table-range`, `table-nearest` and `table-window` -- and rebuilds exactly the page body the
+        // (unchanged) renderer wwSplitRenderEventTable() already consumes. There is no second retrieval engine and no new endpoint.
         //
-        // Cursor-correctness fix: whenever a cursor is currently placed
-        // for this event (wwSplitNativeCursorTimeForSource() returns
-        // non-null), the request ALSO carries `center_time` -- the
-        // backend then returns the bounded page CONTAINING that sample
-        // (see fetch_table_rows's own docstring for the exact offset
-        // math) instead of always the window's own first
-        // WW_SPLIT_ROW_CAP rows. This is what makes cursor
-        // synchronization correct across the FULL visible range even
-        // though rendering itself stays bounded: the page requested is
-        // never "whatever happens to be first," it is "whatever
-        // actually contains the cursor" -- never fetching/rendering the
-        // entire range to get there.
+        // What is preserved, rule for rule (the legacy rules are in app.services.table_service.fetch_table_rows):
+        //  * the WINDOW is the Time Group's visible range on this source's own native elapsed axis, inclusive at both ends (table-range is the
+        //    inclusive binary search, never a nearest sample); total_row_count is the window's own row count (the "Showing N of M" note);
+        //  * with a cursor, the page is CENTRED on the row nearest the cursor by distance (an equally near pair resolves to the earlier sample,
+        //    exactly as before), at offset = clamp(nearestLocal - floor(limit / 2), 0, max(0, total - limit)), so the cursor's own sample is
+        //    always on the page; a cursor outside the window is clamped to the window's edge first, which selects the edge row as before;
+        //  * columns are the DISPLAYED channels only, in canonical channel order; the header keeps "label (unit, engineering quantity)";
+        //  * the time cell text is the legacy text (UTC ISO with milliseconds or microseconds, Time of Day HH:MM:SS.mmm, or elapsed seconds
+        //    with three decimals), derived from the integer-nanosecond timestamp -- it is NOT the standalone Table's display-timezone text;
+        //  * values are the native values; a non-finite cell is null and renders as the existing placeholder.
+        // The retrieval timestamp is an integer number of nanoseconds (the shared Table authority); row_native_times is that integer / 1e9, so a
+        // row time can differ from the stored double by less than one nanosecond (see the cursor tolerance in
+        // wwSplitRefreshCursorHighlightForSource).
+        const WW_SPLIT_NS_PER_S = 1e9;
+        const WW_SPLIT_MAX_CHANNELS_PER_REQUEST = 256;   // table-window's own per-request bound; more displayed channels are fetched in slices
+
+        function wwSplitSourceUrl(sourceId, tail) {
+            return apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/sources/" + encodeURIComponent(sourceId) + tail;
+        }
+
+        async function wwSplitPostJson(url, body) {
+            const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+            if (!response.ok) {
+                const error = new Error("HTTP " + response.status);
+                error.status = response.status;
+                try { error.code = ((await response.json()).detail || {}).code; } catch (ignored) { /* no JSON body */ }
+                throw error;
+            }
+            return response.json();
+        }
+
+        // The recording's timestamp authority (kind, origin, revision, extent) as `table-window` states it. Cached per workspace + source and
+        // refreshed from every window answer; a changed time reference is detected by the server (409) or by a differing revision in the answer.
+        function wwSplitBasisKey(sourceId) { return currentWorkspaceId() + "|" + sourceId; }
+
+        async function wwSplitLoadBasis(sourceId) {
+            const answer = await wwSplitPostJson(wwSplitSourceUrl(sourceId, "/table-window"), { channels: [], offset: 0, limit: 1, include_timestamps: false });
+            wwSplit.basis.set(wwSplitBasisKey(sourceId), answer.time);
+            return answer.time;
+        }
+
+        // A time, in seconds on this source's native elapsed axis, as the table's OWN basis expects it (never reinterpreted across bases).
+        function wwSplitTimeSpec(basis, elapsedNs) {
+            if (basis.kind === "elapsed") return { kind: "elapsed", elapsed_ns: elapsedNs };
+            if (basis.kind === "absolute") {
+                const carry = basis.origin_frac_ns + elapsedNs;                      // |elapsedNs| <= 2^53 after clamping: exact
+                const whole = Math.floor(carry / WW_SPLIT_NS_PER_S);
+                return { kind: "absolute", epoch_s: basis.origin_epoch_s + whole, frac_ns: carry - whole * WW_SPLIT_NS_PER_S };
+            }
+            const day = 86400 * WW_SPLIT_NS_PER_S;
+            return { kind: "time_of_day", time_of_day_ns: (((basis.origin_time_of_day_ns + elapsedNs) % day) + day) % day };
+        }
+
+        function wwSplitRoundHalfEven(x) {
+            const floor = Math.floor(x);
+            const diff = x - floor;
+            if (diff < 0.5) return floor;
+            if (diff > 0.5) return floor + 1;
+            return Math.abs(floor) % 2 === 0 ? floor : floor + 1;
+        }
+
+        // Python's f"{x:.3f}" for the same double. JavaScript's toFixed agrees except on an exactly representable half-way value (an odd multiple of
+        // 1/16 second, e.g. 0.0625), where Python rounds half to even and toFixed rounds up; that case is detected exactly and rounded the Python way.
+        function wwSplitFixed3(x) {
+            const sixteenths = x * 16;                                           // a power-of-two scaling is exact
+            if (Number.isInteger(sixteenths) && Math.abs(sixteenths) % 2 === 1) {
+                const scaled = Math.abs(x) * 1000;                               // exact for these values: m * 1000 / 16 = k + 0.5
+                const lower = Math.floor(scaled);
+                const chosen = lower % 2 === 0 ? lower : lower + 1;
+                return (x < 0 ? "-" : "") + (chosen / 1000).toFixed(3);
+            }
+            return x.toFixed(3);
+        }
+
+        function wwSplitTimeColumnLabel(basis) {
+            return basis.kind === "absolute" ? "Time" : (basis.kind === "time_of_day" ? "Time of Day" : "Time (s)");
+        }
+
+        // The clock the absolute text counts from. Legacy rule (app.services.table_service.fetch_table_rows): a recording with an assigned time reference
+        // uses its UTC instant; any other recording uses its OWN stored start time exactly as stored -- naive digits for a COMTRADE, or the declared offset
+        // -- so the text is the recorder's clock, not a conversion. The source summary the page already holds (the one Recording Details shows) supplies it.
+        function wwSplitParseClock(text) {
+            const m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)?$/.exec(text || "");
+            if (!m) return null;
+            return {
+                wholeSeconds: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) / 1000,
+                micro: m[7] ? Number((m[7] + "000000").slice(0, 6)) : 0,
+                suffix: m[8] === "Z" ? "+00:00" : (m[8] || ""),
+            };
+        }
+
+        function wwSplitAbsoluteClock(sourceId, basis) {
+            const source = (ww.sourceChannelsData.get(sourceId) || {}).source || {};
+            const stored = source.time_reference_interpretation ? null : wwSplitParseClock(source.start_time);
+            return stored || { wholeSeconds: basis.origin_epoch_s, micro: Math.round(basis.origin_frac_ns / 1000), suffix: "+00:00" };
+        }
+
+        // The legacy time-cell text (app.services.table_service + app.services.time_axis_normalization), from the integer-nanosecond timestamp.
+        function wwSplitTimeCellText(basis, elapsedNs, clock) {
+            if (basis.kind === "absolute") {
+                // start (microsecond resolution) + elapsed rounded to the nearest microsecond, as timedelta(seconds=...) does
+                const seconds = elapsedNs / WW_SPLIT_NS_PER_S, whole = Math.trunc(seconds);   // modf, then round the microsecond part half to even
+                const totalMicro = clock.micro + whole * 1e6 + wwSplitRoundHalfEven((seconds - whole) * 1e6);
+                const wholeSeconds = clock.wholeSeconds + Math.floor(totalMicro / 1e6);
+                const micro = totalMicro - Math.floor(totalMicro / 1e6) * 1e6;
+                const head = new Date(wholeSeconds * 1000).toISOString().slice(0, 19);
+                const fraction = micro % 1000 === 0 ? String(micro / 1000).padStart(3, "0") : String(micro).padStart(6, "0");
+                return head + "." + fraction + clock.suffix;
+            }
+            const elapsed = elapsedNs / WW_SPLIT_NS_PER_S;
+            if (basis.kind === "time_of_day") {
+                const wrapped = (((basis.origin_time_of_day_ns / WW_SPLIT_NS_PER_S + elapsed) % 86400) + 86400) % 86400;
+                const hours = Math.floor(wrapped / 3600);
+                const minutes = Math.floor((wrapped % 3600) / 60);
+                return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") + ":" + wwSplitFixed3(wrapped % 60).padStart(6, "0");
+            }
+            return wwSplitFixed3(elapsed);
+        }
+
+        // One bounded page for one event: -> the body wwSplitRenderEventTable() consumes, or null when the page cannot be produced (the caller
+        // then leaves whatever was last rendered, exactly as a failed legacy request did). `isCurrent()` is checked after every await.
+        // `selection` ({analog: names, digital: names}) is optional and used by tests; by default the columns are the displayed channels.
+        async function wwSplitLoadPage(sourceId, nativeStart, nativeEnd, nativeCursorTime, isCurrent, selection) {
+            if (!(nativeStart <= nativeEnd)) return null;                              // the legacy endpoint refused start > end: nothing is rendered
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                const basis = wwSplit.basis.get(wwSplitBasisKey(sourceId)) || await wwSplitLoadBasis(sourceId);
+                if (basis.kind === "absolute") await wwEnsureSourceChannelsFetched(sourceId);          // the stored start time and any assigned time reference
+                if (!isCurrent()) return null;
+                const revision = basis.time_reference_revision;
+                try {
+                    const first = basis.elapsed_ns_min, last = basis.elapsed_ns_max;
+                    const analogMeta = ((ww.sourceChannelsData.get(sourceId) || {}).analog_channels) || [];
+                    const digitalMeta = ((ww.sourceChannelsData.get(sourceId) || {}).digital_channels) || [];
+                    const wantAnalog = new Set(selection ? selection.analog : wwDisplayedAnalogChannelNamesForSource(sourceId));
+                    const wantDigital = new Set(selection ? selection.digital : wwDisplayedDigitalChannelNamesForSource(sourceId));
+                    const analogCols = analogMeta.filter((c) => wantAnalog.has(c.name));   // canonical channel order, as the legacy columns were
+                    const digitalCols = digitalMeta.filter((c) => wantDigital.has(c.name));
+                    const columns = [{ kind: "time", key: "time", label: wwSplitTimeColumnLabel(basis) }];
+                    for (const c of analogCols) columns.push({ kind: "analog", key: c.name, label: c.name, unit: c.unit, engineering_quantity: c.engineering_quantity });
+                    for (const c of digitalCols) columns.push({ kind: "digital", key: c.name, label: c.name });
+                    const emptyBody = { columns, rows: [], row_native_times: [], offset: 0, returned_row_count: 0, total_row_count: 0 };
+                    if (first === null || last === null) return emptyBody;                  // a recording without samples
+
+                    const startNs = Math.round(nativeStart * WW_SPLIT_NS_PER_S);
+                    const endNs = Math.round(nativeEnd * WW_SPLIT_NS_PER_S);
+                    if (endNs < first || startNs > last) return emptyBody;                  // the visible range holds no sample
+                    // bounds beyond the recording select the same rows as the recording's own extent; clamping only keeps every bound inside it
+                    const fromNs = Math.max(startNs, first), toNs = Math.min(endNs, last);
+
+                    const range = await wwSplitPostJson(wwSplitSourceUrl(sourceId, "/table-range"), {
+                        start: wwSplitTimeSpec(basis, fromNs), end: wwSplitTimeSpec(basis, toNs), expected_time_reference_revision: revision,
+                    });
+                    if (!isCurrent()) return null;
+                    const total = range.row_count;
+                    if (total <= 0) return emptyBody;
+
+                    let nearestLocal = 0;
+                    let offsetLocal = 0;
+                    if (nativeCursorTime !== null) {
+                        const cursorNs = Math.min(Math.max(Math.round(nativeCursorTime * WW_SPLIT_NS_PER_S), range.first_elapsed_ns), range.last_elapsed_ns);
+                        const nearest = await wwSplitPostJson(wwSplitSourceUrl(sourceId, "/table-nearest"), {
+                            target: wwSplitTimeSpec(basis, cursorNs), row_start: range.row_start, row_end: range.row_end, expected_time_reference_revision: revision,
+                        });
+                        if (!isCurrent()) return null;
+                        if (nearest.status !== "found") return null;
+                        nearestLocal = nearest.row - range.row_start;
+                        offsetLocal = Math.max(0, Math.min(nearestLocal - Math.floor(WW_SPLIT_ROW_CAP / 2), Math.max(0, total - WW_SPLIT_ROW_CAP)));
+                    }
+                    const pageRows = Math.min(WW_SPLIT_ROW_CAP, total - offsetLocal);
+
+                    const wanted = analogCols.map((c) => ({ kind: "analog", name: c.name })).concat(digitalCols.map((c) => ({ kind: "digital", name: c.name })));
+                    const slices = [];
+                    for (let i = 0; i === 0 || i < wanted.length; i += WW_SPLIT_MAX_CHANNELS_PER_REQUEST) slices.push(wanted.slice(i, i + WW_SPLIT_MAX_CHANNELS_PER_REQUEST));
+                    let timestamps = null;
+                    const valueColumns = [];
+                    for (let s = 0; s < slices.length; s += 1) {
+                        const win = await wwSplitPostJson(wwSplitSourceUrl(sourceId, "/table-window"), {
+                            channels: slices[s], offset: range.row_start + offsetLocal, limit: pageRows, include_timestamps: s === 0,
+                        });
+                        if (!isCurrent()) return null;
+                        wwSplit.basis.set(wwSplitBasisKey(sourceId), win.time);
+                        if (win.time.time_reference_revision !== revision) { const changed = new Error("time reference changed"); changed.status = 409; throw changed; }
+                        if (s === 0) timestamps = win.elapsed_ns;
+                        for (const col of win.columns) valueColumns.push(col);
+                    }
+                    valueColumns.forEach((col, i) => { if (columns[i + 1] && col.unit !== undefined && col.unit !== null) columns[i + 1].unit = col.unit; });
+                    const clock = basis.kind === "absolute" ? wwSplitAbsoluteClock(sourceId, basis) : null;
+                    const rows = [], rowNativeTimes = [];
+                    for (let r = 0; r < timestamps.length; r += 1) {
+                        const row = [wwSplitTimeCellText(basis, timestamps[r], clock)];
+                        for (const col of valueColumns) row.push(col.values[r]);
+                        rows.push(row);
+                        rowNativeTimes.push(timestamps[r] / WW_SPLIT_NS_PER_S);
+                    }
+                    return { columns, rows, row_native_times: rowNativeTimes, offset: offsetLocal, returned_row_count: rows.length, total_row_count: total };
+                } catch (error) {
+                    if (error && error.status === 409 && attempt === 0) { wwSplit.basis.delete(wwSplitBasisKey(sourceId)); continue; }   // the time reference changed: one retry on the fresh basis
+                    throw error;
+                }
+            }
+            return null;
+        }
+
+        // One independent retrieval per event -- see this module's own header comment for why this can never become a cross-event merge.
+        // start/end convert THIS group's own current visible range into this SOURCE's own native elapsed-seconds axis first
+        // (wwWorkspaceTimeToSourceTime()), exactly like the cursor-values fetch does; a cursor currently placed for this event centres the page.
         function wwSplitFetchEvent(sourceId) {
             const section = wwSplitEventSectionEl(sourceId);
             if (!section) return;
@@ -50839,21 +51031,15 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             const seq = (wwSplit.requestSeq.get(sourceId) || 0) + 1;
             wwSplit.requestSeq.set(sourceId, seq);
-            let url = apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
-                "/sources/" + encodeURIComponent(sourceId) + "/table" +
-                "?offset=0&limit=" + WW_SPLIT_ROW_CAP +
-                "&start_time=" + encodeURIComponent(nativeStart) + "&end_time=" + encodeURIComponent(nativeEnd);
-            if (nativeCursorTime !== null) url += "&center_time=" + encodeURIComponent(nativeCursorTime);
-            fetch(url)
-                .then((response) => {
-                    if (wwSplit.requestSeq.get(sourceId) !== seq) return null; // superseded
-                    return response.ok ? response.json() : null;
-                })
+            const workspaceId = currentWorkspaceId();
+            // stale-response protection: only the latest request for this source, in the same workspace, whose section still exists, may render
+            const isCurrent = () => wwSplit.requestSeq.get(sourceId) === seq && currentWorkspaceId() === workspaceId && !!wwSplitEventSectionEl(sourceId);
+            wwSplitLoadPage(sourceId, nativeStart, nativeEnd, nativeCursorTime, isCurrent)
                 .then((body) => {
-                    if (!body || wwSplit.requestSeq.get(sourceId) !== seq) return;
+                    if (!body || !isCurrent()) return;
                     wwSplitRenderEventTable(sourceId, body);
                 })
-                .catch(() => { /* best-effort, matches wwFetchCursorValuesForSource's own tolerant network-error handling -- leaves whatever was last rendered rather than clearing it */ });
+                .catch(() => { /* best-effort, as before: a failed retrieval leaves whatever was last rendered rather than clearing it */ });
         }
 
         // Refreshes only the events belonging to ONE Time Group, in
@@ -50968,8 +51154,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const page = wwSplit.lastPage.get(sourceId);
             const firstTime = page ? page.rowNativeTimes[0] : parseFloat(rows[0].dataset.nativeTime);
             const lastTime = page ? page.rowNativeTimes[page.rowNativeTimes.length - 1] : parseFloat(rows[rows.length - 1].dataset.nativeTime);
+            // Row times are the Table authority's integer nanoseconds / 1e9, so a cursor sitting on the first or last row of the page may differ
+            // from it by less than a nanosecond: that must still count as inside the page (otherwise it would re-fetch indefinitely).
             const withinRenderedPage = Number.isFinite(firstTime) && Number.isFinite(lastTime)
-                && nativeCursorTime >= firstTime && nativeCursorTime <= lastTime;
+                && nativeCursorTime >= firstTime - 1e-9 && nativeCursorTime <= lastTime + 1e-9;
 
             if (!withinRenderedPage && page && page.totalRowCount > page.returnedRowCount) {
                 // The visible range is capped AND the cursor is outside

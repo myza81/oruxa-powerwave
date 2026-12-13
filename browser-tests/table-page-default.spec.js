@@ -98,19 +98,24 @@ test.describe("DEV default: the main Table entry opens the redesigned Table", ()
     await expect(page.locator("#wwTableSourceSelect, #viewTable select").first()).toBeAttached();
   });
 
-  test("Split View is unaffected and still reads the legacy table endpoint", async ({ page }) => {
+  test("Split View is unaffected; since LTR-1 it reads the authoritative Table retrieval (range, nearest, window), not the legacy endpoint", async ({ page }) => {
     await open(page, { tablePageDefault: true });
     await upload(page);
     await page.locator("#mainNavWaveformBtn").click();
     const rec = page.locator("#channelGroups details.source-recording").first();
     await rec.locator('tr.channel-row--toggle[data-channel-kind="analog"][data-channel-name="V1"]').click();
-    const legacyCalls = [];
-    page.on("request", (request) => { if (/\/sources\/[^/]+\/table\?/.test(request.url())) legacyCalls.push(request.url()); });
+    const legacyCalls = [], retrieval = [];
+    page.on("request", (request) => {
+      if (/\/sources\/[^/]+\/table\?/.test(request.url())) legacyCalls.push(request.url());
+      if (/\/sources\/[^/]+\/table-(range|nearest|window)$/.test(request.url())) retrieval.push(request.url().split("/").pop());
+    });
     await page.locator("#wwCursorModeBtn").click();
     await page.locator("#wwSplitViewBtn").click();
     const section = page.locator("#wwSplitTablePane .ww-split-event-section").first();
     await expect(section.locator("tbody tr.ww-split-row-clickable").first()).toBeVisible();
-    expect(legacyCalls.length).toBeGreaterThan(0);
+    expect(legacyCalls, "LTR-1: Split View no longer calls GET .../table").toEqual([]);
+    expect(retrieval).toContain("table-range");
+    expect(retrieval).toContain("table-window");
     await page.locator("#wwSplitViewBtn").click();                                   // back to Waveform; the entries are intact
     expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table", "Table (legacy)"]);
   });
