@@ -18,6 +18,10 @@ services:
       # Nominal-frequency Manual override (NF-3I, DEV only): shows the control. The backend below carries the same variable, which is the
       # enforcement. Neither compose.yaml nor compose.prod.yaml sets it, and both services refuse it unless ENVIRONMENT=development.
       NOMINAL_FREQUENCY_MANUAL_OVERRIDE_ENABLED: "1"
+      # Redesigned Table as the main "Table" entry (Table Page Redesign S9-2, DEC-221 Amendment 36, DEV only): the legacy Table stays reachable as
+      # "Table (legacy)". Frontend only (no backend counterpart: the Table endpoints are unchanged). Neither compose.yaml nor compose.prod.yaml sets it, and the
+      # frontend container refuses it unless ENVIRONMENT=development. Remove this line to restore the previous navigation.
+      TABLE_PAGE_DEFAULT_ENABLED: "1"
 
     ports:
       - "${POWERWAVE_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8201}:80"

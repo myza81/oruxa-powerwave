@@ -122,6 +122,16 @@ def compile_denylist(terms: list[str]) -> list[tuple[int, re.Pattern[str]]]:
     return compiled
 
 
+def mask(text: str, deny: list[tuple[int, re.Pattern[str]]]) -> str:
+    """`text` (a path or file name) with every deny-list match replaced by its rule label and every generic-rule match by its rule name, so that a private term or a
+    local user name that is part of a PATH is never printed (the scan's output must be safe to keep and to paste)."""
+    for index, pattern in deny:
+        text = pattern.sub(f"<deny-list-term-{index + 1}>", text)
+    for rule, pattern in GENERIC_RULES.items():
+        text = pattern.sub(f"<{rule}>", text)
+    return text
+
+
 def scan_text(text: str, deny: list[tuple[int, re.Pattern[str]]], *, generic: bool = True) -> Counter:
     hits: Counter = Counter()
     for rule, pattern in (GENERIC_RULES.items() if generic else ()):
@@ -135,36 +145,127 @@ def scan_text(text: str, deny: list[tuple[int, re.Pattern[str]]], *, generic: bo
     return hits
 
 
-def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]]) -> tuple[list[str], list[str], int]:
+def git_bytes(*args: str) -> bytes:
+    result = subprocess.run(["git", *args], capture_output=True)
+    if result.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} failed: {result.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    return result.stdout
+
+
+#: A binary-classified file is treated as text with stray NUL bytes only if it holds at most max(STRAY_NUL_MIN_ALLOWANCE, STRAY_NUL_MAX_RATIO of its bytes) NULs
+#: AND the rest decodes as strict UTF-8 (genuine binary data -- images, archives, fonts -- never does).
+STRAY_NUL_MAX_RATIO = 0.01
+STRAY_NUL_MIN_ALLOWANCE = 16
+#: Kinds of an added file version that git classifies as binary (see `assess_blob`).
+KIND_TEXT_STRAY_NUL, KIND_TEXT_UTF16, KIND_BINARY, KIND_EMPTY = "text-with-stray-nul", "text-utf-16", "binary", "empty"
+
+
+def assess_blob(data: bytes) -> tuple[str, str | None]:
+    """What a git-binary-classified blob really is: `(kind, text)`. Text kinds return the decoded text (NULs removed for the stray-NUL kind); anything that is
+    neither clean UTF-8 with stray NULs nor clean UTF-16 is genuine binary data (kind "binary", no text) and can only be assessed by its provenance."""
+    if not data:
+        return KIND_EMPTY, ""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return KIND_TEXT_UTF16, data.decode("utf-16")
+        except UnicodeDecodeError:
+            return KIND_BINARY, None
+    nul = data.count(0)
+    ratio = nul / len(data)
+    if 0.3 <= ratio <= 0.6 and len(data) % 2 == 0:
+        for codec in ("utf-16-le", "utf-16-be"):
+            try:
+                text = data.decode(codec)
+            except UnicodeDecodeError:
+                continue
+            if all(ch.isprintable() or ch in "\r\n\t" for ch in text):
+                return KIND_TEXT_UTF16, text
+    if nul <= max(STRAY_NUL_MIN_ALLOWANCE, STRAY_NUL_MAX_RATIO * len(data)):
+        try:
+            return KIND_TEXT_STRAY_NUL, data.replace(b"\x00", b"").decode("utf-8")
+        except UnicodeDecodeError:
+            return KIND_BINARY, None
+    return KIND_BINARY, None
+
+
+def _added_lines_of(patch: str):
+    """Yield `(path, line_no, text)` for every line a unified `-U0` patch ADDS. Hunk-aware: inside a hunk every line is content, whatever it starts with (a
+    content line that begins with "++" must not be mistaken for a file header and skipped)."""
+    current, line_no, remaining = "", 0, 0
+    for raw in patch.splitlines():
+        if remaining > 0:
+            if raw.startswith("\\"):
+                continue
+            remaining -= 1
+            if raw.startswith("+"):
+                line_no += 1
+                yield current, line_no, raw[1:]
+            continue
+        if raw.startswith("+++ "):
+            current = raw[6:] if raw.startswith("+++ b/") else raw[4:]
+        elif raw.startswith("@@"):
+            m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw)
+            if m:
+                removed = int(m.group(1)) if m.group(1) is not None else 1
+                added = int(m.group(3)) if m.group(3) is not None else 1
+                line_no = int(m.group(2)) - 1
+                remaining = removed + added
+
+
+def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]]) -> tuple[list[str], list[str], int, list[str]]:
+    """-> (findings, genuine-binary evidence to review, commits scanned, notes).
+
+    Everything git presents as text is scanned exactly as before. Added to that (S9, DEC-222 scanner hardening): `git show` prints NO added lines for a file that
+    git classifies as binary, which includes a text document that merely contains a NUL byte near its start. Every file version added or modified in a commit that
+    git classifies as binary is therefore read and assessed (`assess_blob`):
+      * text with stray NUL bytes or UTF-16 text  -> scanned in text mode like any other text (a note records that it was binary-classified text);
+      * genuine binary data with a declared evidence suffix -> listed for the provenance review (unchanged);
+      * genuine binary data with ANY OTHER suffix -> an `unassessable-binary-content` finding: its content cannot be assessed by this scan, so publication
+        clearance is refused rather than the file silently skipped."""
     findings: list[str] = []
     binaries: list[str] = []
+    notes: list[str] = []
     commits = git("rev-list", "--reverse", commit_range).split()
     for sha in commits:
         message = git("show", "-s", "--format=%B", sha)
         for rule, n in scan_text(message, deny).items():
             findings.append(f"{sha[:8]} <commit message> {rule} x{n}")
-        names = git("diff-tree", "--no-commit-id", "--name-status", "-r", "--root", sha).splitlines()
+        names = git("-c", "core.quotepath=off", "diff-tree", "--no-commit-id", "--name-status", "-r", "--root", "--no-renames", sha).splitlines()
+        added_or_modified = []
         for entry in names:
             status, _, name = entry.partition("\t")
             if status[:1] in "AM":
+                added_or_modified.append((status, name))
                 for rule, n in scan_text(name, deny).items():
-                    findings.append(f"{sha[:8]} <file name {name}> {rule} x{n}")
+                    findings.append(f"{sha[:8]} <file name {mask(name, deny)}> {rule} x{n}")
                 if Path(name).suffix.lower() in BINARY_SUFFIXES:
-                    binaries.append(f"{sha[:8]} {status} {name}")
-        patch = git("show", "--format=", "-U0", "--no-color", sha)
-        current = ""
-        line_no = 0
-        for raw in patch.splitlines():
-            if raw.startswith("+++ b/"):
-                current = raw[6:]
-            elif raw.startswith("@@"):
-                m = re.search(r"\+(\d+)", raw)
-                line_no = int(m.group(1)) - 1 if m else 0
-            elif raw.startswith("+") and not raw.startswith("+++"):
-                line_no += 1
-                for rule, n in scan_text(raw[1:], deny, generic=current != SELF_PATH).items():
-                    findings.append(f"{sha[:8]} {current}:{line_no} {rule} x{n}")
-    return findings, binaries, len(commits)
+                    binaries.append(f"{sha[:8]} {status} {mask(name, deny)}")
+        for path, line_no, text in _added_lines_of(git("-c", "core.quotepath=off", "show", "--format=", "-U0", "--no-color", "--no-renames", sha)):
+            for rule, n in scan_text(text, deny, generic=path != SELF_PATH).items():
+                findings.append(f"{sha[:8]} {mask(path, deny)}:{line_no} {rule} x{n}")
+        git_binary = {
+            parts[2] for parts in (line.split("\t", 2) for line in git("-c", "core.quotepath=off", "diff-tree", "--no-commit-id", "--numstat", "-r", "--root", "--no-renames", sha).splitlines())
+            if len(parts) == 3 and parts[0] == "-" and parts[1] == "-"
+        }
+        for status, name in added_or_modified:
+            if name not in git_binary:
+                continue
+            kind, text = assess_blob(git_bytes("cat-file", "blob", f"{sha}:{name}"))
+            declared = Path(name).suffix.lower() in BINARY_SUFFIXES
+            if kind in (KIND_TEXT_STRAY_NUL, KIND_TEXT_UTF16):
+                notes.append(f"{sha[:8]} {status} {mask(name, deny)} binary-classified text scanned in text mode ({kind})")
+                if kind == KIND_TEXT_STRAY_NUL:
+                    patch = git_bytes("-c", "core.quotepath=off", "show", "--text", "--format=", "-U0", "--no-color", "--no-renames", sha, "--", name).decode("utf-8", "replace")
+                    lines = ((n, t.replace("\x00", "")) for _, n, t in _added_lines_of(patch))
+                else:
+                    lines = ((n + 1, t) for n, t in enumerate((text or "").splitlines()))          # whole version: the line diff of UTF-16 is not meaningful
+                for n, t in lines:
+                    for rule, count in scan_text(t, deny, generic=name != SELF_PATH).items():
+                        findings.append(f"{sha[:8]} {mask(name, deny)}:{n} {rule} x{count}")
+            elif kind == KIND_BINARY and not declared:
+                findings.append(f"{sha[:8]} {mask(name, deny)} unassessable-binary-content x1")
+            # KIND_BINARY with a declared evidence suffix: listed above for the provenance review; KIND_EMPTY: nothing to assess
+    return findings, binaries, len(commits), notes
 
 
 def self_test() -> int:
@@ -222,7 +323,7 @@ def main() -> int:
         print("the private deny-list supplied holds no terms; an empty list cannot support a confidentiality check (exit 2). Use --no-private only to scan the generic rules, knowingly", file=sys.stderr)
         return 2
     deny = compile_denylist(terms)
-    findings, binaries, commits = scan_range(args.commit_range, deny)
+    findings, binaries, commits, notes = scan_range(args.commit_range, deny)
     already_public: Counter = Counter()
     if args.baseline and terms:
         public = {f"deny-list-term-{i + 1}" for i in terms_present_in_tree(terms, args.baseline)}
@@ -244,6 +345,12 @@ def main() -> int:
     print(f"binary files added or modified (review their provenance and metadata): {len(binaries)}")
     for line in binaries:
         print("BINARY", line)
+    print(f"binary-classified text scanned in text mode (git showed no lines for them): {len(notes)}")
+    for line in notes:
+        print("TEXT-IN-BINARY", line)
+    unassessed = sum(1 for line in findings if " unassessable-binary-content x" in line)
+    if unassessed:
+        print(f"PUBLICATION CLEARANCE REFUSED: {unassessed} file version(s) are binary data under a suffix not declared as binary evidence; the scan cannot assess their content")
     if not terms:
         print("WARNING: generic rules only (--no-private): NO private deny-list was applied, so this is NOT a full confidentiality check")
     print(f"result: {'FINDINGS' if findings else 'no findings'} ({len(findings)})")

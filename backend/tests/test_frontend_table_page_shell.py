@@ -95,15 +95,18 @@ def test_legacy_table_entry_and_sub_view_are_untouched() -> None:
     assert 'shellSetCurrentPage("table-page")' in js
     assert 'document.getElementById("mainNavTableBtn")' in js and "legacy.after(button)" in js
     gate = js[js.index("wwTp.previewEnabled = wwTpPreviewEnabled();") :]
-    assert gate.index("if (wwTp.previewEnabled)") < gate.index("wwTpCreateNavEntry()")
+    assert gate.index("if (wwTp.previewEnabled)") < gate.index("wwTpCreateNavEntry(wwTpDefaultEnabled())")
 
 
 def test_release_gate_is_closed_by_default_and_no_deployment_config_emits_it() -> None:
+    """The explicit preview flag (`tablePage`) is still emitted by no deployment. S9-2 added exactly one further, separate flag -- `tablePageDefault`, from
+    TABLE_PAGE_DEFAULT_ENABLED, development only -- so "tablePage" may appear in those files only as part of that name (see test_frontend_table_page_default_s9)."""
     js = TABLE_JS.read_text(encoding="utf-8")
     assert 'flags.tablePage === true' in js and '"tablePage") === "1"' in js
-    assert "tablePage" not in ENTRYPOINT.read_text(encoding="utf-8")
+    only_the_default = lambda text: re.sub(r"tablePageDefault|TABLE_PAGE_DEFAULT_ENABLED", "", text)    # noqa: E731
+    assert "tablePage" not in only_the_default(ENTRYPOINT.read_text(encoding="utf-8"))
     assert "tablePage" not in (FRONTEND_DIR / "config.js").read_text(encoding="utf-8")
-    assert "tablePage" not in "\n".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[2]).glob("compose*.yaml"))
+    assert "tablePage" not in only_the_default("\n".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[2]).glob("compose*.yaml")))
 
 
 def test_s1_does_no_data_retrieval_and_never_touches_waveform_state() -> None:

@@ -21,6 +21,7 @@
 function wwTpPreviewEnabled() {
     const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
     if (flags && flags.tablePage === true) return true;
+    if (wwTpDefaultEnabled()) return true;
     try {
         return new URLSearchParams(window.location.search).get("tablePage") === "1";
     } catch (error) {
@@ -59,26 +60,45 @@ function wwTpOnPageEntered() {
     if (typeof wwTpSyncOnPageEntered === "function") wwTpSyncOnPageEntered();   // reconcile the workspace and prepare whatever became pending while Table was hidden (S5b closure, B-C5)
 }
 
-// The development-stage "Table (preview)" entry of the Main Sidebar Menu (Table Page Redesign S1, owner decision O-6). It is
-// CREATED here, only while the release gate is on, so with the gate closed -- every environment today -- the application's DOM is
-// exactly what it was before this slice (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item
-// markup and the shared icon registry, and sits immediately after the legacy Table entry, which it never replaces.
-function wwTpCreateNavEntry() {
+// DEV default (Table Page Redesign S9-2, owner decision D-2). `featureFlags.tablePageDefault === true` is emitted into config.js by the container
+// entrypoint only for ENVIRONMENT=development (the DEV overlay sets TABLE_PAGE_DEFAULT_ENABLED; any other environment that carries the variable refuses to
+// start), so it is closed everywhere else and is deliberately NOT readable from the page URL. When open, the main "Table" entry opens this page and the legacy
+// Table remains one click away as "Table (legacy)"; the explicit `tablePage` flag / `?tablePage=1` keep their own behaviour ("Table (preview)" beside the
+// legacy "Table") when this flag is closed.
+function wwTpDefaultEnabled() {
+    const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
+    return !!flags && flags.tablePageDefault === true;
+}
+
+// The "Table (preview)" entry of the Main Sidebar Menu (Table Page Redesign S1, owner decision O-6), or -- in the DEV default mode -- the main "Table" entry.
+// It is CREATED here, only while the release gate is on, so with the gate closed -- every environment but DEV -- the application's DOM is exactly what it was
+// before (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item markup and the shared icon registry. Preview mode: it sits
+// immediately after the legacy Table entry, which it never replaces. Default mode: it sits immediately BEFORE it, takes the label "Table", and the existing
+// legacy entry (same id, same behaviour, same highlight logic) is relabelled "Table (legacy)" -- the fallback for comparison and rollback.
+function wwTpCreateNavEntry(asDefault) {
     const legacy = document.getElementById("mainNavTableBtn");
     if (!legacy || document.getElementById("mainNavTablePageBtn")) return null;
+    const name = asDefault ? "Table" : "Table (preview)";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "shell-nav-item";
     button.id = "mainNavTablePageBtn";
-    button.title = "Table (preview)";
+    button.title = name;
     const icon = document.createElement("span");
     icon.className = "shell-nav-icon";
     icon.setAttribute("data-ww-icon", "PAGE_TABLE");
     const label = document.createElement("span");
     label.className = "shell-nav-label";
-    label.textContent = "Table (preview)";
+    label.textContent = name;
     button.append(icon, label);
-    legacy.after(button);
+    if (asDefault) {
+        legacy.before(button);
+        legacy.title = "Table (legacy)";
+        const legacyLabel = legacy.querySelector(".shell-nav-label");
+        if (legacyLabel) legacyLabel.textContent = "Table (legacy)";
+    } else {
+        legacy.after(button);
+    }
     wwSetToolIcon(icon, "PAGE_TABLE");
     return button;
 }
@@ -89,7 +109,7 @@ function wwTpCreateNavEntry() {
 
     wwTp.previewEnabled = wwTpPreviewEnabled();
     if (wwTp.previewEnabled) {
-        const navButton = wwTpCreateNavEntry();
+        const navButton = wwTpCreateNavEntry(wwTpDefaultEnabled());
         if (navButton) navButton.addEventListener("click", () => shellSetCurrentPage("table-page"));
     }
 
