@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Outstanding-enhancement consolidation and LTR-0 assessment (2026-12-13); TUX suspended
+
+[DECISION] ([DEC-221 Amendment 40](DECISIONS.md)) Revised sequence: consolidate the previously developed enhancements into one DEV candidate, consolidated UAT, then Legacy Table Retirement (LTR), then reassess UI/UX. D-3 is rescheduled (not a deletion authority); TUX is suspended (its worktree is preserved and clean).
+
+[FACT] Assessment record: [OUTSTANDING_ENHANCEMENT_INVENTORY_AND_LTR0_2026-12-13.md](OUTSTANDING_ENHANCEMENT_INVENTORY_AND_LTR0_2026-12-13.md). Two outstanding lines: floating cards + adaptive pane height + annotation fix (owner UAT passed, local only) and the Calculated Channels UI (locally accepted, IC03-B reconciliation uncommitted and owner-pending); everything else is already in S9 or superseded. Nothing merged, pushed or deployed.
+
+[NEXT] Owner decisions in the record's section L before any integration branch is created.
+
 ## Table Page Redesign (S0–S9) CLOSED — consolidated owner UAT PASSED; core redesign accepted (2026-12-13); TUX (UI/UX refinement) authorised, TUX-0 assessment only
 
 [DECISION] ([DEC-221 Amendment 39](DECISIONS.md)) The owner: "Consolidated S8 and S9 owner UAT passes on candidate c8b5b74. I accept the core Table page redesign. Additional findings: None." S8 UAT passed (transferred scope); **S0–S9 closed**. Accepted baseline `c8b5b74` (trees `backend/app` `5a889e9`, `frontend` `1906002`), branch `uat/dev-table-s9-20261213` preserved. Record: [TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md](TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md).
