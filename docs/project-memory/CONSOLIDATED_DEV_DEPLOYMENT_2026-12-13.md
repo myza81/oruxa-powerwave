@@ -1,6 +1,6 @@
 # Consolidated DEV candidate — deployment record (2026-12-13)
 
-Status: **DEPLOYED TO DEV; consolidated owner UAT pending.** Authority: [DEC-221 Amendment 41](DECISIONS.md). Candidate record, scope, validation and the UAT checklist: [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md). This record is local (not pushed) so that the deployed commit stays the tip of the published branch.
+Status: **DEPLOYED TO DEV; floating-cards integrated owner UAT PASSED on `ed313b6` ("Additional findings: None", 2026-12-13; DEC-221 Amendment 42) — workstream CLOSED.** The RMS, Nominal Frequency, Timestamp Display and declared-offset items of the candidate record's section B remain outstanding; no cross-browser acceptance is claimed. Authority: [DEC-221 Amendment 41](DECISIONS.md). Candidate record, scope, validation and the UAT checklist: [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md). This record is local (not pushed) so that the deployed commit stays the tip of the published branch.
 
 | Item | Value |
 |---|---|

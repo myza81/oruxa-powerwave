@@ -9,6 +9,12 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Floating cards integrated: owner UAT PASSED on `ed313b6`; workstream CLOSED; LTR-1 in progress (2026-12-13)
+
+[DECISION] ([DEC-221 Amendment 42](DECISIONS.md)) Owner: "Floating Cards integrated owner UAT passes on ed313b6. Additional findings: None." All eight areas accepted; the integration is closed at `ed313b6` and is the **protected baseline for Legacy Table Retirement**. Not accepted by this: any cross-browser claim. **Still outstanding until the owner verifies them:** RMS (30 rows), Nominal Frequency follow-up (9 rows), Timestamp Display Standardisation, the Recording Timestamp declared-offset condition (checklist in the candidate record).
+
+[NEXT] LTR-1 (Split View retrieval migration) is being implemented locally on an isolated branch; LTR-2 and LTR-3 need separate approval. IC01/IC03 untouched; TUX suspended.
+
 ## Consolidated DEV candidate: floating cards integrated onto S9; Calculated Channels UI excluded (2026-12-13)
 
 [DECISION] ([DEC-221 Amendment 41](DECISIONS.md)) The floating-cards package (Recording Details and Waveform cards, adaptive pane height, annotation fix) is integrated onto the accepted S9 closure by sanitised reconstruction on `integration/dev-consolidation-20261213`; the independent Calculated Channels UI line is excluded (Codex is working on it). Record: [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md).

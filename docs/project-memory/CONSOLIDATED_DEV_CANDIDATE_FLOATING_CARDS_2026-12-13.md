@@ -1,6 +1,6 @@
 # Consolidated DEV candidate — floating cards integrated onto the accepted S9 baseline (2026-12-13)
 
-Status: **LOCAL CANDIDATE; publication to a dedicated DEV UAT branch authorised by the owner subject to the gates below** ([DEC-221 Amendment 41](DECISIONS.md)). The independent Calculated Channels UI line is **excluded** (Codex is working on it). This record is written before publication, so it cannot name its own commit; the published SHA and the DEV verification are recorded afterwards in the deployment record.
+Status (updated): **section A of the checklist ACCEPTED by the owner on DEV `ed313b6` (2026-12-13, Amendment 42); section B items remain outstanding.** Original status: **LOCAL CANDIDATE; publication to a dedicated DEV UAT branch authorised by the owner subject to the gates below** ([DEC-221 Amendment 41](DECISIONS.md)). The independent Calculated Channels UI line is **excluded** (Codex is working on it). This record is written before publication, so it cannot name its own commit; the published SHA and the DEV verification are recorded afterwards in the deployment record.
 
 ## 1. Identity and ancestry
 

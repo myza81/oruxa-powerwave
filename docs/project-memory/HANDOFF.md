@@ -12,6 +12,10 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Floating cards integration CLOSED (owner UAT passed on `ed313b6`); LTR-1 started (2026-12-13)
+
+[DEC-221 Amendment 42](DECISIONS.md): eight areas accepted, no additional findings; `ed313b6` is the protected baseline for Legacy Table Retirement; cross-browser acceptance NOT claimed; RMS / Nominal Frequency / timestamp acceptance items still outstanding. LTR-1 only (Split View migration, local); LTR-2/LTR-3 need approval; IC01/IC03 untouched; TUX suspended.
+
 ## Consolidated DEV candidate (floating cards onto S9; Calculated Channels UI excluded) (2026-12-13)
 
 Branch `integration/dev-consolidation-20261213`; see [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md) and [DEC-221 Amendment 41](DECISIONS.md). The Calculated Channels UI (IC01/IC03) is deliberately untouched. Validation: Chromium clean; Firefox/WebKit findings classified in the record. LTR needs separate authorisation; TUX suspended.
