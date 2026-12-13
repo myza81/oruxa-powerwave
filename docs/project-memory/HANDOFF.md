@@ -26,6 +26,16 @@ The owner accepted the core Table redesign at `c8b5b74` (trees backend/app `5a88
 - Gotchas: switch themes in tests with `PowerwaveTheme.setTheme(t)`, not by flipping `data-theme` (the latter leaves Plotly un-themed and produced a false "white paper in Dark" finding); the UAT launcher on 8310/8311 serves the worktree live, so do not edit `frontend/` there while the owner is testing; stage per-commit versions with `git update-index --cacheinfo`, never by rewriting the working file; `node_modules` in a worktree's `browser-tests` is a junction (delete with `(Get-Item <path>).Delete()` before `git worktree remove`).
 - [NEXT] Owner decides push, review and merge order. Recommended sequence and the Codex coordination check are in the record.
 
+## Annotation deletion connector fix (2026-12-07, local)
+
+[HISTORICAL STATE] The text below is the 2026-12-07 record of the fix as it stood then (local, unintegrated). It was integrated onto the accepted S9 baseline on 2026-12-13 (DEC-221 Amendment 41); its 'integration hold' and 'await instructions' lines are superseded by that integration.
+
+[DONE] Owner UAT passed. One local commit on `feature/rd-floating-cards-ui-20261207` after the four earlier ones (`236c70d8`, `62143094`, `d4afa894`, `5510e234`, none amended): `wwDeleteAnnotation()` now calls `wwRenderAnnotations()` (+3 / -2 in `frontend/index.html`), plus `browser-tests/annotation-delete-cleanup.spec.js` (21 tests) and its records. Not pushed, merged or deployed. Record: [ANNOTATION_DELETE_CONNECTOR_FIX_2026-12-07.md](ANNOTATION_DELETE_CONNECTOR_FIX_2026-12-07.md).
+
+- Integration hold: no push, merge, rebase or deploy until Codex's Table development is ready for coordinated integration; one editing agent at a time in this worktree. Keep the `node_modules` junction under `browser-tests` intact (remove it with `(Get-Item <path>).Delete()` before `git worktree remove`).
+- Technical debt, not fixed: [BACKLOG_ANNOTATION_INTERACTION_FINDINGS_2026-12-07.md](BACKLOG_ANNOTATION_INTERACTION_FINDINGS_2026-12-07.md).
+- [NEXT] Await the owner's integration instructions.
+
 ## Table Page Redesign - S9 final local candidate prepared (2026-12-13)
 
 [DECISION] DEC-221 Amendment 37: S9-2 accepted (`8176a4b` / `4efed1e`); confidentiality dispositions approved (26 retained, 25 S4 authorised, 3 labels accepted, 27 inherited path lines redacted forward-only - done in this commit, 19 lines of this file; exposure record kept; no history rewrite; not blanket; final DEC-222 scan mandatory); scanner hardening accepted; D-3/D-6/D-7/D-8/D-10 unresolved; S8 owner UAT still pending (DEV = S8 `13445c3`, no correction exists).
