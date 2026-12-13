@@ -12,9 +12,9 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
-## LTR-1 owner UAT accepted; LTR-2 / LTR-3 in progress (2026-12-13)
+## LTR-2 / LTR-3 implemented; combined DEV candidate for the final legacy-retirement owner UAT (2026-12-14)
 
-[DEC-221 Amendment 45](DECISIONS.md): LTR-1 accepted on `8eb0d0a` (rollback reference); LTR-2 (standalone legacy Table frontend) and LTR-3 (`GET /sources/{id}/table`, `table_service.py`, `schemas/table.py`) authorised as one combined DEV candidate with two validation boundaries; frozen golden vectors from the real legacy endpoint first; one production exposure gate retained until D-6. Worktree `.local-data/ltr23`, branch `feature/ltr23-legacy-table-retirement-20261213`. Stop at the final legacy-retirement DEV UAT handoff. IC01/IC03 untouched; TUX suspended; no `main`, PROD or VPS change.
+[DEC-221 Amendments 45 and 46](DECISIONS.md), record [LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md](LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md). Worktree `.local-data/ltr23`, branch `feature/ltr23-legacy-table-retirement-20261213` (local base: the accepted LTR-1 candidate `8eb0d0a`, which stays the rollback reference). Golden vectors in `backend/tests/data/ltr_legacy_table/` (re-capturable only from a tree that still has the endpoint; the capture script says how). One gate remains (`tablePageDefault`, DEV only). Next: the owner's final legacy-retirement UAT; nothing is merged to `main`, nothing reaches PROD or the VPS; IC01/IC03 untouched; TUX suspended. Known: one WebKit failure (`waveform-floating-cards.spec.js:742`) that also occurs on the LTR-1 baseline today (not caused by this slice).
 
 ## Floating cards integration CLOSED (owner UAT passed on `ed313b6`); LTR-1 started (2026-12-13)
 

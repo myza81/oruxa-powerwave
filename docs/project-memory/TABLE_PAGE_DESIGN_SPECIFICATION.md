@@ -9,6 +9,8 @@ and the implemented data service and viewer (section 15). Governing decisions:
 [DEC-221](DECISIONS.md#dec-221--table-page-redesign-governing-decisions-d1d10-standalone-table-page-numerical-display-grouping-timestamp-calculated-channel-missing-value-and-sidebar-reuse-rules)
 and [DEC-079 Amendment 1](DECISIONS.md#amendment-1-2026-12-04--standalone-table-page-multiple-and-synchronised-tables-sidebar-driven-columns-table-page-redesign-d1).
 
+> **[LTR-2 / LTR-3 retirement note, 2026-12-14, DEC-221 Amendments 45 and 46]** The legacy Canonical Table View (`wwTable`, the Waveform page's Table sub-view) and its endpoint `GET /sources/{id}/table`, which this specification says are preserved (O-6; sections 3, 15, 15.2), were **retired** after the redesigned Table and Split View (now on `table-range`, `table-nearest` and `table-window`) were accepted; the endpoint's answers are frozen in `backend/tests/data/ltr_legacy_table/`. Statements below that call the legacy view or endpoint present, preserved or protected describe the situation when they were written and are superseded by that retirement. See [LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md](LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md).
+
 **Reading rule — every statement carries one of these labels** (README.md labels, plus one):
 
 | Label | Meaning | May a slice rely on it? |
