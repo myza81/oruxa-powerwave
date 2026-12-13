@@ -1,4 +1,5 @@
-"""Table S9-2 (DEC-221 Amendment 36): the redesigned Table as the main "Table" entry on DEV, and nowhere else.
+"""The Table page release gate: the standalone Table page and its "Table" entry on DEV, and nowhere else (Table S9-2, DEC-221 Amendment 36; the one gate retained by
+LTR-2, Amendment 45 -- the legacy Table is retired, so a closed gate has no Table entry at all; a frontend exposure control, not an API boundary).
 
 The flag `tablePageDefault` is produced by the container entrypoint from TABLE_PAGE_DEFAULT_ENABLED, accepted only for ENVIRONMENT=development (any other
 environment that carries it refuses to start, exactly like the nominal-frequency control), set only by compose.dev.yaml, and read by table-page.js -- never from
@@ -96,28 +97,33 @@ class TestEnvironmentIsolationInConfiguration:
 class TestStaticWiring:
     JS = (FRONTEND / "table-page.js").read_text(encoding="utf-8")
 
-    def test_the_default_flag_is_read_from_the_config_only_never_from_the_url(self):
-        body = self.JS[self.JS.index("function wwTpDefaultEnabled()"):]
+    def test_the_gate_is_read_from_the_config_only_never_from_the_url(self):
+        body = self.JS[self.JS.index("function wwTpPageExposed()"):]
         body = body[: body.index("\n}\n")]
         assert "featureFlags" in body and "tablePageDefault === true" in body
         assert "location" not in body and "URLSearchParams" not in body
 
-    def test_the_explicit_preview_gate_is_kept_and_the_default_implies_the_page(self):
-        gate = self.JS[self.JS.index("function wwTpPreviewEnabled()"):]
-        gate = gate[: gate.index("\n}\n")]
-        assert 'flags.tablePage === true' in gate and '"tablePage") === "1"' in gate and "wwTpDefaultEnabled()" in gate
+    def test_the_retired_preview_gate_and_legacy_fallback_are_gone(self):
+        assert "wwTpPreviewEnabled" not in self.JS and "wwTpDefaultEnabled" not in self.JS and "previewEnabled" not in self.JS
+        assert "flags.tablePage " not in self.JS and "URLSearchParams" not in self.JS
+        for retired in ("Table (preview)", "Table (legacy)", "legacy.before", "legacy.after"):
+            assert retired not in self.JS, retired
 
-    def test_the_main_entry_is_created_before_the_legacy_one_and_the_legacy_entry_keeps_its_id_and_behaviour(self):
-        create = self.JS[self.JS.index("function wwTpCreateNavEntry("):]
+    def test_the_single_entry_is_created_right_after_event_reconstruction_only_while_the_gate_is_open(self):
+        create = self.JS[self.JS.index("function wwTpCreateNavEntry()"):]
         create = create[: create.index("\n}\n")]
-        assert "legacy.before(button)" in create and "legacy.after(button)" in create
-        assert '"Table (legacy)"' in create and "legacy.id" not in create
+        assert 'document.getElementById("mainNavEventReconstructionBtn")' in create and "anchor.after(button)" in create
+        assert 'button.title = "Table"' in create and 'label.textContent = "Table"' in create
+        init = self.JS[self.JS.index("(function wwTpInit()"):]
+        assert init.index("wwTpPageExposed()") < init.index("wwTpCreateNavEntry()")
         html = (FRONTEND / "index.html").read_text(encoding="utf-8")
-        assert 'id="mainNavTableBtn" title="Table"' in html                              # the static markup is unchanged: closed environments see no difference
-        assert 'document.getElementById("mainNavTableBtn").addEventListener("click", () => {\r\n            shellSetCurrentPage("waveform");' in html or \
-               'document.getElementById("mainNavTableBtn").addEventListener("click", () => {\n            shellSetCurrentPage("waveform");' in html
+        assert 'id="mainNavTablePageBtn"' not in html and "mainNavTableBtn" not in html          # the static markup has no Table entry: closed environments see none
 
-    def test_nothing_else_in_the_frontend_reads_the_new_flag(self):
+    def test_direct_navigation_is_refused_while_the_gate_is_closed(self):
+        html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+        assert 'if (page === "table-page" && !(typeof wwTpPageExposed === "function" && wwTpPageExposed())) return;' in html
+
+    def test_nothing_else_in_the_frontend_reads_the_flag(self):
         readers = [p.name for p in FRONTEND.glob("*.js") if "tablePageDefault" in p.read_text(encoding="utf-8")]
         assert readers == ["table-page.js"]
         assert "tablePageDefault" not in (FRONTEND / "index.html").read_text(encoding="utf-8")

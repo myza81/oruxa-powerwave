@@ -65,7 +65,7 @@ async function runScenarios(page, sourceId, rec) {
     await wwEnsureSourceChannelsFetched(id);
     const meta = ww.sourceChannelsData.get(id);
     const selection = { analog: (meta.analog_channels || []).map((c) => c.name), digital: (meta.digital_channels || []).map((c) => c.name) };
-    const out = { goldenHeaders: goldenColumns.map((c) => wwTableColumnHeaderText(c)), scenarios: [] };
+    const out = { goldenHeaders: goldenColumns.map((c) => wwSplitColumnHeaderText(c)), scenarios: [] };
     for (const sc of scenarios) {
       let page = null, error = null;
       try { page = await wwSplitLoadPage(id, sc.start, sc.end, sc.center, () => true, selection); } catch (e) { error = String(e); }
@@ -73,7 +73,7 @@ async function runScenarios(page, sourceId, rec) {
         name: sc.name, error, isNull: page === null,
         page: page && {
           offset: page.offset, total: page.total_row_count, returned: page.returned_row_count, rows: page.rows, nativeTimes: page.row_native_times,
-          columns: page.columns.map((c) => ({ key: c.key, kind: c.kind, label: c.label, unit: c.unit ?? null, quantity: c.engineering_quantity ?? null, header: wwTableColumnHeaderText(c) })),
+          columns: page.columns.map((c) => ({ key: c.key, kind: c.kind, label: c.label, unit: c.unit ?? null, quantity: c.engineering_quantity ?? null, header: wwSplitColumnHeaderText(c) })),
         },
       });
     }

@@ -68,6 +68,9 @@ def test_page_is_registered_with_the_shared_lifecycle_and_nothing_else_changed_i
     start = html.index("function shellSetCurrentPage(page)")
     body = html[start : html.index("function shellSetSidebarDrawerOpen", start)]
     assert 'page !== "table-page" &&' in body
+    # LTR-2: the page can be entered only while its release gate is open -- a direct call is refused (fail closed when table-page.js is absent)
+    assert 'if (page === "table-page" && !(typeof wwTpPageExposed === "function" && wwTpPageExposed())) return;' in body
+    assert body.index('if (page === "table-page" && !(typeof wwTpPageExposed') < body.index('page !== "table-page" &&')
     assert 'document.getElementById("pageTable").hidden = page !== "table-page";' in body
     # the nav entry exists only while the gate is on, so the shared highlight call is guarded
     assert 'if (document.getElementById("mainNavTablePageBtn")) setShellNavCurrent("mainNavTablePageBtn", page === "table-page");' in body
@@ -76,33 +79,35 @@ def test_page_is_registered_with_the_shared_lifecycle_and_nothing_else_changed_i
     assert 'const hasSidebarDrawer = page === "waveform" || page === "event-reconstruction";' in body
 
 
-def test_legacy_table_entry_and_sub_view_are_untouched() -> None:
+def test_legacy_table_entry_and_sub_view_are_retired() -> None:
+    """LTR-2 (DEC-221 Amendment 45): the standalone legacy Table -- the Waveform page's Table sub-view and its navigation entry -- is gone, and the redesigned
+    Table is the only standalone Table. Split View (a Waveform layout) is not affected."""
     html = _index()
-    # the legacy Main Sidebar Menu entry still goes to the Waveform page's Table sub-view
-    assert re.search(
-        r'getElementById\("mainNavTableBtn"\)\.addEventListener\("click", \(\) => \{\s*'
-        r'shellSetCurrentPage\("waveform"\);\s*shellSetActiveView\("table"\);\s*\}\);',
-        html,
-    )
-    assert 'id="mainNavTableBtn" title="Table"' in html
-    assert '<section class="shell-view-placeholder ww-table-view" id="viewTable" hidden aria-label="Table view">' in html
-    assert 'function shellSetActiveView(view)' in html and 'if (view === "table") wwTableOnActivated();' in html
-    # the new entry is NOT in the static markup: the Main Sidebar Menu's DOM (and every other page's nav-order contract) is exactly
-    # what it was before S1. table-page.js creates it, after the legacy Table entry, only inside the release-gate branch.
+    assert not re.search(r"(?<![A-Za-z])viewTable", html) and "mainNavTableBtn" not in html
+    assert not re.search(r"\bwwTable[A-Z(.]|\bwwTable\b", html)
+    for retired in ("ww-table-view", "ww-table-wrap", "ww-table-toolbar", "ww-table-source-field", "wwTablePagination", "wwTableSourceSelect"):
+        assert retired not in html, retired
+    # the shell knows two Waveform views now; the retired one is refused
+    assert 'if (view !== "waveform" && view !== "split") return;' in html
+    assert '"waveform" | "split"' in html
+    # the redesigned Table entry is NOT in the static markup: the Main Sidebar Menu's DOM (and every other page's nav-order contract) has no Table entry unless the
+    # gate is open. table-page.js creates it, right after Event Reconstruction, only inside the release-gate branch.
     assert 'id="mainNavTablePageBtn"' not in html
-    assert html.count('shellSetCurrentPage("table-page")') == 0   # wired in table-page.js, not in index.html
+    assert html.count('shellSetCurrentPage("table-page")') == 0   # the entry's click is wired in table-page.js, not in index.html
     js = TABLE_JS.read_text(encoding="utf-8")
     assert 'shellSetCurrentPage("table-page")' in js
-    assert 'document.getElementById("mainNavTableBtn")' in js and "legacy.after(button)" in js
-    gate = js[js.index("wwTp.previewEnabled = wwTpPreviewEnabled();") :]
-    assert gate.index("if (wwTp.previewEnabled)") < gate.index("wwTpCreateNavEntry(wwTpDefaultEnabled())")
+    assert 'document.getElementById("mainNavEventReconstructionBtn")' in js and "anchor.after(button)" in js
+    assert "mainNavTableBtn" not in js and "legacy" not in _code(js)
+    gate = js[js.index("wwTp.exposed = wwTpPageExposed();") :]
+    assert gate.index("if (wwTp.exposed)") < gate.index("wwTpCreateNavEntry()")
 
 
 def test_release_gate_is_closed_by_default_and_no_deployment_config_emits_it() -> None:
-    """The explicit preview flag (`tablePage`) is still emitted by no deployment. S9-2 added exactly one further, separate flag -- `tablePageDefault`, from
-    TABLE_PAGE_DEFAULT_ENABLED, development only -- so "tablePage" may appear in those files only as part of that name (see test_frontend_table_page_default_s9)."""
+    """LTR-2: the one release gate is `tablePageDefault`, from TABLE_PAGE_DEFAULT_ENABLED, development only; the old explicit preview flag (`tablePage`) and the address
+    parameter (`?tablePage=1`) are retired, so "tablePage" may appear in those files only as part of that name (see test_frontend_table_page_default_s9)."""
     js = TABLE_JS.read_text(encoding="utf-8")
-    assert 'flags.tablePage === true' in js and '"tablePage") === "1"' in js
+    assert 'flags.tablePage === true' not in js and '"tablePage") === "1"' not in js and "URLSearchParams" not in js and "location" not in _code(js)
+    assert "tablePageDefault === true" in js
     only_the_default = lambda text: re.sub(r"tablePageDefault|TABLE_PAGE_DEFAULT_ENABLED", "", text)    # noqa: E731
     assert "tablePage" not in only_the_default(ENTRYPOINT.read_text(encoding="utf-8"))
     assert "tablePage" not in (FRONTEND_DIR / "config.js").read_text(encoding="utf-8")
@@ -113,15 +118,15 @@ def test_s1_does_no_data_retrieval_and_never_touches_waveform_state() -> None:
     code = _code(TABLE_JS.read_text(encoding="utf-8"))
     for forbidden in ("fetch(", "apiBaseUrl", "XMLHttpRequest", "/sources/", "/table", "EventSource", "WebSocket"):
         assert forbidden not in code, f"S1 retrieves no data: {forbidden}"
-    # no Waveform / catalogue / legacy-table state or helper is read or written
+    # no Waveform / catalogue / Split View state or helper is read or written (the legacy Table state no longer exists)
     assert not re.search(r"\bww\.|\bww\[|\bwwTable|\bwwSplit|\bwwSignalCatalogue|\bwwSourceChannels|\bwwRenderWorkspaceRecordings|\bwwHcg", code)
     # the only persistence is the shared split helper's own width key, separate from the other pages' keys
     assert code.count("localStorage") == 0
     keys = re.findall(r'"(powerwave\.shell\.[A-Za-z]+)"', code)
     assert keys == ["powerwave.shell.tableSidebarWidth"]
-    # the only DOM it reaches into is its own page, the new nav entry, and the legacy Table entry it is placed after (never altered)
+    # the only DOM it reaches into is its own page, its nav entry, and the Event Reconstruction entry the nav entry is placed after (never altered)
     ids = set(re.findall(r'getElementById\("([^"]+)"\)', code))
-    assert ids <= {"mainNavTablePageBtn", "mainNavTableBtn", "wwTpWorkspace", "wwTpSplitHandle", "wwTpSidebar"}
+    assert ids <= {"mainNavTablePageBtn", "mainNavEventReconstructionBtn", "wwTpWorkspace", "wwTpSplitHandle", "wwTpSidebar"}
 
 
 def test_table_stylesheet_is_scoped_and_height_is_css_driven() -> None:

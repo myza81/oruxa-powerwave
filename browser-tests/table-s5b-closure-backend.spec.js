@@ -282,7 +282,7 @@ test.describe("V5: an actual resource-limit response from an isolated backend wi
     const small = [C, { station: "STN_C2", date: S.DATE, clock: "11:30:00.400000", file: "rec_c2", rateHz: 500, durationS: 1 }];
     await page.setViewportSize(H.WIDE);
     await page.route("**/config.js", (route) => route.fulfill({ contentType: "application/javascript",
-      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };` }));
+      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true } };` }));
     await page.goto("/index.html");
     for (const item of [...big, ...small]) await upload(page, item);
     await page.locator("#mainNavTablePageBtn").click();

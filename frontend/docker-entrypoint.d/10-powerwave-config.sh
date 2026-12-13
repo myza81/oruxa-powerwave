@@ -65,10 +65,12 @@ esac
 RMS_ENVIRONMENT="$(printf '%s' "$ENVIRONMENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 if [ "$RMS_ENVIRONMENT" != "production" ] || [ "$RMS_APPROVED" -eq 1 ]; then RMS_RELEASED=1; else RMS_RELEASED=0; fi
 
-# Table Page Redesign S9-2 (D-2): the redesigned standalone Table becomes the main "Table" navigation entry (the legacy Table stays reachable as "Table
-# (legacy)") only when TABLE_PAGE_DEFAULT_ENABLED is an explicit affirmative (1, true or yes) AND ENVIRONMENT=development. Any other environment that
-# carries it fails the container start, exactly like the nominal-frequency control above, so a copied environment file can never change PROD's (or any
-# other environment's) navigation. Unset, or anything else, emits no flag: the application is exactly what it was. compose.dev.yaml is the only place that sets it.
+# Table page release gate (Table Page Redesign S9-2 D-2; Legacy Table Retirement, DEC-221 Amendment 45): the standalone Table page and its "Table" navigation
+# entry are shown only when TABLE_PAGE_DEFAULT_ENABLED is an explicit affirmative (1, true or yes) AND ENVIRONMENT=development. The legacy Table is retired, so with the
+# gate closed there is no Table entry at all. Any other environment that carries the variable fails the container start, exactly like the nominal-frequency control
+# above, so a copied environment file can never open PROD's (or any other environment's) Table page. Unset, or anything else, emits no flag: closed. compose.dev.yaml
+# is the only place that sets it. The variable and the `tablePageDefault` flag keep their names for configuration continuity. This is a frontend EXPOSURE gate, not an
+# API security boundary: the Table endpoints are not gated by it.
 TP_DEFAULT_RAW="$(printf '%s' "${TABLE_PAGE_DEFAULT_ENABLED:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 case "$TP_DEFAULT_RAW" in
     1|true|yes) TP_DEFAULT=1 ;;
@@ -99,4 +101,4 @@ echo "powerwave: API base URL set to ${API_BASE_URL}"
 echo "powerwave: build version set to ${APP_VERSION}"
 if [ "$NF_OVERRIDE" -eq 1 ]; then echo "powerwave: nominal-frequency Manual override control enabled (DEV)"; fi
 if [ "$RMS_RELEASED" -eq 1 ]; then echo "powerwave: RMS Waveform / RMS pane control enabled (RMS display released)"; fi
-if [ "$TP_DEFAULT" -eq 1 ]; then echo "powerwave: redesigned Table is the default Table entry (DEV)"; fi
+if [ "$TP_DEFAULT" -eq 1 ]; then echo "powerwave: Table page released (DEV)"; fi

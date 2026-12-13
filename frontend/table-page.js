@@ -10,30 +10,25 @@
 // that belong to them are rendered disabled in the markup. This file never reads or writes the Waveform's `ww` state, the
 // signal catalogue or any recording data: the page is a standalone, hide/show page like Event Reconstruction.
 //
-// Transitional exposure (owner decision O-6): the page is reachable only through a development-stage "Table (preview)"
-// navigation entry, which stays hidden unless the release gate below is on. The existing Table sub-view of the Waveform
-// page (#viewTable, wwTable*) and its Main Sidebar Menu entry (#mainNavTableBtn) are untouched.
+// Exposure (Legacy Table Retirement, DEC-221 Amendment 45): this is the ONLY standalone Table page. The legacy Table sub-view of the Waveform page
+// (#viewTable, wwTable*) and its Main Sidebar Menu entry were retired by LTR-2, so a closed release gate shows NO Table entry at all -- it never
+// restores the legacy page. The page and its navigation entry exist only while the one release gate below is open.
 
-// Release gate. Closed by default in every environment: no deployment emits the flag, so normal users see no change.
-// Open for a development / UAT session either by `featureFlags.tablePage === true` in config.js or by `?tablePage=1`
-// on the page URL (read once at load; nothing is persisted). Retired together with the preview entry when the standalone
-// page replaces the legacy Table sub-view.
-function wwTpPreviewEnabled() {
+// Release gate -- the ONE effective exposure gate for the Table page, retained until the D-6 production requirements are met. `featureFlags.tablePageDefault === true`
+// is emitted into config.js by the container entrypoint from TABLE_PAGE_DEFAULT_ENABLED, only for ENVIRONMENT=development (the DEV overlay, compose.dev.yaml, is the only
+// place that sets it; any other environment that carries the variable refuses to start). The flag keeps its name for configuration continuity. It is closed in every
+// other environment and is deliberately NOT readable from the page URL or from any other flag. This is a frontend EXPOSURE control only, not an API security boundary:
+// the Table endpoints are not gated by it. Fails closed: a missing config, a missing flag or anything but `true` is closed.
+function wwTpPageExposed() {
     const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
-    if (flags && flags.tablePage === true) return true;
-    if (wwTpDefaultEnabled()) return true;
-    try {
-        return new URLSearchParams(window.location.search).get("tablePage") === "1";
-    } catch (error) {
-        return false;
-    }
+    return !!flags && flags.tablePageDefault === true;
 }
 
 // Page-local state boundary. S1 holds only what the shell itself needs; the later-slice state (active channels, column
 // order and widths, applied time range, synchronisation mode, scroll positions, retrieval and render caches) is added by
 // the slice that implements it. Nothing here is shared with Waveform state, and nothing is persisted by this script.
 const wwTp = {
-    previewEnabled: false,
+    exposed: false,          // the release gate was open when the page loaded
     entered: false,          // true once the page has been shown at least once (the DOM is created once and only hidden after)
     sidebarSplit: null,      // the shared split helper's handle for the sidebar region width
     layoutObserver: null,
@@ -60,45 +55,26 @@ function wwTpOnPageEntered() {
     if (typeof wwTpSyncOnPageEntered === "function") wwTpSyncOnPageEntered();   // reconcile the workspace and prepare whatever became pending while Table was hidden (S5b closure, B-C5)
 }
 
-// DEV default (Table Page Redesign S9-2, owner decision D-2). `featureFlags.tablePageDefault === true` is emitted into config.js by the container
-// entrypoint only for ENVIRONMENT=development (the DEV overlay sets TABLE_PAGE_DEFAULT_ENABLED; any other environment that carries the variable refuses to
-// start), so it is closed everywhere else and is deliberately NOT readable from the page URL. When open, the main "Table" entry opens this page and the legacy
-// Table remains one click away as "Table (legacy)"; the explicit `tablePage` flag / `?tablePage=1` keep their own behaviour ("Table (preview)" beside the
-// legacy "Table") when this flag is closed.
-function wwTpDefaultEnabled() {
-    const flags = window.POWERWAVE_CONFIG && window.POWERWAVE_CONFIG.featureFlags;
-    return !!flags && flags.tablePageDefault === true;
-}
-
-// The "Table (preview)" entry of the Main Sidebar Menu (Table Page Redesign S1, owner decision O-6), or -- in the DEV default mode -- the main "Table" entry.
-// It is CREATED here, only while the release gate is on, so with the gate closed -- every environment but DEV -- the application's DOM is exactly what it was
-// before (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item markup and the shared icon registry. Preview mode: it sits
-// immediately after the legacy Table entry, which it never replaces. Default mode: it sits immediately BEFORE it, takes the label "Table", and the existing
-// legacy entry (same id, same behaviour, same highlight logic) is relabelled "Table (legacy)" -- the fallback for comparison and rollback.
-function wwTpCreateNavEntry(asDefault) {
-    const legacy = document.getElementById("mainNavTableBtn");
-    if (!legacy || document.getElementById("mainNavTablePageBtn")) return null;
-    const name = asDefault ? "Table" : "Table (preview)";
+// The "Table" entry of the Main Sidebar Menu. It is CREATED here, only while the release gate is open, so with the gate closed -- every environment but DEV -- the
+// application's DOM has no Table entry at all (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item markup and the shared icon
+// registry, and sits immediately after Event Reconstruction -- where the Table entry has always been. Returns null (creating nothing) if its anchor is missing, e.g. a
+// stale cached index.html.
+function wwTpCreateNavEntry() {
+    const anchor = document.getElementById("mainNavEventReconstructionBtn");
+    if (!anchor || document.getElementById("mainNavTablePageBtn")) return null;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "shell-nav-item";
     button.id = "mainNavTablePageBtn";
-    button.title = name;
+    button.title = "Table";
     const icon = document.createElement("span");
     icon.className = "shell-nav-icon";
     icon.setAttribute("data-ww-icon", "PAGE_TABLE");
     const label = document.createElement("span");
     label.className = "shell-nav-label";
-    label.textContent = name;
+    label.textContent = "Table";
     button.append(icon, label);
-    if (asDefault) {
-        legacy.before(button);
-        legacy.title = "Table (legacy)";
-        const legacyLabel = legacy.querySelector(".shell-nav-label");
-        if (legacyLabel) legacyLabel.textContent = "Table (legacy)";
-    } else {
-        legacy.after(button);
-    }
+    anchor.after(button);
     wwSetToolIcon(icon, "PAGE_TABLE");
     return button;
 }
@@ -107,9 +83,9 @@ function wwTpCreateNavEntry(asDefault) {
     const workspace = document.getElementById("wwTpWorkspace");
     if (!workspace) return;   // a stale cached index.html without the page markup: do nothing, never throw
 
-    wwTp.previewEnabled = wwTpPreviewEnabled();
-    if (wwTp.previewEnabled) {
-        const navButton = wwTpCreateNavEntry(wwTpDefaultEnabled());
+    wwTp.exposed = wwTpPageExposed();
+    if (wwTp.exposed) {
+        const navButton = wwTpCreateNavEntry();
         if (navButton) navButton.addEventListener("click", () => shellSetCurrentPage("table-page"));
     }
 

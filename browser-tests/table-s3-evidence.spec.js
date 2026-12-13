@@ -26,7 +26,7 @@ async function routeConfigWithTablePage(page) {
   await page.route("**/config.js", (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };`,
+      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true } };`,
     }),
   );
 }

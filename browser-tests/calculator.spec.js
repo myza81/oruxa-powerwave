@@ -59,7 +59,6 @@ test("Calculator is a first-class page accessible without an event recording", a
     "mainNavRecordingDetailsBtn",
     "mainNavWaveformBtn",
     "mainNavEventReconstructionBtn",
-    "mainNavTableBtn",
     "mainNavCalculatedChannelsBtn",
     "mainNavAnalysisBtn",
     "mainNavComplianceBtn",

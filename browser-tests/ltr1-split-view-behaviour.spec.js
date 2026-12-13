@@ -43,7 +43,7 @@ async function legacyExpectation(page) {
     const shown = columns.map((c, i) => i).filter((i) => { const c = columns[i]; return c.kind === "time" || (c.kind === "analog" && analog.has(c.key)) || (c.kind === "digital" && digital.has(c.key)); });
     return {
       headers: shown.map((i) => columns[i].header_text),                                  // frozen legacy header text
-      rows: rows.map((row) => shown.map((i) => wwTableCellText(row[i], columns[i].kind))),
+      rows: rows.map((row) => shown.map((i) => wwSplitCellText(row[i], columns[i].kind))),
       total, returned,
     };
   }, { columns: SHORT_GOLDEN.legacy_columns, rows: scenario.legacy.rows, total: scenario.legacy.total_row_count, returned: scenario.legacy.returned_row_count })), usedCursor: cursor !== null };

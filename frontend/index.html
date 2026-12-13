@@ -612,43 +612,8 @@
         .shell-view-placeholder h3 { margin: 0 0 6px; color: var(--text); font-size: 1rem; }
         .shell-view-placeholder p { margin: 0; font-size: 0.85rem; }
 
-        /* Canonical Table View (DEC-079): overrides .shell-view-placeholder's
-           own centered/padded "coming soon" treatment -- this slot now
-           hosts a real, functional data table, not a message. */
-        .ww-table-view {
-            padding: 16px 24px;
-            text-align: left;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        /* UAT fix (Waveform/Table/Split visibility): same author-CSS-
-           beats-UA-[hidden] bug already fixed for #workspaceRow[hidden]/
-           #pageRecordings[hidden]/.ww-data-prep-conversion-action[hidden]
-           elsewhere in this file -- the `display: flex` above wins over
-           the UA stylesheet's `[hidden] { display: none }` by CSS origin
-           alone, regardless of shellSetActiveView() correctly setting
-           `#viewTable.hidden = true` in Waveform/Split mode. Without
-           this, #viewTable stayed visually rendered (as a flex box)
-           underneath #viewWaveform even while `hidden`. */
-        .ww-table-view[hidden] { display: none; }
-        .ww-table-toolbar {
-            display: flex;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .ww-table-source-field { margin-bottom: 0; min-width: 220px; }
-        /* Section 26/27: ONE scroll container handles both horizontal
-           (wide recordings, 50-200+ channels) and vertical (bounded to
-           the current page's own row count, never thousands of hidden
-           rows) scrolling -- same "table-wrap owns all scrolling"
-           convention the Data Preparation Workspace's own preview table
-           already established (.ww-data-prep-table-wrap), a distinct
-           class here since this table's own cells are never editable and
-           never carry role/exclude/undo affordances. */
-        .ww-table-wrap { overflow: auto; max-height: 65vh; border: 1px solid var(--panel-border); border-radius: var(--radius); }
+        /* Table styling shared by the Split View per-event tables (class .ww-table): font, borders, sticky header. The standalone legacy Table that used to
+           share it was retired (LTR-2); the redesigned Table page has its own grid (table-page.css). */
         .ww-table {
             border-collapse: collapse;
             font-family: ui-monospace, "SF Mono", Consolas, monospace;
@@ -2120,19 +2085,6 @@
         .ww-data-prep-table thead th:first-child { left: 0; z-index: 3; }
         .ww-data-prep-table td.ww-data-prep-blank-cell { color: var(--text-dim); }
         .ww-data-prep-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-        /* Table View empty-state bug fix (2026-09-06): the SAME author-
-           CSS-beats-UA-[hidden] bug already fixed elsewhere in this file
-           (e.g. #wwDataPrepTimeAxisDetectCard[hidden]/.ww-data-prep-
-           conversion-action[hidden]) -- `.ww-data-prep-pagination`'s own
-           `display: flex` above wins over the `hidden` ATTRIBUTE by
-           origin regardless of specificity, so wwTableRenderEmptyState()/
-           wwTableFetchPage() setting `wwTablePagination.hidden = true`
-           had no visible effect at all: First/Previous/Page/Next/Last
-           stayed rendered even with zero recordings loaded. Scoped to
-           this one id (not the shared class) since Data Preparation's
-           own pagination row never toggles `hidden` on itself and must
-           not be touched by this fix. */
-        #wwTablePagination[hidden] { display: none; }
         /* UAT enhancement (2026-09-04): First/Last + direct page entry --
            deliberately compact text-label buttons (no icon-only controls,
            task's own "simple text labels preferred for clarity"), no new
@@ -11213,15 +11165,14 @@
             <button type="button" class="secondary" id="shellSidebarToggleBtn" aria-label="Toggle sources panel">Sources</button>
             <!-- Waveform/Table/Split top-right selector removed (owner-
                  approved cleanup): the Main Sidebar Menu's own
-                 mainNavWaveformBtn/mainNavTableBtn are now the real,
-                 non-redundant navigation entry points for those two views
-                 (Table View is a genuine main workspace since DEC-079),
+                 mainNavWaveformBtn is the real navigation entry point for
+                 Waveform (the legacy Table view was retired by LTR-2),
                  and Split View moved to its own toolbar button beside
                  Custom Layout (see #wwSplitViewBtn) since it is a
                  Waveform-workspace layout function, not a separate main
                  workspace. shell.activeView/shellSetActiveView() are
                  UNCHANGED -- still the one source of truth switching
-                 #viewWaveform/#viewTable/#viewSplit; only this
+                 #viewWaveform/#viewSplit; only this
                  now-redundant duplicate control surface is gone. -->
             <!-- Phase 3B-UAT2: Import and "Start new workspace" both moved
                  OFF the Global Header entirely (they used to live here,
@@ -11301,17 +11252,6 @@
                 <button type="button" class="shell-nav-item" id="mainNavEventReconstructionBtn" title="Event Reconstruction">
                     <span class="shell-nav-icon" data-ww-icon="PAGE_EVENT_RECONSTRUCTION"></span>
                     <span class="shell-nav-label">Event Reconstruction</span>
-                </button>
-                <!-- Canonical Table View (DEC-079): "coming soon" retired
-                     -- opens the same waveform-page Active View shell,
-                     switched to its own Table slot (task section 3:
-                     "should NOT create a new recording or navigate to a
-                     separate table-list page"), mirroring
-                     mainNavWaveformBtn's own exact click-handler shape
-                     immediately below. -->
-                <button type="button" class="shell-nav-item" id="mainNavTableBtn" title="Table">
-                    <span class="shell-nav-icon" data-ww-icon="PAGE_TABLE"></span>
-                    <span class="shell-nav-label">Table</span>
                 </button>
                 <!-- Phase 5A (DEC-047): Calculated Channels -- a
                      mathematical signal-derivation system, NOT an
@@ -11757,45 +11697,6 @@
                                  `.ww-tg-cursor-label-layer`; corrected
                                  here, no functional change. -->
                             <div id="wwTimeGroupCanvases"></div>
-                        </section>
-
-                        <!-- Canonical Table View (DEC-079): a read-only,
-                             one-recording-at-a-time inspection surface over
-                             the SAME canonical DisturbanceRecord Waveform
-                             View reads from -- never PreparationSession/
-                             WorkingOverlay/raw-grid data, never a merge of
-                             more than one source. See wwTable* functions
-                             below for the full implementation; this markup
-                             is deliberately built so Split view (still a
-                             structural placeholder, section 36) can reuse
-                             the same #wwTableEl-building functions later
-                             without duplicating the table implementation. -->
-                        <section class="shell-view-placeholder ww-table-view" id="viewTable" hidden aria-label="Table view">
-                            <div class="ww-table-toolbar">
-                                <div class="field ww-table-source-field">
-                                    <label for="wwTableSourceSelect">Recording</label>
-                                    <select id="wwTableSourceSelect"></select>
-                                </div>
-                            </div>
-                            <p class="empty-state" id="wwTableEmptyState" hidden>Select or open a recording to view table data.</p>
-                            <div class="ww-table-wrap" id="wwTableWrap" hidden>
-                                <table class="ww-table" id="wwTableEl"></table>
-                            </div>
-                            <div class="ww-data-prep-pagination" id="wwTablePagination" hidden>
-                                <span class="hint" id="wwTableRangeLabel"></span>
-                                <div class="ww-data-prep-pager">
-                                    <button type="button" class="secondary" id="wwTableFirstBtn" title="First page">First</button>
-                                    <button type="button" class="secondary" id="wwTablePrevBtn">Previous</button>
-                                    <span class="ww-data-prep-pager-label">
-                                        Page
-                                        <input type="text" inputmode="numeric" class="ww-data-prep-page-input" id="wwTablePageInput" aria-label="Page number">
-                                        of <span id="wwTablePageTotal">1</span>
-                                    </span>
-                                    <button type="button" class="secondary" id="wwTableNextBtn">Next</button>
-                                    <button type="button" class="secondary" id="wwTableLastBtn" title="Last page">Last</button>
-                                </div>
-                            </div>
-                            <div class="upload-status" id="wwTableStatus" role="status" aria-live="polite"></div>
                         </section>
 
                         <!-- Phase 4E-UAT (scroll-anchoring fix): main-
@@ -17103,7 +17004,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // through, is the smallest robust implementation. See
             // shellSetCurrentPage("recordings")'s own Init call below.
             currentPage: "recordings", // "waveform" | "recordings"
-            activeView: "waveform", // "waveform" | "table" | "split" (section 13) -- only meaningful while currentPage === "waveform"
+            activeView: "waveform", // "waveform" | "split" -- only meaningful while currentPage === "waveform" (the standalone legacy Table view was retired by LTR-2)
             mainSidebarExpanded: false, // section 21 -- independent of Workspace Sidebar width, never coupled to it
         };
 
@@ -17257,18 +17158,17 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             try { return localStorage.getItem(SHELL_MAIN_SIDEBAR_STORAGE_KEY) === "1"; } catch (error) { return false; }
         }
 
-        // ---- Active View (section 13/14): Waveform and Table (DEC-079)
-        // are both real; Split View UX V1 (owner-approved) is now ALSO
-        // real -- a compact numerical reference pane shown SIDE BY SIDE
-        // with the live Waveform view (never replacing it), never its
-        // own separate placeholder section. Owner-approved cleanup: the
-        // top-right Waveform/Table/Split selector this function used to
-        // sync is gone (Waveform/Table now navigate via the Main
-        // Sidebar Menu, Split via #wwSplitViewBtn on the Waveform
-        // toolbar) -- this function's own role as the ONE source of
-        // truth for shell.activeView is otherwise unchanged. ----
+        // ---- Active View (section 13/14): Waveform, and Split View UX V1
+        // (owner-approved) -- a compact numerical reference pane shown SIDE
+        // BY SIDE with the live Waveform view (never replacing it), never its
+        // own separate placeholder section. Waveform navigates via the Main
+        // Sidebar Menu, Split via #wwSplitViewBtn on the Waveform toolbar;
+        // this function is the ONE source of truth for shell.activeView. The
+        // standalone legacy Table view that used to be a third value was
+        // retired by LTR-2: the redesigned Table is its own page (table-page.js),
+        // reached through its own gated navigation entry. ----
         function shellSetActiveView(view) {
-            if (view !== "waveform" && view !== "table" && view !== "split") return;
+            if (view !== "waveform" && view !== "split") return;
             shell.activeView = view;
             // Split View UX V1: Waveform stays visible (and interactive,
             // fully live -- same DOM, same Plotly instances, never torn
@@ -17278,44 +17178,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // inside it -- see #mainWorkspaceBody's own HTML comment for
             // why), so #activeViewArea's own scroll/overlay math for the
             // Waveform content is completely unaffected by either state.
-            document.getElementById("viewWaveform").hidden = view === "table";
-            document.getElementById("viewTable").hidden = view !== "table";
             document.getElementById("wwSplitDivider").hidden = view !== "split";
             document.getElementById("wwSplitTablePane").hidden = view !== "split";
             document.getElementById("wwSplitViewBtn").setAttribute("aria-pressed", String(view === "split"));
-            // Phase 3A-UAT3 (Finding E): while Waveform is hidden (`display:
-            // none` via the `hidden` attribute), any parent-width change
-            // (Workspace Sidebar drag, Main Sidebar Menu toggle, browser
-            // resize -- all still reachable from the Table placeholder)
-            // can't actually resize Plotly's hidden charts, so they'd
-            // keep whatever dimensions they last had when visible.
-            // Scheduling a resize pass here -- via the same rAF-coalesced
-            // helper Phase 3A-UAT1 already established -- catches up once
-            // the browser has laid out the now-visible/now-resized
-            // section (a single rAF is enough; removing `hidden` or
-            // changing the flex row's own child widths is an immediate
-            // style change, not an animated one, so there's no transition
-            // to wait out). Presentation-only: never touches ww.viewport,
-            // the Y range, or the fetch pipeline, and is a cheap,
-            // idempotent no-op if nothing actually changed size. Split
-            // View's own entry ALSO needs this (Waveform's own available
-            // width just shrank to make room for the table pane), unlike
-            // plain Waveform re-entry from Table.
-            if (view === "waveform" || view === "split") wwScheduleResizeAllVisiblePlots();
-            // Table View enhancement (DEC-079, task section 35): keep the
-            // Main Sidebar Menu's own Waveform/Table highlighting in sync
-            // with this LOCAL selector -- one coherent active-view state,
-            // never "sidebar says Table, local shell says Waveform."
-            // Split View UX V1: counts as "Waveform" for this purpose --
-            // it never has its own Main Sidebar Menu entry (task's own
-            // explicit "no new persistent navigation page" guardrail).
-            if (shell.currentPage === "waveform") {
-                setShellNavCurrent("mainNavWaveformBtn", view !== "table");
-                setShellNavCurrent("mainNavTableBtn", view === "table");
-            }
-            // Lazy activation (task section 45): fetch only when the user
-            // actually switches to Table View, never eagerly on page load.
-            if (view === "table") wwTableOnActivated();
+            // Split View's own entry needs a plot resize pass (Waveform's own
+            // available width just shrank to make room for the table pane), and
+            // so does the return to plain Waveform (the pane's width is given
+            // back). Scheduled through the same rAF-coalesced helper Phase
+            // 3A-UAT1 established; presentation-only: it never touches
+            // ww.viewport, the Y range or the fetch pipeline, and is a cheap,
+            // idempotent no-op if nothing actually changed size.
+            wwScheduleResizeAllVisiblePlots();
+            // Split View UX V1: counts as "Waveform" for the Main Sidebar Menu's
+            // highlighting -- it never has its own entry (task's own explicit
+            // "no new persistent navigation page" guardrail).
+            if (shell.currentPage === "waveform") setShellNavCurrent("mainNavWaveformBtn", true);
             // Split View UX V1: same lazy-activation policy -- (re)build
             // the per-event table pane only when the user actually
             // switches into Split, never eagerly. wwSplitOnActivated()
@@ -17377,6 +17254,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // own #pageEventReconstruction, same "hide, don't destroy"
             // mechanism; it never touches the Waveform workspace's `ww`
             // state (see wwErOnPageEntered()).
+            // The standalone Table page is entered only while its release gate is open (table-page.js, wwTpPageExposed()): the navigation entry exists only
+            // then, and this guard closes every other way in (a direct call, a stale handler). table-page.js is a separate classic script, so its absence
+            // -- a stale cached page -- is a closed gate. A frontend exposure control only; the API is not gated by it.
+            if (page === "table-page" && !(typeof wwTpPageExposed === "function" && wwTpPageExposed())) return;
             if (
                 page !== "waveform" &&
                 page !== "event-reconstruction" &&
@@ -17408,18 +17289,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // which page was active. Fixed to set "page" when active and
             // remove the attribute entirely when not (also the APG
             // convention -- not aria-current="false").
-            // Table View enhancement (DEC-079): Waveform's own "current"
-            // highlight additionally requires activeView !== "table" --
-            // see shellSetActiveView()'s own matching update.
-            setShellNavCurrent("mainNavWaveformBtn", page === "waveform" && shell.activeView !== "table");
+            setShellNavCurrent("mainNavWaveformBtn", page === "waveform");
             setShellNavCurrent("mainNavRecordingDetailsBtn", page === "recording-details");
             setShellNavCurrent("mainNavEventReconstructionBtn", page === "event-reconstruction");
             setShellNavCurrent("mainNavCalculatedChannelsBtn", page === "calculated-channels");
             setShellNavCurrent("mainNavAnalysisBtn", page === "analysis");
             setShellNavCurrent("mainNavComplianceBtn", page === "compliance");
             setShellNavCurrent("mainNavCalculatorBtn", page === "calculator");
-            setShellNavCurrent("mainNavTableBtn", page === "waveform" && shell.activeView === "table");
-            if (document.getElementById("mainNavTablePageBtn")) setShellNavCurrent("mainNavTablePageBtn", page === "table-page");   // the entry exists only while the Table (preview) gate is on
+            if (document.getElementById("mainNavTablePageBtn")) setShellNavCurrent("mainNavTablePageBtn", page === "table-page");   // the entry exists only while the Table page release gate is open
 
             if (page === "analysis") {
                 wwRenderAnalysisPage();
@@ -23811,7 +23688,6 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (!displays.has(key.split("|")[1])) continue;
                 delete wwErState.perUnit.requested[key]; delete wwErState.perUnit.resolutions[key];
             }
-            if (ids.has(wwTable.sourceId)) wwTable.requestSeq += 1;
             wwSignalCataloguePublish({ type: "updated", origin: "raw", keys: Array.from(ids).flatMap(wwSignalCatalogueRawKeysForSource) });
             const calculatedKeys = Array.from(ww.calculatedChannels.keys()).filter(touches).map(id => "calculated:" + id);
             if (calculatedKeys.length) wwSignalCataloguePublish({ type: "updated", origin: "calculated", keys: calculatedKeys });
@@ -23857,7 +23733,6 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 await wwRefetchAllChannelsAcrossGroups(invalidated);
                 wwUpdateTimeModeControlAvailability();
                 wwSetTimeMode(ww.timeMode, true);
-                if (invalidated.has(wwTable.sourceId)) wwTableFetchPage();
                 wwErNotifyWorkspaceChanged();
             }
         }
@@ -24501,8 +24376,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // ever displays what the backend derived.
             timeAxisSummary: null,
             // Concurrency/stale-response race fix: monotonic request-
-            // generation counters, the SAME pattern wwTable.requestSeq/
-            // channelEntry.requestSeq already use elsewhere -- only the
+            // generation counters, the SAME pattern channelEntry.requestSeq already use elsewhere -- only the
             // latest call to wwDataPrepFetchPreview()/wwDataPrepFetchIssues()/
             // wwDataPrepFetchTimeAxis() may ever apply its response.
             // Never reset per-source/per-worksheet: a strictly-increasing
@@ -25288,7 +25162,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // that started it, so state can legitimately move between "now"
         // and "when this response arrives"):
         //   1. requestSeq -- only the LATEST call's own response may
-        //      apply (mirrors wwTable.requestSeq/channelEntry.requestSeq
+        //      apply (mirrors channelEntry.requestSeq
         //      elsewhere in this file). Since literally every reason to
         //      want a fresh preview already routes through this one
         //      function, this alone already invalidates stale responses
@@ -30228,12 +30102,6 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // auto-displays any channel).
             wwUpdateEmptyState();
 
-            // Table View enhancement (DEC-079, task sections 32/33): the
-            // ONE place the Table source selector is kept in sync with
-            // the workspace's own current source list -- runs on every
-            // upload/removal/workspace-reset, whether or not Table View
-            // is currently active.
-            wwTableSyncSourceOptions(sources);
             // Phase D (DEC-207): source list changed -- discard cached
             // V-I pair data so the power builder re-fetches on next render.
             wwCcPairingInvalidate();
@@ -30314,338 +30182,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const badge = document.getElementById("wwRecordingsCountBadge");
             if (badge) badge.textContent = "(0)";
             if (typeof wwTsbOnRecordingsRendered === "function") wwTsbOnRecordingsRendered([]);
-            wwTableResetForNewWorkspace();
         }
-
-        // ------------------------------------------------------------------
-        // Canonical Table View (DEC-079): a read-only, one-recording-at-a-
-        // time inspection surface over the SAME canonical
-        // DisturbanceRecord Waveform View reads from (GET .../sources/
-        // {id}/table -- exact rows, never the /waveform endpoint's own
-        // point-budget/min-max-envelope reduction). Deliberately a
-        // SEPARATE state object from `ww` (the waveform-plotting state) --
-        // switching the Table source must never touch ww.displayed/
-        // ww.panels/calculated channels/synchronization (task section 6).
-        //
-        // Source-selection priority (task section 5), reusing EXISTING
-        // application state rather than inventing new duplicate state:
-        //   1. wwTable.sourceId itself, once the user has explicitly
-        //      chosen a Table source this session (persists across an
-        //      unrelated sidebar refresh -- see wwTableSyncSourceOptions()
-        //      below's own "stillExists" check).
-        //   2. `focusedSourceId` (the SAME module-level variable
-        //      selectSource() already maintains for "the most recently
-        //      opened recording" -- never a second, Table-only tracking
-        //      variable).
-        //   3. the first source in the workspace's own current list.
-        // ------------------------------------------------------------------
-        const wwTable = {
-            sourceId: null,
-            availableSources: [], // the exact GET .../sources list, cached for the <select>
-            offset: 0,
-            limit: 200, // matches app.services.table_service.TABLE_DEFAULT_LIMIT
-            totalRowCount: null,
-            currentPage: 1,
-            totalPages: null,
-            columns: [],
-            requestSeq: 0, // race safety (task section 46): only the latest request's response is ever applied
-        };
-
-        function wwTableResetForNewWorkspace() {
-            wwTable.sourceId = null;
-            wwTable.availableSources = [];
-            wwTable.offset = 0;
-            wwTable.totalRowCount = null;
-            wwTable.currentPage = 1;
-            wwTable.totalPages = null;
-            wwTable.columns = [];
-            wwTable.requestSeq += 1; // invalidate any in-flight request
-            document.getElementById("wwTableSourceSelect").innerHTML = "";
-            document.getElementById("wwTableEl").innerHTML = "";
-            document.getElementById("wwTableRangeLabel").textContent = "";
-            document.getElementById("wwTableStatus").textContent = "";
-        }
-
-        // Called on EVERY workspace source-list refresh (upload, removal,
-        // reset -- see wwRenderWorkspaceRecordings()'s own call site),
-        // whether or not Table View is the currently active view (task
-        // section 33: a source added while Table is active must update
-        // the selector without switching away from the user's own
-        // current choice).
-        function wwTableSyncSourceOptions(sources) {
-            wwTable.availableSources = sources || [];
-            const stillExists = wwTable.sourceId && wwTable.availableSources.some((s) => s.source_id === wwTable.sourceId);
-
-            if (!stillExists) {
-                // Task section 32: the previously-selected source is gone
-                // (or none was ever chosen) -- reselect deterministically,
-                // priority 2 then 3, or show the empty state if nothing
-                // remains at all.
-                const fallback = wwTable.availableSources.find((s) => s.source_id === focusedSourceId) || wwTable.availableSources[0] || null;
-                wwTable.sourceId = fallback ? fallback.source_id : null;
-                wwTable.offset = 0;
-                wwTable.columns = [];
-                if (shell.activeView === "table") {
-                    if (wwTable.sourceId) wwTableFetchPage(); else wwTableRenderEmptyState();
-                }
-            }
-            wwTableRenderSourceSelect();
-        }
-
-        function wwTableRenderSourceSelect() {
-            const select = document.getElementById("wwTableSourceSelect");
-            if (wwTable.availableSources.length === 0) {
-                select.innerHTML = "";
-                select.disabled = true;
-                return;
-            }
-            // Task section 30: a single-recording workspace still gets the
-            // same selector element (never a redesigned layout once a
-            // second recording appears later) -- just naturally has one
-            // option, and stays enabled since re-selecting it is a safe
-            // no-op via wwTableSetSource()'s own no-op guard.
-            select.disabled = false;
-            select.innerHTML = wwTable.availableSources.map((s) =>
-                '<option value="' + escapeHtml(s.source_id) + '"' + (s.source_id === wwTable.sourceId ? " selected" : "") + '>' +
-                    escapeHtml(recordingDisplayName(s)) +
-                '</option>'
-            ).join("");
-        }
-
-        // Fired the first time (or every time) the user switches the
-        // local Active View selector to "table" (task section 45: lazy --
-        // never fetched merely because the page loaded). A no-op if this
-        // exact source's own data is already loaded and nothing changed.
-        function wwTableOnActivated() {
-            if (!wwTable.sourceId) {
-                wwTableRenderEmptyState();
-                return;
-            }
-            if (wwTable.columns.length > 0) return; // already loaded, nothing to do
-            wwTableFetchPage();
-        }
-
-        function wwTableSetSource(sourceId) {
-            if (sourceId === wwTable.sourceId) return;
-            wwTable.sourceId = sourceId;
-            wwTable.offset = 0;
-            wwTable.columns = [];
-            wwTableFetchPage();
-        }
-
-        // Table View empty-state bug fix (2026-09-06): a fresh
-        // zero-recordings workspace and an ordinary "nothing selected
-        // yet" state looked identical (same message, and the selector/
-        // pagination bug below made it look broken rather than merely
-        // empty) -- this now reads the SAME `wwTable.availableSources`
-        // wwTableRenderSourceSelect() already keys its own disabled
-        // state off, never a second source-count check.
-        function wwTableRenderEmptyState() {
-            document.getElementById("wwTableEmptyState").textContent = wwTable.availableSources.length === 0
-                ? "No recordings available. Upload or open a recording from Recordings to view table data."
-                : "Select or open a recording to view table data.";
-            document.getElementById("wwTableEmptyState").hidden = false;
-            document.getElementById("wwTableWrap").hidden = true;
-            document.getElementById("wwTablePagination").hidden = true;
-            document.getElementById("wwTableRangeLabel").textContent = "";
-            document.getElementById("wwTableStatus").textContent = "";
-        }
-
-        // Task section 21/22: reuses analogChannelNameCellHtml()'s own
-        // "unit, then quantity" parenthetical shape -- but NOT its
-        // "suppress quantity when it equals the broad engineering_type"
-        // clause. That suppression is safe in the sidebar only because
-        // channels are grouped under a visible engineering_type heading
-        // there (section comment on analogChannelNameCellHtml() above),
-        // so a same-as-type quantity is redundant with context already
-        // on screen. Table View's columns are flat, with no group
-        // heading -- so for a channel with a blank unit and
-        // quantity == type (e.g. a prepared CSV "Voltage" channel with
-        // no unit configured), the sidebar's rule would collapse the
-        // header to the bare column label with no engineering-meaning
-        // shown at all. Always showing a defined, non-"Undefined"
-        // quantity here keeps that information visible regardless of
-        // unit/type overlap; still never repeats "Undefined".
-        function wwTableColumnHeaderText(col) {
-            if (col.kind !== "analog") return col.label;
-            const parenParts = [];
-            if (col.unit) parenParts.push(col.unit);
-            if (col.engineering_quantity && col.engineering_quantity !== "Undefined") {
-                parenParts.push(col.engineering_quantity);
-            }
-            return parenParts.length ? col.label + " (" + parenParts.join(", ") + ")" : col.label;
-        }
-
-        // Task section 48/49: reuses wwFormatEngineeringValue() (the ONE
-        // existing general-purpose Y-axis-magnitude formatter, already
-        // used by the Cur A/B cursor readout) for analog cells -- display
-        // formatting only, never touching the underlying full-precision
-        // API value. A digital cell is a plain 0/1 integer, never run
-        // through that formatter (which would render "0.0"/"1.0"). A
-        // missing/non-finite canonical value (JSON `null`) is always
-        // "—", never coerced to 0.
-        function wwTableCellText(value, kind) {
-            if (value === null || value === undefined) return "—";
-            if (kind === "digital") return String(value);
-            if (kind === "time") return String(value);
-            return wwFormatEngineeringValue(value);
-        }
-
-        function wwTableRenderTable(body) {
-            const table = document.getElementById("wwTableEl");
-            let html = "<thead><tr>";
-            for (const col of body.columns) {
-                const headerText = wwTableColumnHeaderText(col);
-                html += '<th title="' + escapeHtml(headerText) + '">' + escapeHtml(headerText) + "</th>";
-            }
-            html += "</tr></thead><tbody>";
-            for (const row of body.rows) {
-                html += "<tr>";
-                for (let c = 0; c < body.columns.length; c++) {
-                    html += "<td>" + escapeHtml(wwTableCellText(row[c], body.columns[c].kind)) + "</td>";
-                }
-                html += "</tr>";
-            }
-            html += "</tbody>";
-            table.innerHTML = html;
-        }
-
-        // Same First/Previous/direct-entry/Next/Last UX
-        // wwDataPrepRenderPagination()/wwDataPrepJumpToPage() already
-        // established for the Data Preparation Workspace's own preview
-        // pager (task section 13: "reuse... where practical") -- a
-        // deliberately separate, Table-prefixed implementation rather
-        // than refactoring that already-shipped feature into a shared
-        // helper, so neither surface risks destabilizing the other.
-        function wwTableRenderPagination(body) {
-            const total = wwTable.totalRowCount;
-            const firstShown = body.rows.length > 0 ? wwTable.offset + 1 : 0;
-            const lastShown = wwTable.offset + body.returned_row_count;
-            document.getElementById("wwTableRangeLabel").textContent =
-                "Showing rows " + firstShown + "–" + lastShown + " of " + total;
-
-            const totalPages = Math.max(1, Math.ceil(total / wwTable.limit));
-            const currentPage = Math.floor(wwTable.offset / wwTable.limit) + 1;
-            wwTable.totalPages = totalPages;
-            wwTable.currentPage = currentPage;
-
-            const atFirst = wwTable.offset <= 0;
-            const atLast = (wwTable.offset + wwTable.limit) >= total;
-            document.getElementById("wwTableFirstBtn").disabled = atFirst;
-            document.getElementById("wwTablePrevBtn").disabled = atFirst;
-            document.getElementById("wwTableNextBtn").disabled = atLast;
-            document.getElementById("wwTableLastBtn").disabled = atLast;
-
-            document.getElementById("wwTablePageTotal").textContent = String(totalPages);
-            const pageInput = document.getElementById("wwTablePageInput");
-            if (document.activeElement !== pageInput) pageInput.value = String(currentPage);
-
-            document.getElementById("wwTablePagination").hidden = false;
-        }
-
-        function wwTableJumpToPage(rawValue) {
-            const pageInput = document.getElementById("wwTablePageInput");
-            const totalPages = wwTable.totalPages;
-            const trimmed = (rawValue || "").trim();
-            const parsed = Number(trimmed);
-            const isValid = trimmed !== "" && Number.isInteger(parsed) && parsed >= 1 && (totalPages == null || parsed <= totalPages);
-            if (!isValid) {
-                pageInput.value = String(wwTable.currentPage || 1);
-                return;
-            }
-            if (parsed === wwTable.currentPage) {
-                pageInput.value = String(parsed);
-                return;
-            }
-            wwTable.offset = (parsed - 1) * wwTable.limit;
-            wwTableFetchPage();
-        }
-
-        // Request-generation race safety (task section 46), the same
-        // pattern channelEntry.requestSeq already uses for waveform
-        // fetches -- if the user rapidly switches Recording A -> B -> C,
-        // only C's own response is ever applied, even if A's or B's
-        // response happens to resolve last.
-        async function wwTableFetchPage() {
-            if (!wwTable.sourceId) { wwTableRenderEmptyState(); return; }
-            const seq = ++wwTable.requestSeq;
-            const status = document.getElementById("wwTableStatus");
-            status.textContent = "Loading…";
-            try {
-                const response = await fetch(
-                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
-                        "/sources/" + encodeURIComponent(wwTable.sourceId) + "/table" +
-                        "?offset=" + wwTable.offset + "&limit=" + wwTable.limit
-                );
-                if (seq !== wwTable.requestSeq) return; // superseded by a later request
-                if (!response.ok) {
-                    const errorBody = await response.json().catch(() => null);
-                    status.textContent = (errorBody && errorBody.detail && errorBody.detail.message) || "Could not load table data.";
-                    document.getElementById("wwTableEmptyState").hidden = true;
-                    document.getElementById("wwTableWrap").hidden = true;
-                    document.getElementById("wwTablePagination").hidden = true;
-                    return;
-                }
-                const body = await response.json();
-                if (seq !== wwTable.requestSeq) return;
-                wwTable.columns = body.columns;
-                wwTable.totalRowCount = body.total_row_count;
-                // Table View empty-state bug fix (2026-09-06): a
-                // selected recording with zero table rows used to fall
-                // through to wwTableRenderTable()/wwTableRenderPagination()
-                // unconditionally, rendering an empty table WITH a live
-                // pager (First/Previous/Page 1 of 1/Next/Last) -- the
-                // exact same "looks broken" symptom this task exists to
-                // fix, just for a different trigger than zero recordings.
-                if (body.total_row_count === 0) {
-                    document.getElementById("wwTableEmptyState").textContent = "This recording has no table rows.";
-                    document.getElementById("wwTableEmptyState").hidden = false;
-                    document.getElementById("wwTableWrap").hidden = true;
-                    document.getElementById("wwTablePagination").hidden = true;
-                    status.textContent = "";
-                    return;
-                }
-                document.getElementById("wwTableEmptyState").hidden = true;
-                document.getElementById("wwTableWrap").hidden = false;
-                wwTableRenderTable(body);
-                wwTableRenderPagination(body);
-                status.textContent = "";
-            } catch (error) {
-                if (seq !== wwTable.requestSeq) return;
-                status.textContent = "Could not reach the backend.";
-            }
-        }
-
-        document.getElementById("wwTableSourceSelect").addEventListener("change", (event) => {
-            wwTableSetSource(event.target.value);
-        });
-        document.getElementById("wwTableFirstBtn").addEventListener("click", () => {
-            wwTable.offset = 0;
-            wwTableFetchPage();
-        });
-        document.getElementById("wwTableLastBtn").addEventListener("click", () => {
-            const total = wwTable.totalRowCount;
-            if (total == null || total <= 0) return;
-            wwTable.offset = Math.max(0, Math.floor((total - 1) / wwTable.limit) * wwTable.limit);
-            wwTableFetchPage();
-        });
-        document.getElementById("wwTablePrevBtn").addEventListener("click", () => {
-            wwTable.offset = Math.max(0, wwTable.offset - wwTable.limit);
-            wwTableFetchPage();
-        });
-        document.getElementById("wwTableNextBtn").addEventListener("click", () => {
-            wwTable.offset += wwTable.limit;
-            wwTableFetchPage();
-        });
-        document.getElementById("wwTablePageInput").addEventListener("keydown", (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                wwTableJumpToPage(event.target.value);
-            }
-        });
-        document.getElementById("wwTablePageInput").addEventListener("blur", (event) => {
-            wwTableJumpToPage(event.target.value);
-        });
 
         // Analog Channels: collapsible top-level section (open by default --
         // it's the section owners review first, per UAT), sub-grouped by
@@ -34411,7 +33948,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Read-only: fetches GET .../per-unit-resolution once per open,
         // never mutates anything. A monotonic request sequence (same
         // pattern this file already uses elsewhere, e.g.
-        // wwTable.requestSeq) guards against a stale response rendering
+        // channelEntry.requestSeq) guards against a stale response rendering
         // after the popover was closed/retargeted before the fetch
         // resolved -- clearing wwChannelMenuTarget on close (as
         // wwCloseChannelContextMenu() already does) is NOT itself a
@@ -50684,7 +50221,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         const WW_SPLIT_ROW_CAP = 500;
 
         const wwSplit = {
-            requestSeq: new Map(), // sourceId -> integer, stale-response guard (mirrors wwTable.requestSeq)
+            requestSeq: new Map(), // sourceId -> integer, stale-response guard (the request-sequence pattern used elsewhere in this file)
             // sourceId -> {rowNativeTimes, totalRowCount, returnedRowCount} --
             // the LAST successfully rendered page's own bounds, kept
             // purely so wwSplitRefreshCursorHighlightForSource() can tell
@@ -50788,7 +50325,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return section;
         }
 
-        // Task section 45/lazy-activation policy (mirrors wwTableOnActivated()):
+        // Task section 45/lazy-activation policy:
         // (re)builds the pane's own event/column skeleton and fetches
         // fresh data for every currently displayed event. Called on
         // Split View entry and whenever the displayed-channel SET itself
@@ -50823,6 +50360,33 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // rebuilds everything from current state regardless, so nothing
         // here can go stale in a visible way.
         function wwSplitOnDeactivated() {}
+
+        // ---- Split View's table text rules (relocated by LTR-2 from the retired standalone legacy Table, behaviour unchanged) --------------------
+        // The header of an analogue column is "label (unit, engineering quantity)". It reuses analogChannelNameCellHtml()'s own "unit, then quantity"
+        // parenthetical shape but NOT its "suppress quantity when it equals the broad engineering_type" clause: that suppression is safe in the sidebar
+        // only because channels are grouped under a visible engineering_type heading there, whereas these columns are flat, with no group heading -- so a
+        // defined, non-"Undefined" quantity is always shown (a channel with a blank unit and quantity == type would otherwise lose every engineering
+        // meaning). "Undefined" is never repeated. Any other column (time, digital) is its label. The expected text for synthetic recordings is frozen in
+        // backend/tests/data/ltr_legacy_table/legacy_table_golden_vectors.json (`header_text`).
+        function wwSplitColumnHeaderText(col) {
+            if (col.kind !== "analog") return col.label;
+            const parenParts = [];
+            if (col.unit) parenParts.push(col.unit);
+            if (col.engineering_quantity && col.engineering_quantity !== "Undefined") {
+                parenParts.push(col.engineering_quantity);
+            }
+            return parenParts.length ? col.label + " (" + parenParts.join(", ") + ")" : col.label;
+        }
+
+        // Display formatting only (never the underlying full-precision API value): an analogue cell goes through wwFormatEngineeringValue() (the one
+        // general-purpose formatter the Cur A/B cursor readout also uses); a digital cell is a plain 0/1 integer, never run through it (which would render
+        // "0.0" / "1.0"); the time cell is already text. A missing or non-finite canonical value (JSON null) is always "—", never coerced to 0.
+        function wwSplitCellText(value, kind) {
+            if (value === null || value === undefined) return "—";
+            if (kind === "digital") return String(value);
+            if (kind === "time") return String(value);
+            return wwFormatEngineeringValue(value);
+        }
 
         // ---- LTR-1: Split View retrieval through the authoritative Table services ---------------------------------------------------
         // Split View used to read GET .../sources/{id}/table. It now reads the SAME retrieval the standalone Table page uses -- the shared
@@ -51154,7 +50718,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const table = section.querySelector("table");
             let html = "<thead><tr>";
             for (const i of colIndices) {
-                const headerText = wwTableColumnHeaderText(body.columns[i]);
+                const headerText = wwSplitColumnHeaderText(body.columns[i]);
                 html += '<th title="' + escapeHtml(headerText) + '">' + escapeHtml(headerText) + "</th>";
             }
             html += "</tr></thead><tbody>";
@@ -51162,7 +50726,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 const nativeTime = body.row_native_times[r];
                 html += '<tr class="ww-split-row-clickable" data-native-time="' + nativeTime + '">';
                 for (const i of colIndices) {
-                    html += "<td>" + escapeHtml(wwTableCellText(row[i], body.columns[i].kind)) + "</td>";
+                    html += "<td>" + escapeHtml(wwSplitCellText(row[i], body.columns[i].kind)) + "</td>";
                 }
                 html += "</tr>";
             });
@@ -70334,13 +69898,6 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // here -- same reasoning as wwPhasorUpdateInputSourceAvailability()
         // immediately above.
 
-        // Canonical Table View (DEC-079): same shape as mainNavWaveformBtn
-        // above -- stays on the waveform shell page, only the local
-        // Active View switches (task section 3).
-        document.getElementById("mainNavTableBtn").addEventListener("click", () => {
-            shellSetCurrentPage("waveform");
-            shellSetActiveView("table");
-        });
         // "Settings" is real (flips the existing Light/Dark preference) --
         // the sole theme entry point in this shell (Phase 3A-UAT2: the
         // Global Header's own duplicate #themeToggle was removed).
@@ -70351,9 +69908,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
         // Owner-approved cleanup: the old top-right Waveform/Table/Split
         // selector's three click listeners are replaced by this one --
-        // Waveform/Table now navigate via mainNavWaveformBtn/
-        // mainNavTableBtn above (already calling shellSetActiveView()
-        // directly, unaffected by this change); Split is a simple on/off
+        // Waveform navigates via mainNavWaveformBtn above (already calling
+        // shellSetActiveView() directly); Split is a simple on/off
         // toggle (back to Waveform if already split), matching this
         // toolbar's other single-button toggles (e.g. #wwAnnotationListBtn).
         document.getElementById("wwSplitViewBtn").addEventListener("click", () => {

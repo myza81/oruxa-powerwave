@@ -63,7 +63,6 @@ class TestEventReconstructionNavigation:
             "mainNavRecordingDetailsBtn",   # PU-UI-001: the Recordings page became Recording Details
             "mainNavWaveformBtn",
             "mainNavEventReconstructionBtn",
-            "mainNavTableBtn",
             "mainNavCalculatedChannelsBtn",
             "mainNavAnalysisBtn",
             "mainNavComplianceBtn",
@@ -2205,7 +2204,7 @@ class TestPowerwaveIconAssets:
         nav icons (DEC-143) and every pre-existing toolbar control alike."""
         source = _source()
         for btn_id in ("mainNavRecordingDetailsBtn", "mainNavWaveformBtn", "mainNavEventReconstructionBtn",
-                       "mainNavTableBtn", "mainNavCalculatedChannelsBtn", "mainNavAnalysisBtn",
+                       "mainNavCalculatedChannelsBtn", "mainNavAnalysisBtn",
                        "mainNavComplianceBtn", "mainNavCalculatorBtn"):
             element = _element(source, btn_id, "button")
             assert "<svg" not in element, btn_id

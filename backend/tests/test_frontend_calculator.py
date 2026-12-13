@@ -38,7 +38,6 @@ class TestCalculatorTopLevelNav:
         labels = [
             "Recording Details",  # was "Recordings" (renamed in PU-UI-001)
             "Waveform",
-            "Table",
             "Calculated Channels",
             "Analysis",
             "Compliance",

@@ -128,10 +128,11 @@ def test_stylesheet_grid_rules_use_theme_tokens_and_own_names_only() -> None:
 
 def test_legacy_canonical_table_surface_is_untouched() -> None:
     html = INDEX.read_text(encoding="utf-8")
-    # LTR-1: the legacy Table sub-view is the ONLY page code that still calls the Canonical Table endpoint; Split View now reads the authoritative
-    # Table services (table-range, table-nearest, table-window) through wwSplitLoadPage and no longer calls the legacy endpoint
-    assert html.count('encodeURIComponent(wwTable.sourceId) + "/table" +') == 1      # the legacy Table sub-view (retired by LTR-2)
-    assert html.count('encodeURIComponent(sourceId) + "/table" +') == 0             # Split View: migrated
+    # LTR-1/LTR-2: no page code calls the legacy Canonical Table endpoint any more -- the legacy Table sub-view is retired and Split View reads the authoritative
+    # Table services (table-range, table-nearest, table-window) through wwSplitLoadPage
+    assert html.count('encodeURIComponent(wwTable.sourceId) + "/table" +') == 0 and "wwTable" not in html.replace("wwTableXX", "")
+    assert html.count('encodeURIComponent(sourceId) + "/table" +') == 0
+    assert '"/table" +' not in html and '"/table?' not in html
     for tail in ("/table-range", "/table-nearest", "/table-window"):
         assert f'wwSplitSourceUrl(sourceId, "{tail}")' in html, tail
     sources = (BACKEND_DIR / "app" / "api" / "v1" / "sources.py").read_text(encoding="utf-8")

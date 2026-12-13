@@ -8,14 +8,15 @@
 
 const { test, expect } = require("./support/test");
 const { routeConfig } = require("./support/relay_import_helpers");
+const T = require("./support/table_s4_helpers");
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
 const ALIAS = "JMAH GT1 Active Power";
 const CALC_ALIAS = "GT1 magnitude";
 const ABS_P = "Abs (P_MW)";
 
-async function upload(page) {
-  await routeConfig(page);
+async function upload(page, { tablePage = false } = {}) {
+  if (tablePage) await T.routeConfigWithTablePage(page); else await routeConfig(page);
   await page.goto("/index.html");
   const { cfg, dat } = syntheticComtrade({
     station: "OSC_STN", startClock: "10:00:00.000000", rateHz: 1000, durationS: 2,
@@ -196,8 +197,8 @@ test.describe("Workspace-wide channel presentation", () => {
     await expect(page.locator("#wwOscSignalSelect")).toHaveValue(keyBefore);
   });
 
-  test("provenance keeps canonical names: rename dialog original, source metadata, Table View", async ({ page }) => {
-    await upload(page);
+  test("provenance keeps canonical names: rename dialog original, source metadata, Table page", async ({ page }) => {
+    await upload(page, { tablePage: true });
     await page.locator("#mainNavCalculatedChannelsBtn").click();
     await createAbs(page, "P_MW");
     await openWaveform(page);
@@ -219,10 +220,17 @@ test.describe("Workspace-wide channel presentation", () => {
     expect(await page.evaluate(() => Array.from(ww.sourceChannelsData.values())[0].analog_channels.map((c) => c.name))).toEqual(["FREQ", "P_MW", "VA"]);
     await expect(rawRow(page, "P_MW")).toHaveAttribute("data-channel-name", "P_MW");
 
-    // Table View is the canonical record view (DEC-079): canonical column labels, no alias.
-    await page.locator("#mainNavTableBtn").click();
-    const headers = page.locator("#wwTableEl thead th");
-    await expect(headers.filter({ hasText: "P_MW" }).first()).toBeVisible();
-    expect(await headers.allTextContents()).not.toContainEqual(expect.stringContaining(ALIAS));
+    // The Table page (the legacy Table sub-view was retired by LTR-2) is a consumer of the workspace-wide presentation like every other: the alias is what it
+    // DISPLAYS, while the column's identity (its key, which the data requests, selection and export use) stays the canonical channel -- nothing that carries
+    // identity or provenance changes. (The retired legacy view showed canonical labels.)
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#pageTable")).toBeVisible();
+    await page.locator("#wwTpSidebar [data-hcg-expand='all']").click();
+    await T.activate(page, ["P_MW"]);
+    await T.waitLoaded(page);
+    const header = T.section(page).locator("th[data-column-key]").first();
+    await expect(header).toContainText(ALIAS);
+    expect(await header.getAttribute("data-column-key")).toContain("P_MW");
+    expect(await header.getAttribute("data-column-key")).not.toContain(ALIAS);
   });
 });

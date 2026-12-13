@@ -1,8 +1,8 @@
-// Table Page Redesign S9-2 (DEC-221 Amendment 36): the redesigned Table as the main "Table" navigation entry on DEV, with the legacy Table as a visible
-// fallback, and no change anywhere the flag is closed.
+// The Table page release gate in DEV and in every other configuration (Table Page Redesign S9-2, DEC-221 Amendment 36; the legacy Table was retired by LTR-2, Amendment 45).
 //
-// The flag `featureFlags.tablePageDefault` is emitted by the container entrypoint for ENVIRONMENT=development only (pinned by
-// backend/tests/test_frontend_table_page_default_s9.py); here the page is driven with config.js routed to each configuration. FIXTURES are synthetic (DEC-222).
+// The one gate `featureFlags.tablePageDefault` is emitted by the container entrypoint for ENVIRONMENT=development only (pinned by
+// backend/tests/test_frontend_table_page_default_s9.py); here the page is driven with config.js routed to each configuration. A closed gate has NO Table entry and
+// never restores a legacy page. It is a frontend exposure control, not an API boundary. FIXTURES are synthetic (DEC-222).
 const { test, expect } = require("./support/test");
 const { BACKEND_PORT } = require("./support/relay_import_helpers");
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
@@ -39,7 +39,7 @@ async function upload(page, file = "only") {
 async function open(page, featureFlags, query = "", environment = "development") {
   await routeConfigWith(page, featureFlags, environment);
   await page.goto(`/index.html${query}`);
-  await expect(page.locator("#mainNavTableBtn")).toBeAttached();
+  await page.waitForFunction(() => typeof wwTpPageExposed === "function");
 }
 
 const navLabels = (page) => page.locator(".shell-nav-item .shell-nav-label").allTextContents();
@@ -48,40 +48,22 @@ const tableEntries = async (page) =>
     .map((b) => ({ id: b.id, label: b.textContent.trim(), title: b.title })));
 const current = (page, id) => page.locator(`#${id}`).getAttribute("aria-current");
 
-test.describe("DEV default: the main Table entry opens the redesigned Table", () => {
-  test("the entries are 'Table' (redesigned) then 'Table (legacy)'; nothing says preview", async ({ page }) => {
+test.describe("DEV: the gate is open", () => {
+  test("the one entry is 'Table' (the redesigned page); nothing says preview or legacy", async ({ page }) => {
     await open(page, { tablePageDefault: true });
-    expect(await tableEntries(page)).toEqual([
-      { id: "mainNavTablePageBtn", label: "Table", title: "Table" },
-      { id: "mainNavTableBtn", label: "Table (legacy)", title: "Table (legacy)" },
-    ]);
-    expect((await navLabels(page)).join("|")).not.toMatch(/preview/i);
+    expect(await tableEntries(page)).toEqual([{ id: "mainNavTablePageBtn", label: "Table", title: "Table" }]);
+    expect((await navLabels(page)).join("|")).not.toMatch(/preview|legacy/i);
   });
 
-  test("the main Table entry opens the standalone page; the Waveform page and legacy view are not shown; the entry is marked current", async ({ page }) => {
+  test("the Table entry opens the standalone page; the Waveform page is not shown; the entry is marked current", async ({ page }) => {
     await open(page, { tablePageDefault: true });
     await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.locator("#pageTable")).toBeVisible();
     await expect(page.locator("#workspaceRow")).toBeHidden();
     expect(await current(page, "mainNavTablePageBtn")).toBe("page");
-    expect(await current(page, "mainNavTableBtn")).toBeNull();
   });
 
-  test("the legacy fallback opens the legacy Table view and moves the current marker; both directions work repeatedly", async ({ page }) => {
-    await open(page, { tablePageDefault: true });
-    for (let i = 0; i < 2; i += 1) {
-      await page.getByRole("button", { name: "Table (legacy)", exact: true }).click();
-      await expect(page.locator("#pageTable")).toBeHidden();
-      await expect(page.locator("#viewTable")).toBeVisible();
-      expect(await current(page, "mainNavTableBtn")).toBe("page");
-      expect(await current(page, "mainNavTablePageBtn")).toBeNull();
-      await page.getByRole("button", { name: "Table", exact: true }).click();
-      await expect(page.locator("#pageTable")).toBeVisible();
-      await expect(page.locator("#viewTable")).toBeHidden();
-    }
-  });
-
-  test("navigation and state restoration: the redesigned page keeps its recording across other pages, and the legacy view still lists it", async ({ page }) => {
+  test("navigation and state restoration: the page keeps its recording across other pages (hide, don't destroy)", async ({ page }) => {
     await open(page, { tablePageDefault: true });
     await upload(page);
     await page.getByRole("button", { name: "Table", exact: true }).click();
@@ -92,13 +74,10 @@ test.describe("DEV default: the main Table entry opens the redesigned Table", ()
     await expect(page.locator("#pageTable")).toBeHidden();
     await page.locator("#mainNavTablePageBtn").click();
     await expect(page.locator("#pageTable")).toBeVisible();
-    await expect(rows).toHaveCount(1);                                               // hide, don't destroy
-    await page.locator("#mainNavTableBtn").click();
-    await expect(page.locator("#viewTable")).toBeVisible();
-    await expect(page.locator("#wwTableSourceSelect, #viewTable select").first()).toBeAttached();
+    await expect(rows).toHaveCount(1);
   });
 
-  test("Split View is unaffected; since LTR-1 it reads the authoritative Table retrieval (range, nearest, window), not the legacy endpoint", async ({ page }) => {
+  test("Split View is unaffected: it reads the authoritative Table retrieval (range, nearest, window); the legacy endpoint is not called", async ({ page }) => {
     await open(page, { tablePageDefault: true });
     await upload(page);
     await page.locator("#mainNavWaveformBtn").click();
@@ -113,52 +92,39 @@ test.describe("DEV default: the main Table entry opens the redesigned Table", ()
     await page.locator("#wwSplitViewBtn").click();
     const section = page.locator("#wwSplitTablePane .ww-split-event-section").first();
     await expect(section.locator("tbody tr.ww-split-row-clickable").first()).toBeVisible();
-    expect(legacyCalls, "LTR-1: Split View no longer calls GET .../table").toEqual([]);
+    expect(legacyCalls).toEqual([]);
     expect(retrieval).toContain("table-range");
     expect(retrieval).toContain("table-window");
-    await page.locator("#wwSplitViewBtn").click();                                   // back to Waveform; the entries are intact
-    expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table", "Table (legacy)"]);
+    await page.locator("#wwSplitViewBtn").click();                                   // back to Waveform; the entry is intact
+    expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table"]);
   });
 
-  test("the explicit preview gate keeps working next to it: ?tablePage=1 changes nothing when the default is on (one entry, no duplicate)", async ({ page }) => {
+  test("the retired preview parameter changes nothing when the gate is open (one entry, no duplicate)", async ({ page }) => {
     await open(page, { tablePageDefault: true }, "?tablePage=1");
-    expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table", "Table (legacy)"]);
+    expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table"]);
     await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(1);
-  });
-
-  test("the default flag cannot be turned on from the address", async ({ page }) => {
-    await open(page, null, "?tablePageDefault=1&tablePageDefault=true");
-    expect(await tableEntries(page)).toEqual([{ id: "mainNavTableBtn", label: "Table", title: "Table" }]);
   });
 });
 
-test.describe("every other configuration is exactly what it was", () => {
-  test("no flags (PROD and any environment that does not carry the variable): the single legacy 'Table' entry, no redesigned entry", async ({ page }) => {
+test.describe("every other configuration: the gate is closed and there is no Table entry", () => {
+  test("no flags (PROD and any environment that does not carry the variable): no Table entry; the page cannot be entered", async ({ page }) => {
     await open(page, null, "", "production");
-    expect(await tableEntries(page)).toEqual([{ id: "mainNavTableBtn", label: "Table", title: "Table" }]);
+    expect(await tableEntries(page)).toEqual([]);
     await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
-    await page.locator("#mainNavTableBtn").click();
-    await expect(page.locator("#viewTable")).toBeVisible();
+    await page.evaluate(() => shellSetCurrentPage("table-page"));
     await expect(page.locator("#pageTable")).toBeHidden();
+    expect(await page.evaluate(() => shell.currentPage)).not.toBe("table-page");
   });
 
-  test("a production-looking configuration that lacks the flag is unaffected by any address parameter", async ({ page }) => {
+  test("the gate cannot be opened from the address, in any environment", async ({ page }) => {
+    await open(page, null, "?tablePageDefault=1&tablePageDefault=true&tablePage=1");
+    expect(await tableEntries(page)).toEqual([]);
     await open(page, { rmsDisplay: true }, "?tablePageDefault=1", "production");
-    expect(await tableEntries(page)).toEqual([{ id: "mainNavTableBtn", label: "Table", title: "Table" }]);
+    expect(await tableEntries(page)).toEqual([]);
   });
 
-  test("the explicit preview flag alone keeps its S1 behaviour: 'Table' (legacy, unrenamed) then 'Table (preview)'", async ({ page }) => {
+  test("the retired flag `tablePage` alone opens nothing", async ({ page }) => {
     await open(page, { tablePage: true });
-    expect(await tableEntries(page)).toEqual([
-      { id: "mainNavTableBtn", label: "Table", title: "Table" },
-      { id: "mainNavTablePageBtn", label: "Table (preview)", title: "Table (preview)" },
-    ]);
-    await page.locator("#mainNavTablePageBtn").click();
-    await expect(page.locator("#pageTable")).toBeVisible();
-  });
-
-  test("the address-only preview gate (?tablePage=1) keeps its S1 behaviour", async ({ page }) => {
-    await open(page, null, "?tablePage=1");
-    expect((await tableEntries(page)).map((e) => e.label)).toEqual(["Table", "Table (preview)"]);
+    expect(await tableEntries(page)).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
-// Table Page Redesign, Slice S0 -- browser performance BASELINE of the CURRENT Canonical Table View and sidebar.
+// Table Page Redesign, Slice S0 -- browser performance BASELINE of the upload, the Waveform sidebar and Split View on real recordings. The Canonical Table View measurements
+// (first page, paging) belonged to the legacy standalone Table, retired by LTR-2 (DEC-221 Amendment 45); their recorded results stay in the S0 records.
 //
 // Measurement only: no assertion constrains the numbers. Skipped unless TABLE_S0_REFERENCE_DIR points at a
 // folder of real .cfg/.dat recordings that also holds its private recording configuration (table_reference_recordings.json, see
@@ -63,15 +64,7 @@ function timed(page, actionSource, predicateSource) {
   }, [actionSource, predicateSource]);
 }
 
-const counts = (page) => page.evaluate(() => ({
-  rows: document.querySelectorAll("#wwTableEl tbody tr").length,
-  cells: document.querySelectorAll("#wwTableEl tbody td").length,
-  headers: document.querySelectorAll("#wwTableEl thead th").length,
-  totalNodes: document.getElementsByTagName("*").length,
-  tableHtmlKB: Math.round(document.getElementById("wwTableEl").innerHTML.length / 1024),
-}));
-
-test("baseline: upload, sidebar, Canonical Table View first page, paging and Split View on real recordings", async ({ page, context }) => {
+test("baseline: upload and the Waveform sidebar on real recordings", async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send("Performance.enable");
   await routeConfig(page);
@@ -94,37 +87,6 @@ test("baseline: upload, sidebar, Canonical Table View first page, paging and Spl
     sidebarNodes: document.getElementById("channelsPanel").getElementsByTagName("*").length,
   }));
   emit({ step: "waveform sidebar, all recordings", openMs: +sidebarMs.toFixed(0), ...sidebar, ...(await metrics(cdp, page)) });
-
-  // Canonical Table View for each recording (first page = 200 rows x every column), then paging.
-  // "Done" = this recording is selected, the status line has cleared ("Loading..." is set synchronously when a fetch
-  // starts and cleared only after the table has been rendered) and the pager is on the expected page.
-  await page.locator("#mainNavTableBtn").click();
-  await expect(page.locator("#wwTableSourceSelect")).toBeVisible();
-  const options = await page.locator("#wwTableSourceSelect option").evaluateAll((os) => os.map((o) => ({ value: o.value, text: o.textContent })));
-  console.log("PERF " + JSON.stringify({ step: "table source options", options: options.map((o) => o.text.slice(0, 60)) }));
-  const done = (id, page_) => `(function(){return wwTable.sourceId===${JSON.stringify(id)} && wwTable.currentPage===${page_} && document.getElementById("wwTableStatus").textContent==="" && document.querySelectorAll("#wwTableEl tbody tr").length>0})()`;
-  const select = (id) => `const s=document.getElementById("wwTableSourceSelect"); s.value=${JSON.stringify(id)}; s.dispatchEvent(new Event("change",{bubbles:true}))`;
-  const settle = async () => { await expect(page.locator("#wwTableStatus")).toHaveText("", { timeout: 60_000 }); };
-  for (const option of options) {
-    const other = options.find((o) => o.value !== option.value);
-    await timed(page, select(other.value), done(other.value, 1));          // move away so the measured selection is a real load
-    await settle();
-    const ms = await timed(page, select(option.value), done(option.value, 1));
-    emit({ step: "table first page", recording: option.text.slice(0, 40), renderMs: +ms.toFixed(0), ...(await counts(page)), ...(await metrics(cdp, page)) });
-  }
-
-  // paging on a long (Recording E) and the widest (Recording F) recording
-  for (const key of ["E", "F"]) {
-    const option = options.find((o) => o.text.toUpperCase().includes(REF.labels[key].toUpperCase()));
-    if (!option) { emit({ step: "table paging", recording: key, skipped: "no matching option" }); continue; }
-    await timed(page, select(option.value), done(option.value, 1));
-    await settle();
-    const next = await timed(page, 'document.getElementById("wwTableNextBtn").click()', done(option.value, 2));
-    emit({ step: "table next page", recording: key, renderMs: +next.toFixed(0), ...(await counts(page)), ...(await metrics(cdp, page)) });
-    const total = await page.evaluate(() => wwTable.totalPages);
-    const last = await timed(page, 'document.getElementById("wwTableLastBtn").click()', done(option.value, total));
-    emit({ step: "table last page", recording: key, renderMs: +last.toFixed(0), ...(await counts(page)), ...(await metrics(cdp, page)) });
-  }
 
   fs.writeFileSync(path.join(__dirname, "..", "test-results", "table-s0-browser-performance.json"), JSON.stringify(out, null, 2));
 });

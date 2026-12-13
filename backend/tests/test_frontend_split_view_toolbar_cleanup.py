@@ -51,15 +51,12 @@ class TestMainSidebarMenuUnaffected:
         )
         assert 'shellSetActiveView("waveform")' in body
 
-    def test_main_nav_table_btn_still_present_and_wired(self):
+    def test_main_nav_table_btn_is_retired(self):
+        """LTR-2: the legacy Table entry and its handler are gone; the redesigned Table's own entry is created by table-page.js behind its release gate."""
         source = _source()
-        assert 'id="mainNavTableBtn"' in source
-        body = _function_body(
-            source,
-            'document.getElementById("mainNavTableBtn").addEventListener("click"',
-            'document.getElementById("mainNavSettingsBtn")',
-        )
-        assert 'shellSetActiveView("table")' in body
+        assert 'id="mainNavTableBtn"' not in source
+        assert 'getElementById("mainNavTableBtn")' not in source
+        assert 'shellSetActiveView("table")' not in source
 
 
 class TestNewSplitViewToolbarButton:
@@ -113,8 +110,8 @@ class TestSharedActiveViewMechanismUnchanged:
         body = _function_body(
             source, "function shellSetActiveView(view)", "function setShellNavCurrent"
         )
-        assert 'document.getElementById("viewWaveform").hidden = view === "table"' in body
-        assert 'document.getElementById("viewTable").hidden = view !== "table"' in body
+        assert 'document.getElementById("viewWaveform").hidden' not in body       # LTR-2: Waveform is never hidden by a view switch any more (the Table view is gone)
+        assert 'viewTable' not in body
         assert 'wwSplitViewBtn").setAttribute("aria-pressed"' in body
         assert "shellViewWaveformBtn" not in body
         assert "shellViewTableBtn" not in body

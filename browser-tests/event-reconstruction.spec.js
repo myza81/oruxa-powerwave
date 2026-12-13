@@ -121,7 +121,6 @@ test.describe("Event Reconstruction -- Slice 0 shell", () => {
       "mainNavRecordingDetailsBtn",
       "mainNavWaveformBtn",
       "mainNavEventReconstructionBtn",
-      "mainNavTableBtn",
       "mainNavCalculatedChannelsBtn",
       "mainNavAnalysisBtn",
       "mainNavComplianceBtn",

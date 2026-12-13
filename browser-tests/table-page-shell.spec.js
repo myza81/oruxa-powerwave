@@ -1,7 +1,6 @@
 // Table Page Redesign, Slice S1 -- the standalone Table page shell and its adaptive layout.
 //
-// What is under test: the page registration / navigation / lifecycle, the transitional legacy-Table strategy (owner
-// decision O-6), the disabled toolbar structure, the empty sidebar integration boundary, the adaptive table-height rules
+// What is under test: the page registration / navigation / lifecycle, the single release gate (the legacy Table was retired by LTR-2), the disabled toolbar structure, the empty sidebar integration boundary, the adaptive table-height rules
 // (measured with real bounding boxes and scroll containers, not CSS class names), and asset loading. It asserts NOTHING
 // about channel activation, data, time range, synchronisation or export: those are later slices and do not exist yet.
 //
@@ -33,7 +32,7 @@ async function routeConfigWithTablePage(page) {
   await page.route("**/config.js", (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };`,
+      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true } };`,
     }),
   );
 }
@@ -187,49 +186,66 @@ const PAGES = [
   ["#mainNavCalculatorBtn", "#pageCalculator"],
 ];
 
-test.describe("transitional navigation (owner decision O-6)", () => {
-  test("by default the preview entry and the standalone page are not exposed, and the legacy Table is untouched", async ({ page }) => {
-    await openApp(page, { gate: false });
-    // not merely hidden: the entry does not exist, so the DOM (and every other page's nav-order contract) is as before S1
-    await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
-    await expect(page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label")).toHaveText([
-      "Recording Details", "Waveform", "Event Reconstruction", "Table", "Calculated Channels", "Analysis", "Compliance", "Calculator",
-    ]);
-    await expect(page.locator("#pageTable")).toBeHidden();
-    expect(await page.evaluate(() => wwTpPreviewEnabled())).toBe(false);
+// The ONE release gate (DEC-221 Amendment 45): `featureFlags.tablePageDefault === true`, emitted by the container entrypoint for ENVIRONMENT=development only. The legacy Table
+// is retired, so a closed gate shows no Table entry at all and can never restore the legacy page; the retired preview flag and the address parameter open nothing.
+test.describe("the release gate and the Table navigation entry", () => {
+  const entries = (page) => page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label").allTextContents();
 
-    // the legacy Table entry still opens the Table sub-view of the Waveform page, exactly as before
-    await page.locator("#mainNavTableBtn").click();
-    await expect(page.locator("#workspaceRow")).toBeVisible();
-    await expect(page.locator("#viewTable")).toBeVisible();
-    await expect(page.locator("#mainNavTableBtn")).toHaveAttribute("aria-current", "page");
+  test("closed (every environment but DEV): no Table entry and no legacy Table; the page cannot be entered", async ({ page }) => {
+    await openApp(page, { gate: false });
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);       // not merely hidden: the entry does not exist
+    expect(await entries(page)).toEqual(["Recording Details", "Waveform", "Event Reconstruction", "Calculated Channels", "Analysis", "Compliance", "Calculator"]);
     await expect(page.locator("#pageTable")).toBeHidden();
+    expect(await page.evaluate(() => wwTpPageExposed())).toBe(false);
+    // direct navigation is refused too: a call to the shell, a stale handler or a console command cannot open it
+    await page.evaluate(() => shellSetCurrentPage("table-page"));
+    expect(await page.evaluate(() => shell.currentPage)).not.toBe("table-page");
+    await expect(page.locator("#pageTable")).toBeHidden();
+    // nothing of the legacy Table is left to fall back to
+    expect(await page.evaluate(() => ({ view: !!document.getElementById("viewTable"), nav: !!document.getElementById("mainNavTableBtn"), state: typeof wwTable !== "undefined" }))).toEqual({ view: false, nav: false, state: false });
+    expect(await page.evaluate(() => { shellSetActiveView("table"); return shell.activeView; })).toBe("waveform");   // the retired view is refused
   });
 
-  test("?tablePage=1 opens the gate for a session, and nothing is persisted", async ({ page }) => {
-    await routeConfig(page);
-    await page.goto("/index.html?tablePage=1");
-    await expect(page.locator("#mainNavTablePageBtn")).toBeVisible();
-    await expect(page.locator("#mainNavTablePageBtn .shell-nav-label")).toHaveText("Table (preview)");
+  test("the retired preview flag, the address parameter and look-alike flags open nothing", async ({ page }) => {
+    for (const query of ["?tablePage=1", "?tablePageDefault=1", "?tablePageDefault=true&tablePage=true"]) {
+      await routeConfig(page);
+      await page.goto("/index.html" + query);
+      await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
+      expect(await page.evaluate(() => wwTpPageExposed())).toBe(false);
+    }
+    for (const flags of ["{ tablePage: true }", "{ tablePageDefault: false }", '{ tablePageDefault: "true" }', "{ tablePageDefault: 1 }", "{ rmsDisplay: true }"]) {
+      await page.route("**/config.js", (route) => route.fulfill({
+        contentType: "application/javascript",
+        body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: ${flags} };`,
+      }));
+      await page.goto("/index.html");
+      await expect(page.locator("#mainNavTablePageBtn"), flags).toHaveCount(0);
+      expect(await page.evaluate(() => wwTpPageExposed()), flags).toBe(false);
+    }
+  });
+
+  test("a missing configuration fails closed", async ({ page }) => {
+    await page.route("**/config.js", (route) => route.fulfill({ contentType: "application/javascript", body: "window.POWERWAVE_CONFIG = undefined;" }));
     await page.goto("/index.html");
     await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
   });
 
-  test("with the gate open the legacy Table entry still goes to the legacy sub-view, and the preview entry to the new page", async ({ page }) => {
+  test("open (DEV): exactly one 'Table' entry, immediately after Event Reconstruction, opens the standalone page", async ({ page }) => {
     await openApp(page, { gate: true });
-    await expect(page.locator("#mainNavTablePageBtn")).toBeVisible();
-    await expect(page.locator("#mainNavTableBtn")).toBeVisible();
-
-    await page.locator("#mainNavTableBtn").click();
-    await expect(page.locator("#viewTable")).toBeVisible();
-    await expect(page.locator("#pageTable")).toBeHidden();
-    await expect(page.locator("#mainNavTablePageBtn")).not.toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(1);
+    expect(await entries(page)).toEqual(["Recording Details", "Waveform", "Event Reconstruction", "Table", "Calculated Channels", "Analysis", "Compliance", "Calculator"]);
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveAttribute("title", "Table");
+    await expect(page.locator("#mainNavEventReconstructionBtn + #mainNavTablePageBtn")).toHaveCount(1);
+    await expect(page.locator("#mainNavTableBtn")).toHaveCount(0);
 
     await page.locator("#mainNavTablePageBtn").click();
     await expect(page.locator("#pageTable")).toBeVisible();
     await expect(page.locator("#workspaceRow")).toBeHidden();
     await expect(page.locator("#mainNavTablePageBtn")).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#mainNavTableBtn")).not.toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#mainNavWaveformBtn")).not.toHaveAttribute("aria-current", "page");
+    await page.locator("#mainNavWaveformBtn").click();
+    await expect(page.locator("#pageTable")).toBeHidden();
+    await expect(page.locator("#mainNavTablePageBtn")).not.toHaveAttribute("aria-current", "page");
   });
 });
 
@@ -237,13 +253,14 @@ test.describe("standalone page registration, navigation and lifecycle", () => {
   test("Table is its own page: own container, no Waveform toolbar or channel list, and every other page still navigates", async ({ page }) => {
     await openTablePage(page);
     expect(await page.evaluate(() => shell.currentPage)).toBe("table-page");
-    // the shared icon hydration treated the new nav entry like every other one (same painted-icon state as the legacy Table entry)
-    const icons = await page.evaluate(() => ["mainNavTablePageBtn", "mainNavTableBtn"].map((id) => {
+    // the shared icon hydration treated the Table nav entry like every other one (the same painted-icon state as its neighbour's)
+    const icons = await page.evaluate(() => ["mainNavTablePageBtn", "mainNavEventReconstructionBtn"].map((id) => {
       const el = document.querySelector(`#${id} .shell-nav-icon`);
       return { cls: el.className, style: el.getAttribute("style") || "", html: el.innerHTML };
     }));
-    expect(icons[0]).toEqual(icons[1]);
+    expect(icons[0].cls).toBe(icons[1].cls);
     expect(icons[0].style + icons[0].html).not.toBe("");
+    expect(icons[1].style + icons[1].html).not.toBe("");
 
     // no Waveform-specific UI is rendered in (or visible alongside) the Table page
     await expect(page.locator("#wwToolbar")).toBeHidden();
@@ -605,7 +622,7 @@ test.describe("asset loading", () => {
       const shipped = dests.has(rel) || dests.has(topLevel);
       const file = path.join(root, rel);
       if (!shipped || !fs.existsSync(file) || !fs.statSync(file).isFile()) { missing.push(rel); return route.fulfill({ status: 404, body: "" }); }
-      if (rel === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePage: true } };` });
+      if (rel === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true } };` });
       return route.fulfill({ status: 200, contentType: mime[path.extname(rel)] || "application/octet-stream", body: fs.readFileSync(file) });
     });
     const errors = [];

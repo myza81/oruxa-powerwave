@@ -7,7 +7,8 @@
 // only the pieces S2a (shared sidebar adaptation) could silently change:
 //   * the analog row anatomy and the Phase / Cur A / Cur B columns that the Table sidebar will drop,
 //   * what a click on a channel row means for Waveform state,
-//   * the "Reference" recording badge, and the independent Table / Split View state beside the sidebar,
+//   * the "Reference" recording badge, and the Split View state beside the sidebar (the legacy standalone Table was retired by LTR-2; the redesigned Table's own
+//     page-local selection is pinned by table-s2b-channel-selection.spec.js),
 //   * Split View's nearest-row cursor synchronisation and click-to-move behaviour.
 const { test, expect } = require("./support/test");
 const { routeConfig } = require("./support/relay_import_helpers");
@@ -167,24 +168,7 @@ test.describe("Waveform sidebar baseline (protected by D10)", () => {
   });
 });
 
-test.describe("Independent Table and Split View state beside the sidebar", () => {
-  test("Canonical Table View selection is independent of Waveform's displayed channels (DEC-079)", async ({ page }) => {
-    await load(page, TWO);
-    const rec0 = recording(page, 0);
-    await row(rec0, "V1").click();
-    const before = await page.evaluate(() => ({ displayed: Array.from(ww.displayed.keys()), table: wwTable.sourceId }));
-    await page.locator("#mainNavTableBtn").click();
-    await expect(page.locator("#viewTable")).toBeVisible();
-    await expect(page.locator("#viewTable table").first()).toBeVisible();
-    const select = page.locator("#viewTable select").first();
-    const options = await select.locator("option").count();
-    expect(options).toBeGreaterThanOrEqual(2);
-    await select.selectOption({ index: options - 1 });
-    const after = await page.evaluate(() => ({ displayed: Array.from(ww.displayed.keys()), table: wwTable.sourceId }));
-    expect(after.displayed).toEqual(before.displayed);               // Waveform plotted set untouched by Table's own source selection
-    expect(after.table).not.toBe(before.table);                       // while the Table's own selection moved
-  });
-
+test.describe("Split View state beside the sidebar", () => {
   test("Split View: table shows Time plus displayed channels only; the cursor row is the nearest sample; a row click moves the cursor", async ({ page }) => {
     await load(page, ONE);
     const rec = recording(page);
