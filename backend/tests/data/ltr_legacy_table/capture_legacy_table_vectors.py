@@ -332,7 +332,9 @@ def build() -> dict:
     assert tree == BASELINE_BACKEND_APP_TREE, f"backend/app tree {tree} is not the accepted LTR-1 baseline tree {BASELINE_BACKEND_APP_TREE}: the legacy endpoint cannot be assumed unchanged"
     data = {p.name: p.read_bytes() for p in INPUTS.iterdir()}
     for directory, name in (("ben", "synthetic_fast.ben"), ("ben", "synthetic_ben5k.ben"), ("comtrade", "synth_ascii.cfg"), ("comtrade", "synth_ascii.dat")):
-        data[name] = (BACKEND / "tests" / "fixtures" / directory / name).read_bytes()
+        blob = (BACKEND / "tests" / "fixtures" / directory / name).read_bytes()
+        # a .cfg fixture is a text-attribute file: git stores LF while a Windows working copy holds CRLF; the vectors use (and hash) the repository form
+        data[name] = blob.replace(b"\r\n", b"\n") if name.endswith(".cfg") else blob
     with tempfile.TemporaryDirectory() as tmp:
         settings = Settings(
             environment="development", storage_type="local", storage_path=tmp, cors_origins=("http://localhost:8101",), database_url=None,

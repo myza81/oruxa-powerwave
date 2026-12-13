@@ -22,7 +22,8 @@ const FIXTURE_DIRS = ["ben", "comtrade"].map((name) => path.join(__dirname, ".."
 
 function inputBuffer(name) {
   const candidates = [path.join(DATA, "inputs", name), ...FIXTURE_DIRS.map((dir) => path.join(dir, name))];
-  const buffer = fs.readFileSync(candidates.find((file) => fs.existsSync(file)));
+  let buffer = fs.readFileSync(candidates.find((file) => fs.existsSync(file)));
+  if (name.endsWith(".cfg") && !fs.existsSync(candidates[0])) buffer = Buffer.from(buffer.toString("latin1").replace(/\r\n/g, "\n"), "latin1");   // a text-attribute fixture: its repository form (LF), whatever the working copy holds
   expect(crypto.createHash("sha256").update(buffer).digest("hex"), `input ${name} is the captured one`).toBe(GOLDEN.input_hashes[name]);
   return buffer;
 }

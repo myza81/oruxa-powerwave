@@ -2,8 +2,8 @@
 //
 // A classic script loaded by index.html before table-workspace.js. It talks to ONE additive backend endpoint,
 //     POST /api/v1/workspaces/{workspace}/sources/{source}/table-window
-// (backend/app/services/table_data_service.py) and nothing else; the existing `GET .../table` endpoint, which Split View depends on,
-// is never called from here. The backend stays the authority for every sample value, native row order, total row count and native
+// (backend/app/services/table_data_service.py) and nothing else (the legacy `GET .../table` endpoint was retired by LTR-3; Split View reads the same
+// table-range / table-nearest / table-window services through its own adapter). The backend stays the authority for every sample value, native row order, total row count and native
 // timestamp; this file keeps only COPIES of what it was sent, for as long as they are useful, and never edits, rounds, interpolates,
 // averages or fills a value.
 //

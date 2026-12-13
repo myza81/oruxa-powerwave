@@ -43,7 +43,8 @@ def _input_bytes() -> dict[str, bytes]:
     for name in ("synthetic_fast.ben", "synthetic_ben5k.ben"):
         data[name] = (FIXTURES / name).read_bytes()
     for name in ("synth_ascii.cfg", "synth_ascii.dat"):
-        data[name] = (COMTRADE_FIXTURES / name).read_bytes()
+        blob = (COMTRADE_FIXTURES / name).read_bytes()
+        data[name] = blob.replace(b"\r\n", b"\n") if name.endswith(".cfg") else blob       # the repository form of a text-attribute file (LF), as on every platform's checkout in CI
     return data
 
 
