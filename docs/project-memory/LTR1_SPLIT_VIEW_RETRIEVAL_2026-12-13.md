@@ -1,6 +1,6 @@
 # LTR-1 — Split View retrieval migrated to the authoritative Table services (2026-12-13)
 
-Status: **IMPLEMENTED AND VALIDATED LOCALLY; awaiting owner review.** Not pushed, not deployed, nothing removed ([DEC-221 Amendment 43](DECISIONS.md)). The legacy standalone Table and `GET /sources/{id}/table` are **retained**; LTR-2 and LTR-3 need separate owner approval.
+Status: **ACCEPTED LOCALLY by the owner at `b52d393e`; the owner's refusal-handling correction added (section 10); published to DEV as the LTR-1 UAT candidate; LTR-1 owner UAT pending** ([DEC-221 Amendments 43 and 44](DECISIONS.md)). The legacy standalone Table and `GET /sources/{id}/table` are **retained**; LTR-2 and LTR-3 start only after explicit LTR-1 owner UAT acceptance.
 
 ## 1. Identity
 
@@ -43,10 +43,10 @@ Two refinements make the adapter safe rather than merely equal: a stale cached t
 
 1. **Nanosecond resolution.** Row times (and window bounds) are the Table authority's integer nanoseconds. A row time can differ from the stored double by less than one nanosecond (measured maximum ≤ 1e-9 s in every parity scenario); a sample within half a nanosecond of a window bound could in principle fall on the other side of it.
 2. **"Equally near" cursors.** The legacy endpoint compared floating-point distances, so on an irregular axis its answer for a mathematically equidistant cursor was decided by rounding noise; the redesigned service applies the documented integer rule (the earlier sample). The migrated page is tested against the rule (the legacy page for the earlier sample).
-3. **Recordings the shared service refuses.** `table-range`/`table-window` refuse an axis that is not non-decreasing, not finite, or beyond about 104 days (`unsupported_time_axis`, `table_time_axis_not_ordered`), and a Time-of-Day recording longer than 24 h is ambiguous. For such a recording Split View now keeps its last render (as it did on any failed request) where the legacy endpoint returned a best-effort page. No such recording exists among the fixtures; whether to add an explicit "table unavailable" message for this case is a design question for you.
+3. **Recordings the shared service refuses.** `table-range`/`table-window` refuse an axis that is not non-decreasing, not finite, or beyond about 104 days (`unsupported_time_axis`, `table_time_axis_not_ordered`), and a Time-of-Day recording longer than 24 h is ambiguous, where the legacy endpoint returned a best-effort page. **Since the owner's direction (section 10) Split View clears the values and states the service's own reason** instead of keeping the last render; the shared eligibility rules are unchanged.
 4. **Three requests instead of one** when a cursor is placed (two without). Measured below; not material.
 5. **Timestamp source.** The absolute text depends on the source summary the page already holds (the one Recording Details shows). It was verified through a real assignment (BEN fixture) but is page state, not a fresh server read.
-6. **Duplicate timestamps.** `table-nearest` returns the first row of a shared timestamp; the legacy rule picked among the neighbours by distance. Not exercised by any fixture.
+6. **Duplicate timestamps (measured, section 10).** The shared services accept a duplicated axis. Windows, row counts and values equal the legacy page; when the nearest stamp is the lower of a duplicated pair (or an exact tie) the page starts exactly **one row earlier** than the legacy page, because the shared rule is "the first row of the chosen timestamp" where the legacy rule landed on the last. The cursor's own sample is on the page in every case.
 7. **One visible improvement.** A superseded first request is no longer rendered, so the first page a user sees is already centred on the cursor instead of flashing the no-cursor page first (observed by comparing the old and new code on the same interaction).
 
 ## 5. Validation (targeted; DEC-221 Amendment 16; no comprehensive regression)
@@ -96,3 +96,33 @@ Live DEV through the corporate path (browser, same request sequence, synthetic r
 * **Measurement Side card** (`89d1ca22`, owner instruction): the "Set by engineer" line and the inferred-side sentence are no longer rendered; title, description and the Primary/Secondary control remain; the unresolved/differ prompts, the override notice and the error message remain; no provenance data, assignment logic or validation changed. The tests that pinned the old text now assert its absence; 104 static and 56 browser tests passed for that change. *Interpretation to confirm:* I treated "equivalent default-assignment text" as the inferred-side sentence of this card; the group-level "Set manually" in Group Details is a different card and was not changed.
 * **Cross-browser assessment of the floating cards** (separate branch `test/floating-cards-cross-browser-20261213`, `2c0beb85`): no product defect; four test assumptions corrected; see that commit message and the owner report.
 * **Consolidated earlier-UAT checklist:** [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md).
+
+## 10. Owner acceptance of LTR-1 and the refusal-handling correction (post-review)
+
+**Accepted by the owner at `b52d393e`** (production trees `backend/app` `5a889e9…`, `frontend` `8ec3664…`), including the extra `table-range` request (needed for exact inclusive window boundaries), the parity, validation and latency evidence, and the documented limitations. No centred-window option and no further performance work. LTR-1 **owner UAT has not yet been performed.**
+
+**Correction requested before DEV publication** (`efc8cfee`; presentation only, no shared engineering rule touched):
+
+| Situation | What Split View does now |
+|---|---|
+| An engineering or time-axis **refusal** (HTTP 4xx from the shared service, other than timeout, busy or a time-reference conflict) | Clears the values (table, count note, cached page) and shows "The table cannot be shown for this recording: *the service's own message* The recording's data is unchanged." It does not call the data inaccurate (tested). |
+| A **transient** failure (network, 5xx, busy, timeout, conflict) while the recording, displayed channels and timing authority (time-reference revision and basis kind) are unchanged | Keeps the previous values and says "The table could not be refreshed. The values shown are from the previous request and may not match the current window or cursor." |
+| A transient failure after the channel selection or the timing authority changed (or nothing was ever shown) | Clears the values: "The table could not be loaded. Change the view or reopen Split View to try again." |
+| A successful current retrieval | Clears any message. |
+| A late failure of a superseded request | Never shown (the stale-response guard is unchanged). |
+
+**Duplicate-timestamp fixture** (a synthetic recording in which every timestamp appears twice, through the supported `elapsed_numeric` import): the shared service accepts it (`has_duplicate_timestamps`, non-decreasing). Window, window row count, rows and values equal the legacy page; a cursor on a duplicated stamp or nearer the upper stamp gives the identical page; a cursor nearer the lower stamp, or exactly halfway, gives a page one row earlier (first versus last duplicate). Pinned by `ltr1-split-view-duplicates.spec.js`; the shared service's authority is unchanged.
+
+**Reconciliation:** the accepted LTR-1 implementation (`15fd8ef6`, `ef637120`, `baf8b8c1`), the Measurement Side refinement (`89d1ca22`), the Floating Cards cross-browser test corrections (`d315217a`, the same change as `2c0beb85`) and the refusal correction (`efc8cfee`) are on this branch.
+
+**Validation of the final code (targeted):** static guards 3,506 passed, 0 failed; Chromium 214 passed, 3 skipped, 0 failed (18 specs: the five LTR-1 specs, the S0/S9 Table and Split View specs, Group Details, Recording Info, the card, adaptive-height and annotation specs, the S8 calculated Table, the Waveform golden and the calibration specs); Firefox 107 passed and WebKit 107 passed, 1 skipped each (the private-fixture test), including the corrected card specs.
+
+**Not accepted yet / unchanged:** the earlier RMS, Nominal Frequency and timestamp acceptance items stay pending and are **not** a prerequisite for LTR-2/LTR-3; IC01/IC03 and Codex's workstream, TUX, the BEN5K calibration reassessment (deferred until the whole Table redesign including legacy retirement is formally accepted) and every calibration warning, metadata item, conversion and eligibility gate are untouched.
+
+## 11. Conditional LTR-2 / LTR-3 direction (owner, after LTR-1 UAT acceptance)
+
+* One **combined** later DEV candidate, with two validation boundaries; implementation starts only after explicit LTR-1 owner UAT acceptance.
+* **Before the endpoint is removed:** capture synthetic **frozen golden vectors from the actual legacy implementation** (generator inputs and expected outputs recorded; row, value, header, timestamp, count and positioning equivalence preserved; independent oracles, never generated from the migrated code; no private recording data in the repository), and replace the legacy-oracle comparisons with them.
+* **LTR-2:** remove the standalone legacy Table, its navigation entry, unused UI code and the superseded selection flags; keep or relocate any helper still needed (`wwTableColumnHeaderText`, `wwTableCellText` for Split View); the redesigned Table becomes the single standalone Table.
+* **LTR-3:** confirm no application or supported compatibility consumer of the endpoint remains; then remove the endpoint, `table_service.py`, the legacy schema, unused imports and the superseded tests and documents, keeping shared engineering authorities and meaningful coverage; verify nothing calls the retired endpoint.
+* **Production exposure gate:** the legacy-versus-redesigned selection flags go in LTR-2, but **one effective production exposure gate stays until the D-6 requirements are met**; its disabled state must not depend on restoring the legacy Table; use the existing environment and configuration authority (no new feature-flag framework, no hard-coded hostnames); DEV availability stays enabled. If that cannot be done inside the existing configuration architecture, the decision is reported before any broader change.

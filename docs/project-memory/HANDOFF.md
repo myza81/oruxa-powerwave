@@ -12,6 +12,10 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## LTR-1 accepted; published to DEV for owner UAT (2026-12-13)
+
+[DEC-221 Amendment 44](DECISIONS.md): refusal handling added; LTR-2/LTR-3 conditionally approved (after LTR-1 UAT; combined later candidate; frozen golden vectors first; one production gate retained until D-6). Stop at LTR-1 DEV UAT. IC01/IC03 untouched; TUX suspended.
+
 ## LTR-1 implemented locally (2026-12-13)
 
 [DEC-221 Amendment 43](DECISIONS.md): Split View retrieval on the authoritative Table services; record [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md); checklist [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md). Legacy Table and endpoint retained; LTR-2/LTR-3 need approval; Measurement Side refinement included; cross-browser card-spec corrections on `test/floating-cards-cross-browser-20261213`. IC01/IC03 untouched; TUX suspended; nothing pushed.
