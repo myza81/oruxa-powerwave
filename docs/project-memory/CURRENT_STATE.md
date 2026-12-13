@@ -9,7 +9,15 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S9 PUBLISHED TO DEV for consolidated S8 / S9 owner UAT (2026-12-13); owner UAT pending
+## Table Page Redesign (S0–S9) CLOSED — consolidated owner UAT PASSED; core redesign accepted (2026-12-13); TUX (UI/UX refinement) authorised, TUX-0 assessment only
+
+[DECISION] ([DEC-221 Amendment 39](DECISIONS.md)) The owner: "Consolidated S8 and S9 owner UAT passes on candidate c8b5b74. I accept the core Table page redesign. Additional findings: None." S8 UAT passed (transferred scope); **S0–S9 closed**. Accepted baseline `c8b5b74` (trees `backend/app` `5a889e9`, `frontend` `1906002`), branch `uat/dev-table-s9-20261213` preserved. Record: [TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md](TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md).
+
+[FACT] Not a main-integration or production approval. Still open: D-6 production gate, D-8 single release-level gate, the final DEC-222 main confidentiality gate (historical redaction is an independent local workstream), owner risk acceptance for the residuals. Unverified: headed Safari, iOS, screen reader, Firefox/WebKit on DEV (real Excel and clipboard now passed in UAT).
+
+[NEXT] TUX-0 assessment on worktree `feature/table-ux-refinement` (owner design approval before any visual change). Not authorised: push, deploy, main, PROD, VPS, IC01 / IC03 / Floating Cards, Storybook installation, legacy retirement.
+
+## Table Page Redesign — S9 PUBLISHED TO DEV for consolidated S8 / S9 owner UAT (2026-12-13); (earlier state: UAT since passed, see the section above)
 
 [DECISION] ([DEC-221 Amendment 38](DECISIONS.md)) The owner accepted the final S9 candidate `c8b5b74` (trees `backend/app` `5a889e9`, `frontend` `1906002`), elected to publish S9 to DEV now and to conduct **consolidated S8 + S9 UAT** on it; standalone S8 UAT is **not** recorded as passed (its acceptance scope is transferred). D-3 (legacy retirement) deferred, D-6 production gate approved, D-7 Excel/clipboard in the UAT checklist (Safari/iOS/screen reader stay unverified), D-8 release gate approved (not started), D-10 retained as debt.
 

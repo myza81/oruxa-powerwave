@@ -12,6 +12,10 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Table Page Redesign S0-S9 CLOSED; consolidated owner UAT passed; TUX authorised (2026-12-13)
+
+The owner accepted the core Table redesign at `c8b5b74` (trees backend/app `5a889e9`, frontend `1906002`; branch `uat/dev-table-s9-20261213`, preserved) and recorded "Additional findings: None" ([DEC-221 Amendment 39](DECISIONS.md), [TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md](TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md)). This is not main-integration or production approval (D-6, D-8, DEC-222 main gate, residual-risk acceptance remain). TUX (Table UI/UX refinement) runs on worktree `feature/table-ux-refinement`; TUX-0 is assessment only; owner design approval comes before visual changes. The historical redaction branch is an independent local workstream. Nothing pushed.
+
 ## Table Page Redesign - S9 final local candidate prepared (2026-12-13)
 
 [DECISION] DEC-221 Amendment 37: S9-2 accepted (`8176a4b` / `4efed1e`); confidentiality dispositions approved (26 retained, 25 S4 authorised, 3 labels accepted, 27 inherited path lines redacted forward-only - done in this commit, 19 lines of this file; exposure record kept; no history rewrite; not blanket; final DEC-222 scan mandatory); scanner hardening accepted; D-3/D-6/D-7/D-8/D-10 unresolved; S8 owner UAT still pending (DEV = S8 `13445c3`, no correction exists).
