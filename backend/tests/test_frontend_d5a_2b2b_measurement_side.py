@@ -208,9 +208,11 @@ def test_recording_from_evidence_shows_the_declared_side_without_a_status_line()
     assert "ww-rd-side-group--pill" in html
 
 
-def test_exceptional_recording_states_keep_a_compact_message():
+def test_only_an_unresolved_recording_keeps_a_compact_message():
+    # Owner refinement (2026-12-13): a side already in effect (including an inferred one) carries no provenance line; a recording whose side is
+    # genuinely not chosen still tells the user to select one.
     inferred = _render(_overview(_recording(derived=_derived("consistent", "primary", 4, 0, 2))))
-    assert "ww-rd-provenance--suggested" in inferred and "Select it to confirm" in inferred
+    assert "ww-rd-provenance--suggested" not in inferred and "Select it to confirm" not in inferred and "Inferred from" not in inferred
     none = _render(_overview(_recording(effective=None, derived=_derived("none", None, 0, 0, 6))))
     assert "ww-rd-provenance--unresolved" in none and "does not declare a measurement side" in none
 
@@ -221,7 +223,7 @@ def test_engineer_correction_discloses_the_contradicted_declarations():
     rec = _recording(effective="secondary", authority="engineer_recording_correction",
                      correction={"side": "secondary", "note": "n", "set_at": "2026-11-22T00:00:00Z"}, overridden=overridden)
     html = _render(_overview(rec))
-    assert _active(html, "recording") == ["Secondary"] and "Set by engineer" in html
+    assert _active(html, "recording") == ["Secondary"] and "Set by engineer" not in html   # owner refinement 2026-12-13: no assignment-provenance line
     notice = re.search(r'data-ww-side-notice="recording-override"[^>]*>([^<]*)<', html).group(1)
     assert "declares Primary on 3 channels" in notice and "original declarations are kept" in notice
     assert "ALPHA1_VA, ALPHA1_VB, ALPHA1_VC" in html
@@ -237,9 +239,12 @@ def test_unresolved_or_split_recordings_show_no_active_side(derived, expected):
     assert _active(html, "recording") == [] and expected in html
 
 
-def test_inferred_recording_side_asks_for_confirmation():
+def test_inferred_recording_side_is_shown_without_a_provenance_line():
+    # Owner refinement (2026-12-13): the inferred side is shown by the pill alone; the sentence describing how it was assigned is not rendered.
+    # The inference itself (recording_derived) is untouched in the data and still drives confirmation by re-selecting the shown side.
     html = _render(_overview(_recording(derived=_derived(undeclared=2, p=4))))
-    assert _active(html, "recording") == ["Primary"] and "Inferred from the recording's declared channels (2 declare no side)" in html
+    assert _active(html, "recording") == ["Primary"]
+    assert "Inferred from the recording" not in html and "ww-rd-provenance" not in html
 
 
 # --------------------------------------------------------------------------- Level 2 rendering (Group Details)

@@ -113,7 +113,7 @@ test("Level 1 selection, correction and its disclosure still work and are saved 
   await recBtn(page, "secondary").click();
   await expect(recBtn(page, "secondary")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]')).toContainText("The recording declares Primary on 6 channels");
-  await expect(page.locator("#wwRdSideSection")).toContainText("Set by engineer");   // an exceptional state keeps its compact message
+  await expect(page.locator("#wwRdSideSection")).not.toContainText("Set by engineer");   // owner refinement 2026-12-13: even an engineer correction carries no assignment-provenance line (the override notice above still discloses it)
   await recBtn(page, "primary").click();
   await expect(recBtn(page, "primary")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#wwRdSideSection .ww-rd-provenance")).toHaveCount(0);

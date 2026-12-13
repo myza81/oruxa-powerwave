@@ -38898,13 +38898,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const corr = rec.engineer_correction;
             const active = wwRdSide.optimistic.recording || rec.effective_side;
             let prov;
-            if (corr) {
-                prov = wwRdSideProvenanceHtml("manual", "Set by engineer");
-            } else if (rec.effective_side && derived.undeclared_channels > 0) {
-                prov = wwRdSideProvenanceHtml("suggested", "Inferred from the recording's declared channels (" +
-                    derived.undeclared_channels + " declare no side). Select it to confirm.");
-            } else if (rec.effective_side) {
-                prov = ""; // detected from the recording: nothing to explain (UI-REC-001)
+            if (corr || rec.effective_side) {
+                // A side that is already in effect carries no assignment-provenance line (owner presentation refinement, 2026-12-13): neither "Set by
+                // engineer" nor the inferred-side sentence is shown. The provenance itself (engineer_correction, recording_derived, the declared
+                // channels) is untouched in the data and still drives selection, confirmation and validation; the override notice below stays.
+                prov = "";
             } else if (derived.status === "voltage_current_differ") {
                 // Legitimate (B2A-1): not a conflict. There is simply no single recording-wide side.
                 prov = wwRdSideProvenanceHtml("auto", "Recorded: voltage " + wwRdSideLabel(derived.voltage_side).toLowerCase() +

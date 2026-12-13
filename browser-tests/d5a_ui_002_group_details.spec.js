@@ -107,7 +107,8 @@ test("Level 1: one selector, shown from the recording, correctable, with the con
 
   await recBtn(page, "secondary").click();
   await recActive(page, "secondary");                                   // immediate (optimistic) ...
-  await expect(recRow(page)).toContainText("Set by engineer");          // ... then confirmed by the backend view
+  await expect(page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]')).toBeVisible();                              // ... then confirmed by the backend view (the correction is disclosed)
+  await expect(recRow(page)).not.toContainText("Set by engineer");      // owner refinement 2026-12-13: no assignment-provenance line
   const notice = page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]');
   await expect(notice).toContainText("The recording declares Primary on 6 channels");
   await expect(notice).toContainText("original declarations are kept");
@@ -147,9 +148,10 @@ test("Level 1: mixed, undeclared and voltage/current-split recordings are shown 
 test("Level 1: a partially declared recording is inferred until the engineer confirms it", async ({ page }) => {
   const s = await seed(page, { i: "" });
   await recActive(page, "primary");
-  await expect(recRow(page)).toContainText("Inferred from the recording's declared channels (3 declare no side)");
+  await expect(recRow(page)).not.toContainText("Inferred from");        // owner refinement 2026-12-13: the inferred side carries no provenance line
   await recBtn(page, "primary").click();
-  await expect(recRow(page)).toContainText("Set by engineer");
+  await expect.poll(async () => ((await getJson(page, `${s.base}/sources/${s.sourceId}/measurement-side`)).engineer_correction || {}).side).toBe("primary");
+  await expect(recRow(page)).not.toContainText("Set by engineer");
   expect((await getJson(page, `${s.base}/sources/${s.sourceId}/measurement-side`)).engineer_correction.side).toBe("primary");
 });
 
@@ -373,10 +375,10 @@ test("a slow read for one recording cannot appear on another", async ({ page }) 
   const itemB = await upload(page, recording({ prefix: "BRAVO1" }), "side_b");
   await itemB.click();
   await recBtn(page, "secondary").click();                               // B carries a correction, A does not
-  await expect(recRow(page)).toContainText("Set by engineer");
+  await expect(page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]')).toBeVisible();                              // (B's correction is disclosed; it used to be marked "Set by engineer")
   await a.item.click();
   await recActive(page, "primary");
-  await expect(recRow(page)).not.toContainText("Set by engineer");
+  await expect(page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]')).toHaveCount(0);
 
   let reads = 0;
   await page.route("**/measurement-side", async (route) => {
@@ -390,7 +392,7 @@ test("a slow read for one recording cannot appear on another", async ({ page }) 
   await recActive(page, "primary");
   await page.waitForTimeout(2000);                                       // B's late answer arrives
   await recActive(page, "primary");
-  await expect(recRow(page)).not.toContainText("Set by engineer");
+  await expect(page.locator('#wwRdSideSection [data-ww-side-notice="recording-override"]')).toHaveCount(0);                         // B's late answer never shows on A
   await expect(page.locator('#wwRdSideSection[data-ww-side-source="' + a.sourceId + '"]')).toBeVisible();
 });
 
