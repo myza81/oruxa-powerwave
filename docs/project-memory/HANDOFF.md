@@ -12,6 +12,10 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## Consolidated DEV candidate (floating cards onto S9; Calculated Channels UI excluded) (2026-12-13)
+
+Branch `integration/dev-consolidation-20261213`; see [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md) and [DEC-221 Amendment 41](DECISIONS.md). The Calculated Channels UI (IC01/IC03) is deliberately untouched. Validation: Chromium clean; Firefox/WebKit findings classified in the record. LTR needs separate authorisation; TUX suspended.
+
 ## Table Page Redesign S0-S9 CLOSED; consolidated owner UAT passed; TUX authorised (2026-12-13)
 
 The owner accepted the core Table redesign at `c8b5b74` (trees backend/app `5a889e9`, frontend `1906002`; branch `uat/dev-table-s9-20261213`, preserved) and recorded "Additional findings: None" ([DEC-221 Amendment 39](DECISIONS.md), [TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md](TABLE_PAGE_REDESIGN_CLOSURE_2026-12-13.md)). This is not main-integration or production approval (D-6, D-8, DEC-222 main gate, residual-risk acceptance remain). TUX (Table UI/UX refinement) runs on worktree `feature/table-ux-refinement`; TUX-0 is assessment only; owner design approval comes before visual changes. The historical redaction branch is an independent local workstream. Nothing pushed.

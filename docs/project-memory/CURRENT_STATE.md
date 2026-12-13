@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Consolidated DEV candidate: floating cards integrated onto S9; Calculated Channels UI excluded (2026-12-13)
+
+[DECISION] ([DEC-221 Amendment 41](DECISIONS.md)) The floating-cards package (Recording Details and Waveform cards, adaptive pane height, annotation fix) is integrated onto the accepted S9 closure by sanitised reconstruction on `integration/dev-consolidation-20261213`; the independent Calculated Channels UI line is excluded (Codex is working on it). Record: [CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md](CONSOLIDATED_DEV_CANDIDATE_FLOATING_CARDS_2026-12-13.md).
+
+[FACT] `backend/app` tree unchanged (`5a889e9`); `frontend` tree `17e0949` (only `index.html` differs from S9). Targeted validation: static 3,506 passed; Chromium 297 passed; Firefox 149 / 7 failed and WebKit 152 / 4 failed (package-spec assertion artefacts and timing, classified in the record); BEN5K specs env-only (10 + 7 passed with fixtures). Rollback: `uat/dev-table-s9-20261213` (`c8b5b74`).
+
+[NEXT] Owner consolidated DEV UAT (checklist in the record, including the genuinely outstanding earlier items); then the LTR implementation authorisation. TUX suspended.
+
 ## Outstanding-enhancement consolidation and LTR-0 assessment (2026-12-13); TUX suspended
 
 [DECISION] ([DEC-221 Amendment 40](DECISIONS.md)) Revised sequence: consolidate the previously developed enhancements into one DEV candidate, consolidated UAT, then Legacy Table Retirement (LTR), then reassess UI/UX. D-3 is rescheduled (not a deletion authority); TUX is suspended (its worktree is preserved and clean).
