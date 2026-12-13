@@ -40823,8 +40823,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwDeleteAnnotation(id) {
             if (!ww.annotations.delete(id)) return;
             if (ww.annotationSelectedId === id) ww.annotationSelectedId = null;
-            const el = document.querySelector('.ww-annotation[data-annotation-id="' + CSS.escape(id) + '"]');
-            if (el) el.remove();
+            // The same reconcile pass create/update/select use: it drops this annotation's box AND its connector group
+            // (line, anchor marker, hit target) in #wwCalloutConnectorLayer. No Plotly call.
+            wwRenderAnnotations();
             wwRenderAnnotationList();
         }
 
