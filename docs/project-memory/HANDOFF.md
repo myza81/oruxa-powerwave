@@ -12,6 +12,10 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
+## LTR-1 implemented locally (2026-12-13)
+
+[DEC-221 Amendment 43](DECISIONS.md): Split View retrieval on the authoritative Table services; record [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md); checklist [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md). Legacy Table and endpoint retained; LTR-2/LTR-3 need approval; Measurement Side refinement included; cross-browser card-spec corrections on `test/floating-cards-cross-browser-20261213`. IC01/IC03 untouched; TUX suspended; nothing pushed.
+
 ## Floating cards integration CLOSED (owner UAT passed on `ed313b6`); LTR-1 started (2026-12-13)
 
 [DEC-221 Amendment 42](DECISIONS.md): eight areas accepted, no additional findings; `ed313b6` is the protected baseline for Legacy Table Retirement; cross-browser acceptance NOT claimed; RMS / Nominal Frequency / timestamp acceptance items still outstanding. LTR-1 only (Split View migration, local); LTR-2/LTR-3 need approval; IC01/IC03 untouched; TUX suspended.

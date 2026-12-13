@@ -9,6 +9,12 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## LTR-1 implemented locally: Split View now reads the authoritative Table retrieval (2026-12-13); awaiting owner review
+
+[DONE] ([DEC-221 Amendment 43](DECISIONS.md)) Split View retrieval migrated to `table-range` / `table-nearest` / `table-window` on `feature/ltr1-split-view-retrieval-20261213` (frontend tree `8ec3664`, backend unchanged); parity with the legacy endpoint verified; Firefox and WebKit pass; +25-50 ms per refresh on DEV. The Measurement Side card no longer shows the assignment-provenance line. Record: [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md). Nothing is pushed, deployed or removed; the legacy Table and endpoint remain.
+
+[OPEN] LTR-2 / LTR-3 approval; the earlier-UAT items (RMS, Nominal Frequency, timestamp display) remain outstanding - consolidated checklist: [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md).
+
 ## Floating cards integrated: owner UAT PASSED on `ed313b6`; workstream CLOSED; LTR-1 in progress (2026-12-13)
 
 [DECISION] ([DEC-221 Amendment 42](DECISIONS.md)) Owner: "Floating Cards integrated owner UAT passes on ed313b6. Additional findings: None." All eight areas accepted; the integration is closed at `ed313b6` and is the **protected baseline for Legacy Table Retirement**. Not accepted by this: any cross-browser claim. **Still outstanding until the owner verifies them:** RMS (30 rows), Nominal Frequency follow-up (9 rows), Timestamp Display Standardisation, the Recording Timestamp declared-offset condition (checklist in the candidate record).
