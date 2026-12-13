@@ -26,6 +26,7 @@ from app.main import create_app
 DATA = Path(__file__).resolve().parent / "data" / "ltr_legacy_table"
 GOLDEN = json.loads((DATA / "legacy_table_golden_vectors.json").read_text(encoding="utf-8"))
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "ben"
+COMTRADE_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "comtrade"
 ROW_CAP = GOLDEN["row_cap"]
 NS = 1_000_000_000
 WS = "ltr-golden"
@@ -41,6 +42,8 @@ def _input_bytes() -> dict[str, bytes]:
     data = {p.name: p.read_bytes() for p in (DATA / "inputs").iterdir()}
     for name in ("synthetic_fast.ben", "synthetic_ben5k.ben"):
         data[name] = (FIXTURES / name).read_bytes()
+    for name in ("synth_ascii.cfg", "synth_ascii.dat"):
+        data[name] = (COMTRADE_FIXTURES / name).read_bytes()
     return data
 
 
@@ -188,7 +191,7 @@ def test_the_golden_file_records_the_documented_differences_exactly() -> None:
     assert differing == [("csv_duplicate_timestamps", "nearer the lower stamp", 1), ("csv_duplicate_timestamps", "exactly halfway", 1)]
     # the equidistant-cursor scenarios hand the legacy endpoint the EARLIER sample, and expect the legacy page for it
     halves = [sc for rec in GOLDEN["recordings"].values() for sc in rec["scenarios"] if "exactly halfway" in sc["name"] and sc["center"] != sc["legacy_center"]]
-    assert len(halves) == 8 and all(sc["legacy_center"] < sc["center"] for sc in halves)
+    assert len(halves) == 9 and all(sc["legacy_center"] < sc["center"] for sc in halves)
 
 
 def test_scenario_coverage_is_representative() -> None:

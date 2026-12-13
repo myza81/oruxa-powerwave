@@ -18,11 +18,11 @@ const path = require("path");
 
 const DATA = path.join(__dirname, "..", "backend", "tests", "data", "ltr_legacy_table");
 const GOLDEN = JSON.parse(fs.readFileSync(path.join(DATA, "legacy_table_golden_vectors.json"), "utf-8"));
-const BEN_FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "ben");
+const FIXTURE_DIRS = ["ben", "comtrade"].map((name) => path.join(__dirname, "..", "backend", "tests", "fixtures", name));
 
 function inputBuffer(name) {
-  const committed = path.join(DATA, "inputs", name);
-  const buffer = fs.readFileSync(fs.existsSync(committed) ? committed : path.join(BEN_FIXTURES, name));
+  const candidates = [path.join(DATA, "inputs", name), ...FIXTURE_DIRS.map((dir) => path.join(dir, name))];
+  const buffer = fs.readFileSync(candidates.find((file) => fs.existsSync(file)));
   expect(crypto.createHash("sha256").update(buffer).digest("hex"), `input ${name} is the captured one`).toBe(GOLDEN.input_hashes[name]);
   return buffer;
 }

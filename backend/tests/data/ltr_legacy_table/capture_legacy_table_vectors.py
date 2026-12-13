@@ -68,6 +68,10 @@ RECORDINGS = {
         "description": "COMTRADE 1999 ASCII, 1 kHz, 2 s (2001 rows), recorder clock 2026-03-06 10:05:00.123456; V1, V2, I1 (kV, kV, A) and digital DIG00",
         "import": {"kind": "comtrade"}, "files": ["comtrade_absolute.cfg", "comtrade_absolute.dat"], "time_text": "recorder clock, ISO with microseconds",
     },
+    "comtrade_fixture_synth_ascii": {
+        "description": "the repository's committed COMTRADE test fixture backend/tests/fixtures/comtrade/synth_ascii (40 rows, analogue and digital channels): the recording the Table API tests use",
+        "import": {"kind": "comtrade"}, "files": ["synth_ascii.cfg", "synth_ascii.dat"], "source_dir": "comtrade", "time_text": "recorder clock, ISO with microseconds", "small": True,
+    },
     "ben_fast_verified_utc": {
         "description": "synthetic BEN fast-layout recording (committed fixture backend/tests/fixtures/ben/synthetic_fast.ben): 500 rows, a VERIFIED UTC time basis, no time reference to assign",
         "import": {"kind": "ben"}, "files": ["synthetic_fast.ben"], "source_dir": "fixtures", "time_text": "UTC instant, ISO +00:00", "small": True,
@@ -327,8 +331,8 @@ def build() -> dict:
     tree = git("rev-parse", "HEAD:backend/app")
     assert tree == BASELINE_BACKEND_APP_TREE, f"backend/app tree {tree} is not the accepted LTR-1 baseline tree {BASELINE_BACKEND_APP_TREE}: the legacy endpoint cannot be assumed unchanged"
     data = {p.name: p.read_bytes() for p in INPUTS.iterdir()}
-    for name in ("synthetic_fast.ben", "synthetic_ben5k.ben"):
-        data[name] = (BACKEND / "tests" / "fixtures" / "ben" / name).read_bytes()
+    for directory, name in (("ben", "synthetic_fast.ben"), ("ben", "synthetic_ben5k.ben"), ("comtrade", "synth_ascii.cfg"), ("comtrade", "synth_ascii.dat")):
+        data[name] = (BACKEND / "tests" / "fixtures" / directory / name).read_bytes()
     with tempfile.TemporaryDirectory() as tmp:
         settings = Settings(
             environment="development", storage_type="local", storage_path=tmp, cors_origins=("http://localhost:8101",), database_url=None,
