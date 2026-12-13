@@ -28,14 +28,21 @@ async function openWaveform(page, { copies = 1 } = {}) {
   if (copies > 1) await page.locator("#channelsPanel button:has-text('Expand all')").click();
   // Re-query after every click: the first click re-renders the sidebar and detaches handles taken from .all().
   for (let i = 0; i < 8; i++) {
-    const button = page.locator("#channelsPanel button:has-text('Show all')").first();
-    if (await button.count() === 0) break;
-    await button.click();
-    await page.waitForTimeout(250);
+    const buttons = page.locator("#channelsPanel button:has-text('Show all')");
+    const before = await buttons.count();
+    if (before === 0) break;
+    await buttons.first().click();
+    // synchronise on the effect (one group fewer offers "Show all"), not on a fixed sleep: a click that lands during the sidebar re-render is detected and repeated
+    await expect(buttons, "the click took effect").toHaveCount(before - 1).catch(() => {});
     if (copies > 1) break;   // the extra recordings only need to exist in the sidebar
   }
   await page.locator(".ww-tg-panels .js-plotly-plot").first().waitFor({ state: "attached", timeout: 30000 });
-  await page.waitForTimeout(1500);
+  // every plot and the ruler have their Plotly layout before anything is measured
+  await page.waitForFunction(() => {
+    const plots = document.querySelectorAll(".ww-tg-panels .js-plotly-plot"), ruler = document.querySelector(".ww-tg-ruler-chart");
+    return plots.length > 0 && Array.from(plots).every((g) => g._fullLayout) && !!(ruler && ruler._fullLayout);
+  }, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);   // the accepted settle for the layout transitions that follow is unchanged
 }
 
 // Drag the splitter by dx pixels from wherever it currently is; returns once the mouse is released.

@@ -30,14 +30,21 @@ async function openWaveform(page, { copies = 1 } = {}) {
   if (copies > 1) await page.locator("#channelsPanel button:has-text('Expand all')").click();
   // Re-query after every click: the first click re-renders the sidebar and detaches handles taken from .all().
   for (let i = 0; i < 8; i++) {
-    const button = page.locator("#channelsPanel button:has-text('Show all')").first();
-    if (await button.count() === 0) break;
-    await button.click();
-    await page.waitForTimeout(250);
+    const buttons = page.locator("#channelsPanel button:has-text('Show all')");
+    const before = await buttons.count();
+    if (before === 0) break;
+    await buttons.first().click();
+    // synchronise on the effect (one group fewer offers "Show all"), not on a fixed sleep: a click that lands during the sidebar re-render is detected and repeated
+    await expect(buttons, "the click took effect").toHaveCount(before - 1).catch(() => {});
     if (copies > 1) break;   // the extra recordings only need to exist in the sidebar
   }
   await page.locator(".ww-tg-panels .js-plotly-plot").first().waitFor({ state: "attached", timeout: 30000 });
-  await page.waitForTimeout(1500);
+  // every plot and the ruler have their Plotly layout before anything is measured
+  await page.waitForFunction(() => {
+    const plots = document.querySelectorAll(".ww-tg-panels .js-plotly-plot"), ruler = document.querySelector(".ww-tg-ruler-chart");
+    return plots.length > 0 && Array.from(plots).every((g) => g._fullLayout) && !!(ruler && ruler._fullLayout);
+  }, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);   // the accepted settle for the layout transitions that follow (adaptive height, docks) is unchanged
 }
 
 const setTheme = (page, theme) => page.evaluate(t => document.documentElement.setAttribute("data-theme", t), theme);
@@ -87,13 +94,17 @@ const expectPlotsMatchContainers = (state, label) => {
 };
 
 // Drag the splitter by dx pixels from wherever it currently is; returns once the mouse is released.
+// The pointer never leaves the window: a drag target outside the viewport is clamped to its edge (still beyond every width limit these tests probe).
+// Firefox (through Playwright) does not deliver events at coordinates outside the viewport, so a release there never reaches the splitter's pointerup
+// and the width is never persisted -- a property of the synthetic input, not of the splitter, whose pointer capture ends a real drag at any position.
 async function dragHandle(page, dx, { handle = "#workspaceSplitHandle", hold = false } = {}) {
   const hb = await page.locator(handle).boundingBox();
   const x = hb.x + hb.width / 2, y = hb.y + hb.height * 0.3;
+  const inside = (value) => Math.min(page.viewportSize().width - 2, Math.max(2, value));
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + dx / 2, y, { steps: 4 });
-  await page.mouse.move(x + dx, y, { steps: 4 });
+  await page.mouse.move(inside(x + dx / 2), y, { steps: 4 });
+  await page.mouse.move(inside(x + dx), y, { steps: 4 });
   if (!hold) { await page.mouse.up(); await page.waitForTimeout(700); }
 }
 const sidebarWidth = page => page.evaluate(() => Math.round(document.getElementById("workspaceSidebar").getBoundingClientRect().width));
@@ -421,7 +432,7 @@ test("WF cards: tooltips, legend tips, the Annotate dropdown and the Annotations
   expect(drawer).toEqual({ visible: true, onTop: true, inViewport: true });
 });
 
-test("WF cards: a long channel list scrolls inside Card A with sticky rows, no horizontal overflow and nothing clipped", async ({ page }) => {
+test("WF cards: a long channel list scrolls inside Card A with sticky rows, no horizontal overflow and nothing clipped", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openWaveform(page, { copies: 5 });
   await page.locator("#channelsPanel button:has-text('Expand all')").click();
@@ -443,9 +454,16 @@ test("WF cards: a long channel list scrolls inside Card A with sticky rows, no h
   expect(bottom.overflowsX).toBe(false);
   expect(bottom.radius).toBe("12px");
   // the card scrollbar uses the card surface (no grey rail from the old --bg track): the overridden track colour is --panel
-  const track = await page.evaluate(() => getComputedStyle(document.getElementById("workspaceSidebar"), "::-webkit-scrollbar-track").backgroundColor);
   const panel = await page.evaluate(() => { const p = document.createElement("div"); document.body.appendChild(p); p.style.color = getComputedStyle(document.documentElement).getPropertyValue("--panel"); const c = getComputedStyle(p).color; p.remove(); return c; });
-  expect(track).toBe(panel);
+  if (browserName === "firefox") {
+    // Firefox has no ::-webkit-scrollbar pseudo-element (its computed style is empty by design); it styles the scrollbar through the standard
+    // `scrollbar-color: <thumb> <track>`, whose track colour must be the card surface.
+    const colors = await page.evaluate(() => getComputedStyle(document.getElementById("workspaceSidebar")).scrollbarColor);
+    expect(colors.endsWith(panel), `scrollbar-color "${colors}" ends with the card surface ${panel}`).toBe(true);
+  } else {
+    const track = await page.evaluate(() => getComputedStyle(document.getElementById("workspaceSidebar"), "::-webkit-scrollbar-track").backgroundColor);
+    expect(track).toBe(panel);
+  }
 });
 
 // ---- the optional strips --------------------------------------------------------------------------------------------
@@ -575,6 +593,30 @@ async function dockState(page) {
   });
 }
 
+// Engine-neutral: the number of rendered pixel rows the "Record Time" caption shares with the tick labels. SVG text bounding boxes are NOT comparable across
+// engines (they include the font's ascent and descent, which differ: Firefox's caption box is about 2px taller than Chromium's for the same glyphs), so
+// the rule "the caption is clear of the tick labels" is tested on what is actually drawn: the ruler is captured with the tick labels hidden, with the
+// caption hidden and with both hidden, and the rows that differ from the empty ruler are compared. Public Playwright API and an in-page canvas only.
+async function inkSharedRows(page) {
+  const ruler = page.locator("#viewWaveform .ww-time-group-canvas .ww-tg-ruler").first();
+  const shot = async (css) => {
+    const style = await page.addStyleTag({ content: css });
+    const png = (await ruler.screenshot()).toString("base64");
+    await page.evaluate((el) => el.remove(), style);
+    return png;
+  };
+  const empty = await shot(".ww-tg-ruler-chart .xtick text, .ww-tg-ruler-chart .xtitle { visibility: hidden !important; }");
+  const ticks = await shot(".ww-tg-ruler-chart .xtitle { visibility: hidden !important; }");
+  const title = await shot(".ww-tg-ruler-chart .xtick text { visibility: hidden !important; }");
+  return page.evaluate(async ({ empty, ticks, title }) => {
+    const load = async (b64) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode(); const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+    const [base, t, c] = [await load(empty), await load(ticks), await load(title)];
+    const rows = (img) => { const set = new Set(); for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) { const i = (y * img.width + x) * 4; if (Math.abs(img.data[i] - base.data[i]) + Math.abs(img.data[i + 1] - base.data[i + 1]) + Math.abs(img.data[i + 2] - base.data[i + 2]) > 60) { set.add(y); break; } } return set; };
+    const tickRows = rows(t), titleRows = rows(c);
+    return { tickRows: tickRows.size, titleRows: titleRows.size, shared: [...tickRows].filter((y) => titleRows.has(y)).length };
+  }, { empty, ticks, title });
+}
+
 test("WF refinement: inner panes are flat inside card C (grouped and Separate); outer card and the divider stay", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openWaveform(page);
@@ -610,7 +652,7 @@ test("WF refinement: inner panes are flat inside card C (grouped and Separate); 
 });
 
 for (const theme of ["light", "dark"]) {
-  test(`WF refinement (${theme}): "Record Time" sits inside the ruler, centred under the plot, clear of the tick labels`, async ({ page }) => {
+  test(`WF refinement (${theme}): "Record Time" sits inside the ruler, centred under the plot, clear of the tick labels`, async ({ page, browserName }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await openWaveform(page);
     await realTheme(page, theme);
@@ -622,7 +664,11 @@ for (const theme of ["light", "dark"]) {
       const at = `${theme} ${width}x${height}`;
       expect(d.titleInside, `title inside the ruler ${at}`).toBe(true);
       expect(Math.abs(d.titleCentre), `title centred on the plot area ${at}`).toBeLessThanOrEqual(1.5);
-      expect(d.overlap, `title vs tick label overlap (bounding boxes) ${at}`).toBeLessThanOrEqual(1);
+      if (browserName === "chromium") expect(d.overlap, `title vs tick label overlap (bounding boxes) ${at}`).toBeLessThanOrEqual(1);   // boxes are only comparable within one engine
+      const ink = await inkSharedRows(page);
+      expect(ink.tickRows, `tick labels are drawn ${at}`).toBeGreaterThan(3);
+      expect(ink.titleRows, `the caption is drawn ${at}`).toBeGreaterThan(3);
+      expect(ink.shared, `the caption shares no rendered pixel row with the tick labels ${at}`).toBe(0);
       expect(d.titleSize, at).toBe("10px");
       expect(d.ticks, at).toBeGreaterThan(1);
     }
@@ -633,7 +679,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("WF refinement: a single pane gets the compact dock; a second pane restores it and the sticky offset follows", async ({ page }) => {
+test("WF refinement: a single pane gets the compact dock; a second pane restores it and the sticky offset follows", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openWaveform(page);
   let d = await dockState(page);
@@ -651,7 +697,8 @@ test("WF refinement: a single pane gets the compact dock; a second pane restores
   expect(d.slotH).toBeLessThan(29);
   expect(d.rulerH + d.slotH).toBeLessThan(defaultDock - 5);
   expect(Math.abs(d.stickyBottom - d.rulerH), "slider sticky offset follows the live ruler height").toBeLessThan(0.6);
-  expect(d.overlap).toBeLessThanOrEqual(1);
+  if (browserName === "chromium") expect(d.overlap).toBeLessThanOrEqual(1);
+  expect((await inkSharedRows(page)).shared, "the caption shares no rendered pixel row with the tick labels in the compact dock").toBe(0);
   // show it again -> default dock back
   await page.locator("#channelsPanel button:has-text('Show all')").first().click();
   await page.waitForTimeout(1500);
@@ -661,7 +708,7 @@ test("WF refinement: a single pane gets the compact dock; a second pane restores
   expect(Math.abs(d.stickyBottom - d.rulerH)).toBeLessThan(0.6);
 });
 
-test("WF refinement: Split View keeps the table pane inside card C and the dock readable", async ({ page }) => {
+test("WF refinement: Split View keeps the table pane inside card C and the dock readable", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openWaveform(page);
   await page.locator("#wwSplitViewBtn").click();
@@ -671,7 +718,8 @@ test("WF refinement: Split View keeps the table pane inside card C and the dock 
   const chrome = await paneChrome(page);
   chrome.panes.forEach(p => { expect(p.radius).toBe("0px"); expect(p.side).toBe("0px/0px"); });
   const d = await dockState(page);
-  expect(d.overlap).toBeLessThanOrEqual(1);
+  if (browserName === "chromium") expect(d.overlap).toBeLessThanOrEqual(1);
+  expect((await inkSharedRows(page)).shared, "the caption shares no rendered pixel row with the tick labels in Split View").toBe(0);
   expect(Math.abs(d.titleCentre)).toBeLessThanOrEqual(1.5);
 });
 
