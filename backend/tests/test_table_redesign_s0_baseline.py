@@ -41,7 +41,6 @@ from app.main import create_app
 from app.providers.comtrade import _parse_timestamp
 from app.services.synchronization_registry import SynchronizationRegistry
 from app.services.synchronization_service import list_source_alignments, list_time_groups
-from app.services.table_service import TABLE_DEFAULT_LIMIT, TABLE_MAX_LIMIT
 from app.services.time_axis_normalization import format_absolute_iso
 from app.services.workspace_registry import WorkspaceRegistry
 
@@ -66,10 +65,32 @@ def _upload_comtrade(client, stem: str = "synth_ascii") -> str:
     return response.json()["source_id"]
 
 
-def _table(client, source_id: str, **params) -> dict:
-    response = client.get(f"/api/v1/workspaces/{WS}/sources/{source_id}/table", params=params)
+NS = 1_000_000_000
+
+
+def _window(client, source_id: str, **body) -> dict:
+    """`table-window` for EVERY channel of the recording (the surviving retrieval of the Table's native values and exact timestamps; the legacy
+    `GET .../table` was retired by LTR-3)."""
+    channels = client.get(f"/api/v1/workspaces/{WS}/sources/{source_id}/channels").json()
+    request = {
+        "channels": [{"kind": "analog", "name": c["name"]} for c in channels["analog_channels"]]
+        + [{"kind": "digital", "name": c["name"]} for c in channels["digital_channels"]],
+        "offset": 0, "limit": 500, "include_timestamps": True,
+    }
+    request.update(body)
+    response = client.post(f"/api/v1/workspaces/{WS}/sources/{source_id}/table-window", json=request)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def _spec_at(basis: dict, elapsed_ns: int) -> dict:
+    """A time in the table's own basis, as `table-range` / `table-nearest` take it."""
+    if basis["kind"] == "elapsed":
+        return {"kind": "elapsed", "elapsed_ns": elapsed_ns}
+    assert basis["kind"] == "absolute"
+    carry = basis["origin_frac_ns"] + elapsed_ns
+    whole = carry // NS
+    return {"kind": "absolute", "epoch_s": basis["origin_epoch_s"] + whole, "frac_ns": carry - whole * NS}
 
 
 T0 = datetime(2026, 3, 6, 10, 0, 0, tzinfo=timezone.utc)
@@ -107,91 +128,68 @@ def _group_sets(registry: WorkspaceRegistry) -> set[frozenset[str]]:
     return {frozenset(g.source_ids) for g in list_time_groups(workspace_id="ws-1", source_registry=registry)}
 
 
-# =========================================================================== 1. Table API
-class TestTableEndpointContractBaseline:
-    """`GET .../sources/{id}/table` and its Split View consumers (DEC-079).
+# =========================================================================== 1. Table retrieval
+class TestTableRetrievalBaseline:
+    """The Table's native values and timestamps (DEC-079), through the surviving retrieval services. The legacy `GET .../sources/{id}/table` these tests
+    originally pinned was retired by LTR-3 (DEC-221 Amendment 45); its answers are frozen in `tests/data/ltr_legacy_table/` and checked by
+    test_ltr_legacy_table_golden.py. Kept here: timestamp identity, sample / unit identity, the canonical channel order, the read-only guarantee and the
+    nearest-row invariant across the two endpoints that must agree (the Split View cursor)."""
 
-    Already pinned elsewhere (test_table_service.py, test_table_api.py): paging
-    bounds, start/end filtering, `center_time` page centring, Per-Unit
-    independence, no format branching. Added here: the exact wire contract,
-    timestamp identity, sample/unit identity and the Split View nearest-row
-    invariant across the two endpoints that must agree."""
-
-    TOP_LEVEL_KEYS = {"source_id", "offset", "limit", "returned_row_count", "total_row_count", "columns", "rows", "row_native_times"}
-    COLUMN_KEYS = {"key", "kind", "label", "unit", "engineering_type", "engineering_quantity"}
-
-    def test_response_and_column_key_sets_are_pinned(self, client):
+    def test_columns_follow_the_canonical_channel_order(self, client):
         sid = _upload_comtrade(client)
-        body = _table(client, sid)
-        assert set(body) == self.TOP_LEVEL_KEYS
-        for column in body["columns"]:
-            assert set(column) == self.COLUMN_KEYS
-
-    def test_default_response_shape(self, client):
-        sid = _upload_comtrade(client)
-        body = _table(client, sid)
-        assert (body["offset"], body["limit"]) == (0, TABLE_DEFAULT_LIMIT) and TABLE_DEFAULT_LIMIT == 200 and TABLE_MAX_LIMIT == 1000
-        assert body["total_row_count"] == body["returned_row_count"] == 40 == len(body["rows"]) == len(body["row_native_times"])
-        assert [c["key"] for c in body["columns"]] == ["time", "VA", "VB", "IA", "BRK_A", "BRK_B"]
-        assert [c["kind"] for c in body["columns"]] == ["time", "analog", "analog", "analog", "digital", "digital"]
-        assert body["columns"][0]["label"] == "Time"  # absolute recording
-        assert all(len(row) == len(body["columns"]) for row in body["rows"])
-
-    def test_absolute_time_cell_format_is_pinned(self, client):
-        sid = _upload_comtrade(client)
-        rows = _table(client, sid)["rows"]
-        # synth_ascii: start 2026-03-06 10:00:00 (naive), 4000 Hz -> 250 us per sample. The shared formatter
-        # widens from millisecond to microsecond precision only when sub-millisecond information exists.
-        assert rows[0][0] == "2026-03-06T10:00:00.000"
-        assert rows[1][0] == "2026-03-06T10:00:00.000250"
-        assert rows[4][0] == "2026-03-06T10:00:00.001"
+        window = _window(client, sid)
+        assert [c["name"] for c in window["columns"]] == ["VA", "VB", "IA", "BRK_A", "BRK_B"]
+        assert [c["kind"] for c in window["columns"]] == ["analog", "analog", "analog", "digital", "digital"]
+        assert window["total_row_count"] == window["returned_row_count"] == len(window["elapsed_ns"]) == 40
+        assert all(len(c["values"]) == 40 for c in window["columns"])
 
     def test_native_times_are_the_exact_record_time_axis(self, client):
         sid = _upload_comtrade(client)
         record = client.app.state.workspace_registry.get(WS, sid).record
-        assert _table(client, sid)["row_native_times"] == record.waveform_data["time"].tolist()  # bit-identical floats
+        assert _window(client, sid)["elapsed_ns"] == [round(t * 1e9) for t in record.waveform_data["time"].tolist()]   # exact integer nanoseconds
 
     def test_values_and_units_are_the_canonical_samples(self, client):
         sid = _upload_comtrade(client)
         active = client.app.state.workspace_registry.get(WS, sid)
-        body = _table(client, sid)
-        for index, column in enumerate(body["columns"]):
+        window = _window(client, sid)
+        for column in window["columns"]:
             if column["kind"] == "analog":
-                assert [row[index] for row in body["rows"]] == active.record.waveform_data[column["key"]].tolist()
-        units = {c["key"]: c["unit"] for c in body["columns"] if c["kind"] == "analog"}
+                assert column["values"] == active.record.waveform_data[column["name"]].tolist()          # bit-identical floats
+        units = {c["name"]: c["unit"] for c in window["columns"] if c["kind"] == "analog"}
         assert units == {ch.name: ch.unit for ch in active.metadata.analog_channels}
         assert units == {"VA": "V", "VB": "V", "IA": "A"}
 
-    def test_center_time_row_is_the_row_the_cursor_endpoint_resolves(self, client):
-        """Split View nearest-row navigation: the table row it highlights (nearest-by-value) must be the same
+    def test_nearest_row_is_the_row_the_cursor_endpoint_resolves(self, client):
+        """Split View nearest-row navigation: the row `table-nearest` selects (nearest by value, an equally near pair the earlier sample) must be the same
         native sample `cursor-values` reports for that cursor time."""
         sid = _upload_comtrade(client)
-        times = _table(client, sid)["row_native_times"]
-        for requested in (0.0, 0.00011, 0.000126, 0.0004, 0.0049, 0.00975, 0.5):
+        window = _window(client, sid)
+        times = [ns / 1e9 for ns in window["elapsed_ns"]]
+        basis = window["time"]
+        rng = client.post(f"/api/v1/workspaces/{WS}/sources/{sid}/table-range", json={
+            "start": _spec_at(basis, basis["elapsed_ns_min"]), "end": _spec_at(basis, basis["elapsed_ns_max"]),
+            "expected_time_reference_revision": basis["time_reference_revision"]}).json()
+        for requested in (0.0, 0.00011, 0.000126, 0.0004, 0.0049, 0.00975):
             cursor = client.post(f"/api/v1/workspaces/{WS}/sources/{sid}/cursor-values",
                                  json={"analog_channel_names": ["VA"], "cursor_a_time": requested}).json()["cursor_a"]
-            page = _table(client, sid, limit=5, center_time=requested)
-            if cursor["sample_time"] is None:
-                continue  # outside the recorded span: the cursor endpoint refuses to clamp
-            assert cursor["sample_time"] in page["row_native_times"], (requested, cursor, page["row_native_times"])
-            nearest = min(times, key=lambda t: abs(t - requested))
-            assert cursor["sample_time"] == nearest
+            nearest = client.post(f"/api/v1/workspaces/{WS}/sources/{sid}/table-nearest", json={
+                "target": _spec_at(basis, round(requested * NS)), "row_start": rng["row_start"], "row_end": rng["row_end"],
+                "expected_time_reference_revision": basis["time_reference_revision"]}).json()
+            assert nearest["status"] == "found", (requested, nearest)
+            assert cursor["sample_time"] is not None
+            assert abs(nearest["elapsed_ns"] / 1e9 - cursor["sample_time"]) <= 1e-9, (requested, cursor, nearest)
+            assert abs(times[nearest["row"]] - min(times, key=lambda t: abs(t - requested))) <= 1e-9
 
-    def test_workspace_alignment_state_never_reaches_the_table(self, client):
-        """Manual offsets and t0 are Waveform-only presentation state (DEC-079 / D5)."""
-        first, second = _upload_comtrade(client), _upload_comtrade(client)
-        before = _table(client, second)
-        client.app.state.synchronization_registry.set_offset(WS, second, 0.123456)
-        assert client.put(f"/api/v1/workspaces/{WS}/synchronization/t0", json={"source_id": first, "t0_workspace_time": 0.002}).status_code == 200
-        assert _table(client, second) == before
-        assert _table(client, first)["row_native_times"][0] == 0.0
-
-    def test_table_request_is_read_only(self, client):
+    def test_table_requests_are_read_only(self, client):
         sid = _upload_comtrade(client)
         record = client.app.state.workspace_registry.get(WS, sid).record
         snapshot = record.waveform_data.copy(deep=True)
-        for params in ({}, {"offset": 10, "limit": 7}, {"start_time": 0.001, "end_time": 0.004}, {"center_time": 0.003, "limit": 3}):
-            _table(client, sid, **params)
+        basis = _window(client, sid)["time"]
+        for body in ({}, {"offset": 10, "limit": 7}, {"channels": [], "limit": 1, "include_timestamps": False}):
+            _window(client, sid, **body)
+        base = f"/api/v1/workspaces/{WS}/sources/{sid}"
+        client.post(f"{base}/table-range", json={"start": _spec_at(basis, basis["elapsed_ns_min"]), "end": _spec_at(basis, basis["elapsed_ns_max"]),
+                                                 "expected_time_reference_revision": basis["time_reference_revision"]})
         assert client.app.state.workspace_registry.get(WS, sid).record is record
         pd.testing.assert_frame_equal(record.waveform_data, snapshot, check_exact=True)
 
@@ -331,7 +329,7 @@ class TestExistingTimestampRepresentationFacts:
 
     def test_comtrade_elapsed_axis_is_on_the_integer_microsecond_grid(self, client):
         sid = _upload_comtrade(client)
-        microseconds = np.asarray(_table(client, sid)["row_native_times"]) * 1e6
+        microseconds = np.asarray(_window(client, sid)["elapsed_ns"], dtype=np.float64) / 1e3
         assert np.abs(microseconds - np.rint(microseconds)).max() < 1e-6
         assert np.unique(np.diff(np.rint(microseconds))).tolist() == [250.0]
 
@@ -378,9 +376,8 @@ class TestSourceDataIntegrity:
         calculated_before = client.get(f"{base}/calculated-channels").json()
 
         for sid in (first, second):
-            _table(client, sid)
-            _table(client, sid, limit=7, offset=3)
-            _table(client, sid, center_time=0.003, limit=5)
+            _window(client, sid)
+            _window(client, sid, limit=7, offset=3)
             assert client.get(f"{base}/sources/{sid}/waveform", params={"channel_name": "VA"}).status_code == 200
             assert client.post(f"{base}/sources/{sid}/cursor-values", json={"analog_channel_names": ["VA"], "cursor_a_time": 0.002}).status_code == 200
         client.app.state.synchronization_registry.set_offset(WS, second, 0.0123)
@@ -396,9 +393,9 @@ class TestSourceDataIntegrity:
     def test_physical_samples_in_engineering_units_are_independent_of_per_unit_display(self, client):
         sid = _upload_comtrade(client)
         base = f"/api/v1/workspaces/{WS}"
-        before = _table(client, sid)
+        before = _window(client, sid)
         assert client.put(f"{base}/per-unit/sources/{sid}", json={"voltage_base_value": 110.0}).status_code == 200
-        assert _table(client, sid) == before
+        assert _window(client, sid) == before
 
     def test_ct_vt_side_conversion_numerics_golden(self):
         assert convert_to_side(100.0, SIDE_SECONDARY, SIDE_PRIMARY, 2000.0) == 200_000.0

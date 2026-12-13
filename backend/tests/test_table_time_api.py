@@ -155,21 +155,20 @@ class TestTableNearestEndpoint:
 
 
 class TestAdditiveContract:
-    def test_existing_contracts_are_untouched_by_the_new_endpoints(self, client, comtrade_fixtures_dir):
+    def test_the_window_contract_is_untouched_by_the_time_endpoints(self, client, comtrade_fixtures_dir):
         source_id = _upload(client, comtrade_fixtures_dir)
-        legacy_before = client.get(_base(source_id) + "/table", params={"offset": 0, "limit": 40}).content
         window_before = client.post(_base(source_id) + "/table-window", json={"channels": [], "offset": 0, "limit": 40}).content
         time, axis = _axis(client, source_id)
         client.post(_base(source_id) + "/table-range", json={"start": _absolute(time, axis[1]), "end": _absolute(time, axis[9])})
         client.post(_base(source_id) + "/table-nearest", json={"target": _absolute(time, axis[9])})
-        assert client.get(_base(source_id) + "/table", params={"offset": 0, "limit": 40}).content == legacy_before
         assert client.post(_base(source_id) + "/table-window", json={"channels": [], "offset": 0, "limit": 40}).content == window_before
 
-    def test_openapi_lists_the_new_endpoints_alongside_the_existing_ones(self, client):
+    def test_openapi_lists_the_three_retrieval_endpoints_and_not_the_retired_one(self, client):
         paths = client.get("/openapi.json").json()["paths"]
         base = "/api/v1/workspaces/{workspace_id}/sources/{source_id}"
-        for suffix, method in (("/table", "get"), ("/table-window", "post"), ("/table-range", "post"), ("/table-nearest", "post")):
+        for suffix, method in (("/table-window", "post"), ("/table-range", "post"), ("/table-nearest", "post")):
             assert method in paths[base + suffix]
+        assert base + "/table" not in paths                                       # the legacy endpoint was retired by LTR-3
 
     def test_the_lookups_read_without_creating_or_changing_anything(self, client, comtrade_fixtures_dir):
         source_id = _upload(client, comtrade_fixtures_dir)

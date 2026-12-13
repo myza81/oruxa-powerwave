@@ -250,10 +250,11 @@ def test_unknown_clock_preserved_through_upload_list_channels_and_t0(
         assert active.metadata.preparation_provenance["trigger_timestamp_raw"] == raw_trigger.hex(" ")
         np.testing.assert_array_equal(active.record.waveform_data["time"], parsed.time_axis())
         np.testing.assert_array_equal(active.record.waveform_data["API VR"], parsed.engineering_values(parsed.value_channels[0]))
-        # Canonical Table remains a valid relative-time consumer without UTC.
-        table = client.get(f"{_URL}/{source_id}/table?limit=3")
+        # The Table remains a valid relative-time consumer without UTC: exact integer-nanosecond native times, an elapsed basis.
+        table = client.post(f"{_URL}/{source_id}/table-window", json={"channels": [], "limit": 3, "include_timestamps": True})
         assert table.status_code == 200, table.text
-        assert table.json()["row_native_times"] == [0, 0.0002, 0.0004]
+        assert table.json()["elapsed_ns"] == [0, 200_000, 400_000]
+        assert table.json()["time"]["kind"] == "elapsed"
         sync = f"/api/v1/workspaces/{_WS}/synchronization"
         before = client.get(f"{sync}/sources/{source_id}").json()
         assert before["timestamp_placement_offset_s"] == 0

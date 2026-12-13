@@ -391,7 +391,7 @@ def convert_preparation_source(
             # here, never a conversion failure. `float("nan")` is the
             # SAME internal missing-value representation
             # `app.services.waveform_service`/`app.domain.per_unit`/
-            # `app.services.table_service`/`app.services.
+            # (formerly `app.services.table_service`)/`app.services.
             # calculated_channel_service` already use throughout the
             # waveform pipeline (all `np.isfinite`-gated, all converting
             # NaN -> `None` at their own JSON boundary) -- never zero,

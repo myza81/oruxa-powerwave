@@ -1,6 +1,6 @@
 """Synchronised tables (Table Page Redesign S5a-1): `POST /api/v1/workspaces/{workspace_id}/table-groups/{group_id}/{eligibility,window,range,nearest}`.
 
-Additive and read-only: the independent Table endpoints (`.../sources/{id}/table-window`, `table-range`, `table-nearest`, `GET .../table`) are
+Additive and read-only: the independent Table endpoints (`.../sources/{id}/table-window`, `table-range`, `table-nearest`) are
 unchanged, no Waveform endpoint is touched, and nothing here creates, changes or stores user data (the only state is the discardable in-memory
 union-index cache). `{group_id}` is the AUTHORITATIVE Time Group id (the one Waveform uses); the synchronised presentation namespace `sync:<group_id>`
 is reported, never accepted: a client never supplies a group relationship, only the participants it declares, and each must be a member of the

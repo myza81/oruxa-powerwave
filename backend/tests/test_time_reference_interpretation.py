@@ -217,8 +217,9 @@ def test_every_epoch_consumer_uses_effective_time(client):
         )
         assert _phasor_cand.reason, "blocked reason must be a non-empty machine-readable string"
         assert calculated_channel_service._resolve_input(ref, workspace_id="clock", source_registry=registry, calc_registry=calc_registry).start_epoch == epoch
-        table = client.get(f"/api/v1/workspaces/clock/sources/{sid}/table").json()
-        assert table["columns"][0]["label"] == ("Time (s)" if offset is None else "Time")
+        # the Table's time basis (what the column label and the time text follow): elapsed seconds until an interpretation is assigned, then an absolute instant
+        basis = client.post(f"/api/v1/workspaces/clock/sources/{sid}/table-window", json={"channels": [], "limit": 1, "include_timestamps": False}).json()["time"]
+        assert basis["kind"] == ("elapsed" if offset is None else "absolute")
 
 
 def test_phasor_epoch_consumer_not_assessed_source(client):

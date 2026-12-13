@@ -1,9 +1,9 @@
 """Table data service (Table Page Redesign, Slice S3): full-resolution, selected-column, windowed access to one recording's own native
 samples, for the standalone Table page.
 
-This is an ADDITIVE service. The existing Canonical Table View (`app.services.table_service`, `GET .../sources/{id}/table`) and the Split
-View that depends on it are not read, called or changed here. Both read the same authority -- `ActiveSource.record.waveform_data`, one
-shared `time` column plus one column per channel -- and neither copies it.
+This service is the authoritative retrieval behind the Table page and Split View. It replaced the legacy Canonical Table View endpoint
+(`GET .../sources/{id}/table`, retired by LTR-3). It reads the one authority -- `ActiveSource.record.waveform_data`, one shared `time`
+column plus one column per channel -- and copies nothing of it.
 
 What the backend owns here (and the frontend must never re-derive):
   * the native sample values, exactly as stored (no decimation, no interpolation, no averaging, no forward fill, no Per-Unit or CT/VT
@@ -156,8 +156,8 @@ def _elapsed_ns_array(time_seconds: np.ndarray) -> np.ndarray:
 
 
 def _time_origin(active: ActiveSource) -> tuple[str, str | None, int | None, int | None, int | None]:
-    """(kind, elapsed_reason, origin_epoch_s, origin_frac_ns, origin_time_of_day_ns), decided exactly as the existing Table column label
-    decides it (`table_service._time_column_label`) -- never a second, different rule.
+    """(kind, elapsed_reason, origin_epoch_s, origin_frac_ns, origin_time_of_day_ns), decided by the one rule the Table's time column label has
+    always followed (formerly `table_service._time_column_label`, retired by LTR-3) -- never a second, different rule.
 
     absolute      a canonical UTC start instant exists (verified basis, source-timezone policy, or a user-assigned interpretation): the
                   origin is that instant, as whole epoch seconds plus a 0..999,999,999 ns remainder (the stored start has microsecond

@@ -1,6 +1,6 @@
 """Wire shape for the Table data service (Table Page Redesign, Slice S3): `POST .../sources/{source_id}/table-window`.
 
-Additive; the existing `GET .../sources/{source_id}/table` (`app.schemas.table`) is unchanged. Column-oriented, JSON-first and standards
+It replaced the legacy `GET .../sources/{source_id}/table`, retired by LTR-3. Column-oriented, JSON-first and standards
 compliant: no NaN or Infinity literal is ever emitted (a non-finite cell is `null` plus an explicit entry in `exceptions`), and every
 native timestamp is an integer number of nanoseconds that a JavaScript number holds exactly (see `app.services.table_data_service`).
 """

@@ -73,8 +73,8 @@ class TestPartialFamilyMidnightRollover:
 
 class TestFormatTimeOfDay:
     """Time of Day (additive) presentation formatter -- the ONE shared
-    implementation `table_service.py`/`time_axis_service.py`'s own
-    Configured Time column both reuse."""
+    implementation `time_axis_service.py`'s own
+    Configured Time column (and, until LTR-3 retired it, `table_service.py`) reuse."""
 
     def test_basic_formatting(self):
         assert format_time_of_day(65040.0) == "18:04:00.000"

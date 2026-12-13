@@ -1,10 +1,12 @@
 """API-level tests for POST .../sources/{source_id}/table-window (Table Page Redesign S3), through a fully wired FastAPI TestClient and real
-COMTRADE uploads (the pattern test_table_api.py established). Also proves the existing Canonical Table endpoint is untouched."""
+COMTRADE uploads. Values are checked against the FROZEN answers of the retired legacy Canonical Table endpoint (tests/data/ltr_legacy_table), and the endpoint's own
+behaviour is unchanged by the other Table endpoints being used."""
 
 from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +14,10 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 
 WS = "ws-1"
+
+# what the retired legacy endpoint answered for the committed `synth_ascii` fixture (captured before its retirement, LTR-3; see capture_legacy_table_vectors.py)
+LEGACY = json.loads((Path(__file__).parent / "data" / "ltr_legacy_table" / "legacy_table_golden_vectors.json").read_text(encoding="utf-8"))\
+    ["recordings"]["comtrade_fixture_synth_ascii"]["full_table"]
 
 
 @pytest.fixture
@@ -63,18 +69,18 @@ class TestTableWindowEndpoint:
         body = client.post(_url(source_id), json={"channels": [{"kind": "analog", "name": analog[0]}], "offset": 35, "limit": 500}).json()
         assert body["returned_row_count"] == 5 and body["total_row_count"] == 40
 
-    def test_values_equal_the_existing_canonical_table_endpoint(self, client, comtrade_fixtures_dir):
-        # An independent route to the same stored samples: the existing endpoint, which this slice does not touch.
+    def test_values_equal_the_frozen_legacy_table_answers(self, client, comtrade_fixtures_dir):
+        # An independent route to the same stored samples: what the legacy endpoint answered for this fixture before it was retired.
         source_id = _upload(client, comtrade_fixtures_dir)
         analog, digital = _channels(client, source_id)
-        table = client.get(f"/api/v1/workspaces/{WS}/sources/{source_id}/table", params={"offset": 0, "limit": 40}).json()
-        keys = [c["key"] for c in table["columns"]]
+        keys = [c["key"] for c in LEGACY["columns"]]
         window = client.post(_url(source_id), json={
             "channels": [{"kind": "analog", "name": n} for n in analog] + [{"kind": "digital", "name": n} for n in digital], "limit": 40}).json()
+        assert [c["name"] for c in window["columns"]] == keys[1:]
         for column in window["columns"]:
             index = keys.index(column["name"])
-            assert column["values"] == [row[index] for row in table["rows"]]
-        assert window["elapsed_ns"] == [round(t * 1e9) for t in table["row_native_times"]]
+            assert column["values"] == [row[index] for row in LEGACY["rows"]]
+        assert window["elapsed_ns"] == [round(t * 1e9) for t in LEGACY["row_native_times"]]
 
     def test_response_is_strict_json(self, client, comtrade_fixtures_dir):
         source_id = _upload(client, comtrade_fixtures_dir)
@@ -143,17 +149,18 @@ class TestTableWindowEndpoint:
         assert response.status_code == 422
 
 
-class TestExistingTableApiIsUnchanged:
-    def test_get_table_contract_is_byte_identical_before_and_after_the_new_endpoint_is_used(self, client, comtrade_fixtures_dir):
+class TestTheWindowContractIsStable:
+    def test_the_window_is_byte_identical_before_and_after_the_other_table_endpoints_are_used(self, client, comtrade_fixtures_dir):
         source_id = _upload(client, comtrade_fixtures_dir)
         analog, _ = _channels(client, source_id)
-        before = client.get(f"/api/v1/workspaces/{WS}/sources/{source_id}/table", params={"offset": 3, "limit": 7, "center_time": 0.01}).content
+        request = {"channels": [{"kind": "analog", "name": analog[0]}], "offset": 3, "limit": 7}
+        before = client.post(_url(source_id), json=request).content
         client.post(_url(source_id), json={"channels": [{"kind": "analog", "name": analog[0]}], "limit": 40})
-        after = client.get(f"/api/v1/workspaces/{WS}/sources/{source_id}/table", params={"offset": 3, "limit": 7, "center_time": 0.01}).content
+        after = client.post(_url(source_id), json=request).content
         assert before == after
 
-    def test_openapi_lists_both_endpoints(self, client):
+    def test_openapi_lists_the_surviving_endpoints_and_not_the_retired_one(self, client):
         paths = client.get("/openapi.json").json()["paths"]
-        assert "get" in paths["/api/v1/workspaces/{workspace_id}/sources/{source_id}/table"]
-        assert "post" in paths["/api/v1/workspaces/{workspace_id}/sources/{source_id}/table-window"]
-        assert "post" not in paths["/api/v1/workspaces/{workspace_id}/sources/{source_id}/table"]
+        base = "/api/v1/workspaces/{workspace_id}/sources/{source_id}"
+        assert "post" in paths[base + "/table-window"]
+        assert base + "/table" not in paths

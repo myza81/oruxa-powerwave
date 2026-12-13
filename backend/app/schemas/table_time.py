@@ -1,5 +1,5 @@
 """Wire shapes for the Table time-resolution endpoints (Table Page Redesign, Slice S4): `POST .../sources/{source_id}/table-range` and
-`POST .../sources/{source_id}/table-nearest`. Additive; `table-window` (S3) and `GET .../table` are unchanged.
+`POST .../sources/{source_id}/table-nearest`. Additive; `table-window` (S3) is unchanged.
 
 A time is sent in the table's OWN basis, as exact integers (never a floating-point epoch): an absolute instant (whole epoch seconds + a
 0..999,999,999 ns remainder), a Time-of-Day value (nanoseconds after midnight) or elapsed nanoseconds since the recording's origin. See

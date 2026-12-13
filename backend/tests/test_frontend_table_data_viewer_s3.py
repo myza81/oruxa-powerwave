@@ -126,19 +126,16 @@ def test_stylesheet_grid_rules_use_theme_tokens_and_own_names_only() -> None:
         assert rule in grid, rule
 
 
-def test_legacy_canonical_table_surface_is_untouched() -> None:
+def test_the_legacy_canonical_table_surface_is_retired_and_the_new_services_remain() -> None:
     html = INDEX.read_text(encoding="utf-8")
-    # LTR-1/LTR-2: no page code calls the legacy Canonical Table endpoint any more -- the legacy Table sub-view is retired and Split View reads the authoritative
-    # Table services (table-range, table-nearest, table-window) through wwSplitLoadPage
-    assert html.count('encodeURIComponent(wwTable.sourceId) + "/table" +') == 0 and "wwTable" not in html.replace("wwTableXX", "")
-    assert html.count('encodeURIComponent(sourceId) + "/table" +') == 0
+    # LTR-1/LTR-2/LTR-3: no page code calls the legacy Canonical Table endpoint, the endpoint is gone, and Split View reads the authoritative Table services
+    # (table-range, table-nearest, table-window) through wwSplitLoadPage
+    assert "wwTable" not in html.replace("wwTableXX", "")
     assert '"/table" +' not in html and '"/table?' not in html
     for tail in ("/table-range", "/table-nearest", "/table-window"):
         assert f'wwSplitSourceUrl(sourceId, "{tail}")' in html, tail
     sources = (BACKEND_DIR / "app" / "api" / "v1" / "sources.py").read_text(encoding="utf-8")
-    assert '@router.get("/{source_id}/table", response_model=SourceTableOut)' in sources
+    assert '@router.get("/{source_id}/table"' not in sources
     assert '@router.post("/{source_id}/table-window", response_model=TableWindowOut)' in sources
-    service = (BACKEND_DIR / "app" / "services" / "table_data_service.py").read_text(encoding="utf-8")
-    assert "from app.services.table_service" not in service and "import table_service" not in service   # the new service never calls the legacy one
-    # and the legacy service never learned of the new one
-    assert "table_data_service" not in (BACKEND_DIR / "app" / "services" / "table_service.py").read_text(encoding="utf-8")
+    assert not (BACKEND_DIR / "app" / "services" / "table_service.py").exists() and not (BACKEND_DIR / "app" / "schemas" / "table.py").exists()
+    # (that the surviving services never imported the retired one is pinned by test_table_legacy_retirement_ltr3.py, from their syntax trees)

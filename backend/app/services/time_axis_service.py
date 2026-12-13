@@ -1190,9 +1190,9 @@ def build_configured_time_values(
     family = summary.family
     # Time of Day (additive): the primary user-facing derived column
     # presents CLOCK TIME for a Time of Day reading, never plain elapsed
-    # seconds -- the same distinction `table_service._time_column_label()`
-    # already makes, kept independently here since this module has no
-    # dependency on that one.
+    # seconds -- the same distinction the legacy `table_service._time_column_label()`
+    # made (retired by LTR-3; the Table page now follows `table_data_service`), kept
+    # independently here since this module never depended on it.
     column_name = (
         "Time" if family == time_axis_domain.FAMILY_ABSOLUTE
         else "Time of Day" if family == time_axis_domain.FAMILY_PARTIAL

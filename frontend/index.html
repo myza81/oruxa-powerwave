@@ -50393,7 +50393,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // timestamp authority and native values of `table-range`, `table-nearest` and `table-window` -- and rebuilds exactly the page body the
         // (unchanged) renderer wwSplitRenderEventTable() already consumes. There is no second retrieval engine and no new endpoint.
         //
-        // What is preserved, rule for rule (the legacy rules are in app.services.table_service.fetch_table_rows):
+        // What is preserved, rule for rule (the legacy rules of the retired app.services.table_service.fetch_table_rows, frozen in backend/tests/data/ltr_legacy_table):
         //  * the WINDOW is the Time Group's visible range on this source's own native elapsed axis, inclusive at both ends (table-range is the
         //    inclusive binary search, never a nearest sample); total_row_count is the window's own row count (the "Showing N of M" note);
         //  * with a cursor, the page is CENTRED on the row nearest the cursor by distance (an equally near pair resolves to the earlier sample,
@@ -50485,7 +50485,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return basis.kind === "absolute" ? "Time" : (basis.kind === "time_of_day" ? "Time of Day" : "Time (s)");
         }
 
-        // The clock the absolute text counts from. Legacy rule (app.services.table_service.fetch_table_rows): a recording with an assigned time reference
+        // The clock the absolute text counts from. Legacy rule (the retired app.services.table_service.fetch_table_rows, frozen in the golden vectors): a recording with an assigned time reference
         // uses its UTC instant; any other recording uses its OWN stored start time exactly as stored -- naive digits for a COMTRADE, or the declared offset
         // -- so the text is the recorder's clock, not a conversion. The source summary the page already holds (the one Recording Details shows) supplies it.
         function wwSplitParseClock(text) {
@@ -50504,7 +50504,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return stored || { wholeSeconds: basis.origin_epoch_s, micro: Math.round(basis.origin_frac_ns / 1000), suffix: "+00:00" };
         }
 
-        // The legacy time-cell text (app.services.table_service + app.services.time_axis_normalization), from the integer-nanosecond timestamp.
+        // The legacy time-cell text (the retired app.services.table_service + app.services.time_axis_normalization, frozen in the golden vectors), from the integer-nanosecond timestamp.
         function wwSplitTimeCellText(basis, elapsedNs, clock) {
             if (basis.kind === "absolute") {
                 // start (microsecond resolution) + elapsed rounded to the nearest microsecond, as timedelta(seconds=...) does

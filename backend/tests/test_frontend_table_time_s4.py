@@ -112,7 +112,7 @@ def test_the_stylesheet_has_the_per_table_toolbar_under_its_own_names_and_theme_
     assert "flex-wrap: wrap" in block, "the toolbar wraps instead of clipping at narrow widths"
 
 
-def test_the_backend_service_is_additive_and_stays_off_the_protected_legacy_table_service() -> None:
+def test_the_backend_service_is_additive_and_never_imported_the_retired_legacy_table_service() -> None:
     tree = ast.parse(SERVICE.read_text(encoding="utf-8"))
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     assert "app.services.table_service" not in imported and "app.schemas.table" not in imported

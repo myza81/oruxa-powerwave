@@ -1,7 +1,7 @@
 """Unit tests for app.services.table_data_service (Table Page Redesign S3): selected-column, windowed, full-resolution retrieval; the
 approved value-state contract (O-3); native integer-nanosecond timestamps and the time-basis authority (O-5).
 
-Fixtures build ActiveSource objects directly (the convention test_table_service.py established). Expected values are NOT produced by the
+Fixtures build ActiveSource objects directly (the convention the retired legacy test_table_service.py established). Expected values are NOT produced by the
 code under test: timestamps are checked against exact rational arithmetic (`fractions.Fraction`) and `datetime`, values against
 literals and against the raw numpy arrays the fixture wrote.
 """

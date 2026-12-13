@@ -37,7 +37,6 @@ from app.schemas.digital_waveform import DigitalWaveformBatchOut, DigitalWavefor
 from app.schemas.peak_value import PeakValueBatchOut, PeakValueBatchRequest, PeakValueResultOut
 from app.schemas.per_unit import PerUnitResolutionOut
 from app.schemas.source import ErrorOut, SourceChannelsOut, SourceSummaryOut, TimeReferenceUpdateRequest
-from app.schemas.table import SourceTableOut
 from app.schemas.table_data import TableWindowOut, TableWindowRequest
 from app.schemas.table_time import TableNearestOut, TableNearestRequest, TableRangeOut, TableRangeRequest, to_spec
 from app.schemas.waveform import WaveformRangeOut
@@ -74,7 +73,6 @@ from app.services.synchronization_service import remove_source_alignment, rebase
 from app.services.table_calculated import CalculatedReadContext
 from app.services.table_data_service import TableSignalRequest, fetch_table_window
 from app.services.table_time_service import resolve_table_nearest, resolve_table_range
-from app.services.table_service import TABLE_DEFAULT_LIMIT, TABLE_MAX_LIMIT, fetch_table_rows
 from app.services.voltage_group_config_registry import VoltageGroupConfigRegistry
 from app.services.waveform_service import (
     DEFAULT_POINT_BUDGET,
@@ -417,85 +415,6 @@ def get_source_channel_per_unit_resolution(
     return PerUnitResolutionOut.from_provenance(provenance)
 
 
-@router.get("/{source_id}/table", response_model=SourceTableOut)
-def get_source_table(
-    workspace_id: str,
-    source_id: str,
-    offset: int = Query(0, ge=0, description="0-based row offset -- the first returned row is this source's own row `offset` (or, when start_time/end_time are given, the time-window's own row `offset`)."),
-    limit: int = Query(
-        TABLE_DEFAULT_LIMIT, gt=0, le=TABLE_MAX_LIMIT,
-        description=f"Maximum rows to return, bounded server-side at {TABLE_MAX_LIMIT} regardless of what is requested.",
-    ),
-    start_time: float | None = Query(
-        None, description="Split View enhancement: elapsed seconds on the source's OWN native time axis (same convention as GET .../waveform), inclusive lower bound. Omit for the record start.",
-    ),
-    end_time: float | None = Query(
-        None, description="Split View enhancement: elapsed seconds on the source's OWN native time axis (same convention as GET .../waveform), inclusive upper bound. Omit for the record end.",
-    ),
-    center_time: float | None = Query(
-        None,
-        description=(
-            "Split View cursor-correctness enhancement: elapsed seconds on the source's OWN native "
-            "time axis. When given, REPLACES `offset` with whatever offset positions the row nearest "
-            "this time closest to the middle of the returned page (clamped to the start_time/end_time "
-            "window's own edges) -- lets a bounded page always contain a specific sample (typically the "
-            "waveform cursor's own resolved position) without fetching/rendering the entire window."
-        ),
-    ),
-    registry: WorkspaceRegistry = Depends(get_workspace_registry),
-) -> SourceTableOut:
-    """Canonical Table View (DEC-079): one bounded page of this source's
-    OWN exact canonical rows -- never the `/waveform` endpoint's own
-    point-budget/min-max-envelope reduction (that exists purely for
-    chart display performance, see `extract_waveform_range`'s own
-    docstring; this endpoint always returns exact, unreduced samples).
-    Format-independent -- reads only `ActiveSource.metadata`/`.record`,
-    identical for COMTRADE and converted CSV/Excel sources; there is no
-    branch on `provider_type` anywhere in this endpoint or
-    `app.services.table_service`. Shows this source's own canonical
-    source time (elapsed seconds, or absolute wall-clock when
-    `timing_reference == "absolute"`) -- never a workspace
-    synchronization/alignment-adjusted time. One recording at a time by
-    design: this endpoint never merges rows from more than one source;
-    a multi-recording Table View is a frontend-only source SELECTOR
-    that calls this endpoint again for a different `source_id`, never a
-    combined backend query.
-
-    Split View enhancement (owner-approved): `start_time`/`end_time` are
-    an OPTIONAL additive time-window filter (see
-    `app.services.table_service.fetch_table_rows`'s own docstring) --
-    the frontend's Split View table pane uses this to show only the
-    rows within the currently visible waveform time range, converted to
-    this source's own native time first (the SAME
-    `wwWorkspaceTimeToSourceTime()` conversion the existing cursor-
-    values fetch already applies); the standalone Canonical Table View
-    never passes these two parameters, so its own existing behavior is
-    completely unaffected.
-
-    Split View cursor-correctness enhancement (owner-approved):
-    `center_time` solves a real gap the initial Split View implementation
-    had -- when a visible time window contains more samples than the
-    frontend's own bounded row cap, the FIRST page of that window does
-    not necessarily contain whichever sample the waveform cursor points
-    to, so naively "highlighting the nearest row among whatever is
-    currently rendered" could highlight an unrelated boundary row
-    instead of the true nearest sample. Passing the cursor's own
-    resolved native time as `center_time` repositions the SAME bounded
-    page around it instead -- see `fetch_table_rows`'s own docstring for
-    the exact offset math. The standalone Canonical Table View never
-    passes this parameter either, so it is equally unaffected.
-    """
-    workspace_id = _validate_workspace_id(workspace_id)
-    active = _get_or_404(registry, workspace_id, source_id)
-    try:
-        result = fetch_table_rows(
-            active, offset=offset, limit=limit, start_time=start_time, end_time=end_time, center_time=center_time,
-        )
-    except ImportServiceError as exc:
-        raise _http_error(exc) from exc
-    return SourceTableOut.from_result(result)
-
-
 @router.post("/{source_id}/table-window", response_model=TableWindowOut)
 def get_source_table_window(
     workspace_id: str,
@@ -511,8 +430,8 @@ def get_source_table_window(
     `app.services.table_data_service`). POST (not GET) because the selected-channel list is a body, the same read-only shape as
     `cursor-values` and `peak-values`; nothing is created, stored or changed.
 
-    Additive: `GET .../table` (the Canonical Table View and Split View) is unchanged and unused by this endpoint. Raw analog and digital
-    channels are keyed by name; a `calculated` column (S8) by the calculated channel's id and must be grounded on THIS recording: its retained result is
+    The authoritative retrieval of the Table page and of Split View (the legacy `GET .../table`, the Canonical Table View endpoint, was retired by LTR-3).
+    Raw analog and digital channels are keyed by name; a `calculated` column (S8) by the calculated channel's id and must be grounded on THIS recording: its retained result is
     read (never recalculated) and a result that is not usable answers per column (`availability`, `reason`, no values) so native columns keep loading.
     """
     workspace_id = _validate_workspace_id(workspace_id)
@@ -545,7 +464,7 @@ def get_source_table_range(
     """Table time range (Table Page Redesign S4): the native rows of THIS recording with `From <= timestamp <= To`, as the row interval
     `[row_start, row_end)`, resolved by binary search on the native time axis in the table's own time basis (absolute, Time-of-Day or elapsed).
     Inclusive; no interpolation, synthetic row or boundary substitution; both bounds required; From later than To is refused, never swapped.
-    POST only because the bounds are a body; nothing is created, stored or changed. Additive: `table-window` and `GET .../table` are unchanged.
+    POST only because the bounds are a body; nothing is created, stored or changed. Additive to `table-window`.
     """
     workspace_id = _validate_workspace_id(workspace_id)
     active = _get_or_404(registry, workspace_id, source_id)

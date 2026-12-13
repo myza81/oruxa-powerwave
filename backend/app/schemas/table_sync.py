@@ -1,6 +1,6 @@
 """Wire shapes for the synchronised-table endpoints (Table Page Redesign S5a-1): `POST /api/v1/workspaces/{workspace_id}/table-groups/{group_id}/...`.
 
-Additive: the independent Table endpoints (`table-window`, `table-range`, `table-nearest`, `GET .../table`) are unchanged. The shapes reuse the S3 / S4
+Additive: the independent Table endpoints (`table-window`, `table-range`, `table-nearest`) are unchanged. The shapes reuse the S3 / S4
 ones wherever the meaning is the same, so the existing frontend timestamp formatter reads a synchronised response without change:
 
 * `time` is the S3 `TableTimeOut`, with the GROUP's origin (`origin_epoch_s` + `origin_frac_ns`, or `origin_time_of_day_ns`) and the union extent

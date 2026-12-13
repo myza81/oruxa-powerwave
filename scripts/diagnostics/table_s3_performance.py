@@ -1,7 +1,8 @@
-"""Table redesign S3 -- backend performance of the new windowed endpoint, against the S0 baseline conditions.
+"""Table redesign S3 -- backend performance of the windowed endpoint, under the S0 baseline conditions.
 
-Measures `POST /api/v1/workspaces/{ws}/sources/{id}/table-window` (a 500-row chunk of SELECTED columns, which is what the Table page requests)
-and, in the same process under the same conditions, the existing `GET .../table` default page (the S0 baseline), against:
+Measures `POST /api/v1/workspaces/{ws}/sources/{id}/table-window` (a 500-row chunk of SELECTED columns, which is what the Table page requests). The legacy
+`GET .../table` default page that was measured beside it (the S0 baseline) was retired by LTR-3 and is no longer measured; its recorded figures stay in the S0 / S3
+records. Against:
 
   * the owner's real recordings (``--reference-dir``): MEASURED, real parse path, real DataFrame, real JSON serialisation;
   * clearly labelled SYNTHETIC records injected straight into the workspace registry (1 M and 100 k rows): NOT owner data.
@@ -133,11 +134,6 @@ def main() -> int:
             response, median_ms, p95_ms, worst_ms = timed(lambda: window(source_id, analog_names[:1], 0, 500, False), args.repeat)
             print(f"    table-window 500 rows x   1 col  (no timestamps)   median {median_ms:7.1f} ms  p95 {p95_ms:7.1f} ms  {len(response.content) / 1e3:9,.1f} KB")
             print(f"    RSS change across the table-window requests above: {rss_mb() - rss_before:+.1f} MB (the DataFrame is sliced, never copied)")
-            # the S0 baseline endpoint, same process, same recording
-            response, median_ms, p95_ms, worst_ms = timed(lambda: client.get(f"{base}/sources/{source_id}/table", params=dict(limit=200)), args.repeat)
-            body = response.json()
-            print(f"    [S0 baseline] GET /table default page (200 rows x ALL {len(body['columns']) - 1} cols)  median {median_ms:7.1f} ms  p95 {p95_ms:7.1f} ms  "
-                  f"{len(response.content) / 1e3:9,.1f} KB  cells={body['returned_row_count'] * len(body['columns']):,}")
 
         uploaded = []
         if args.reference_dir:
