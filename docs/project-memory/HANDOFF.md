@@ -12,13 +12,9 @@ Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented an
 
 ---
 
-## LTR-1 accepted; published to DEV for owner UAT (2026-12-13)
+## LTR-1 owner UAT accepted; LTR-2 / LTR-3 in progress (2026-12-13)
 
-[DEC-221 Amendment 44](DECISIONS.md): refusal handling added; LTR-2/LTR-3 conditionally approved (after LTR-1 UAT; combined later candidate; frozen golden vectors first; one production gate retained until D-6). Stop at LTR-1 DEV UAT. IC01/IC03 untouched; TUX suspended.
-
-## LTR-1 implemented locally (2026-12-13)
-
-[DEC-221 Amendment 43](DECISIONS.md): Split View retrieval on the authoritative Table services; record [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md); checklist [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md). Legacy Table and endpoint retained; LTR-2/LTR-3 need approval; Measurement Side refinement included; cross-browser card-spec corrections on `test/floating-cards-cross-browser-20261213`. IC01/IC03 untouched; TUX suspended; nothing pushed.
+[DEC-221 Amendment 45](DECISIONS.md): LTR-1 accepted on `8eb0d0a` (rollback reference); LTR-2 (standalone legacy Table frontend) and LTR-3 (`GET /sources/{id}/table`, `table_service.py`, `schemas/table.py`) authorised as one combined DEV candidate with two validation boundaries; frozen golden vectors from the real legacy endpoint first; one production exposure gate retained until D-6. Worktree `.local-data/ltr23`, branch `feature/ltr23-legacy-table-retirement-20261213`. Stop at the final legacy-retirement DEV UAT handoff. IC01/IC03 untouched; TUX suspended; no `main`, PROD or VPS change.
 
 ## Floating cards integration CLOSED (owner UAT passed on `ed313b6`); LTR-1 started (2026-12-13)
 

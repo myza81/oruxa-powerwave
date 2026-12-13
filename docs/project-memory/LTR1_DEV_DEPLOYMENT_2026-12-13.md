@@ -1,6 +1,6 @@
 # LTR-1 DEV deployment record and owner UAT handoff (2026-12-13)
 
-Status: **DEPLOYED TO DEV; LTR-1 owner UAT pending.** Authority: [DEC-221 Amendment 44](DECISIONS.md); implementation record [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md). This record is local (not pushed), so the deployed commit stays the tip of the published branch. LTR-2 and LTR-3 have **not** started and wait for your explicit LTR-1 UAT acceptance.
+Status: **DEPLOYED TO DEV; owner UAT ACCEPTED (2026-12-13, [DEC-221 Amendment 45](DECISIONS.md)): "LTR-1 owner UAT accepted on 8eb0d0a. Proceed with LTR-2 and LTR-3." All seven checklist areas passed; no additional findings.** Authority: [DEC-221 Amendment 44](DECISIONS.md); implementation record [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md). This record is local (not pushed), so the deployed commit stays the tip of the published branch, which is the primary rollback reference for LTR-2/LTR-3.
 
 ## 1. Identity
 

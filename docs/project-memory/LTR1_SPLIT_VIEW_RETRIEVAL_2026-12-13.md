@@ -1,6 +1,6 @@
 # LTR-1 — Split View retrieval migrated to the authoritative Table services (2026-12-13)
 
-Status: **ACCEPTED LOCALLY by the owner at `b52d393e`; the owner's refusal-handling correction added (section 10); published to DEV as the LTR-1 UAT candidate; LTR-1 owner UAT pending** ([DEC-221 Amendments 43 and 44](DECISIONS.md)). The legacy standalone Table and `GET /sources/{id}/table` are **retained**; LTR-2 and LTR-3 start only after explicit LTR-1 owner UAT acceptance.
+Status: **OWNER UAT ACCEPTED on the DEV candidate `8eb0d0a` (2026-12-13; [DEC-221 Amendment 45](DECISIONS.md)); LTR-1 is CLOSED.** The legacy standalone Table and `GET /sources/{id}/table` are retired by LTR-2 and LTR-3 (sections 11 and 12).
 
 ## 1. Identity
 
@@ -126,3 +126,7 @@ Live DEV through the corporate path (browser, same request sequence, synthetic r
 * **LTR-2:** remove the standalone legacy Table, its navigation entry, unused UI code and the superseded selection flags; keep or relocate any helper still needed (`wwTableColumnHeaderText`, `wwTableCellText` for Split View); the redesigned Table becomes the single standalone Table.
 * **LTR-3:** confirm no application or supported compatibility consumer of the endpoint remains; then remove the endpoint, `table_service.py`, the legacy schema, unused imports and the superseded tests and documents, keeping shared engineering authorities and meaningful coverage; verify nothing calls the retired endpoint.
 * **Production exposure gate:** the legacy-versus-redesigned selection flags go in LTR-2, but **one effective production exposure gate stays until the D-6 requirements are met**; its disabled state must not depend on restoring the legacy Table; use the existing environment and configuration authority (no new feature-flag framework, no hard-coded hostnames); DEV availability stays enabled. If that cannot be done inside the existing configuration architecture, the decision is reported before any broader change.
+
+## 12. Owner UAT acceptance (2026-12-13)
+
+The owner: "LTR-1 owner UAT accepted on 8eb0d0a. Proceed with LTR-2 and LTR-3." The seven acceptance areas (Split View content, cursor interaction, zoom and pan, time reference, failed refresh, existing functionality, Measurement Side) all passed; additional findings: none. Accepted DEV baseline: branch `uat/dev-ltr1-20261213`, commit `8eb0d0a8ec1f14c2ea595eeaffa1c3e891b9cae2`, trees `backend/app` `5a889e969e4a756bb77edf6e8f572e7eb63ddf3f`, `frontend` `668efea4e16469e16a29fd8ce0679ff2e9c98379`. It is the primary rollback reference for LTR-2/LTR-3. Section 11 is now an authorisation, not a condition; scope boundaries are in [DEC-221 Amendment 45](DECISIONS.md).

@@ -9,17 +9,13 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## LTR-1 accepted locally; refusal handling added; published to DEV for owner UAT (2026-12-13); LTR-2 and LTR-3 conditionally approved
+## LTR-1 owner UAT ACCEPTED on `8eb0d0a` (2026-12-13); LTR-2 and LTR-3 authorised and in progress as one combined DEV candidate
 
-[DECISION] ([DEC-221 Amendment 44](DECISIONS.md)) LTR-1 accepted locally at `b52d393e`; Split View now clears values and states the service's own reason on an engineering or time-axis refusal, and labels previous values on a transient failure. The Measurement Side refinement and the Floating Cards cross-browser test corrections are in the same candidate. **LTR-1 owner UAT is pending.** LTR-2/LTR-3 start only after explicit LTR-1 UAT acceptance (one combined later candidate, frozen golden vectors first, one production exposure gate retained until D-6). Record: [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md).
+[DECISION] ([DEC-221 Amendment 45](DECISIONS.md)) The owner: "LTR-1 owner UAT accepted on 8eb0d0a. Proceed with LTR-2 and LTR-3." All seven areas passed, no additional findings. LTR-1 is closed at `8eb0d0a8ec1f14c2ea595eeaffa1c3e891b9cae2` (branch `uat/dev-ltr1-20261213`; trees `backend/app` `5a889e9`, `frontend` `668efea`), which is the primary rollback reference. Split View reads `table-range` / `table-nearest` / `table-window`; its refusal and failed-refresh handling and the Measurement Side refinement are accepted. Records: [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md), [LTR1_DEV_DEPLOYMENT_2026-12-13.md](LTR1_DEV_DEPLOYMENT_2026-12-13.md).
 
-[OPEN] the earlier RMS / Nominal Frequency / timestamp items (checklist: [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md)) - not a prerequisite for LTR.
+[FACT] The legacy standalone Table and `GET /sources/{id}/table` are still present at this point of the branch; LTR-2 (frontend) and LTR-3 (backend) remove them in separate commits after frozen golden vectors replace the live legacy-oracle comparisons. DEV stays at `8eb0d0a` until the combined candidate is published.
 
-## LTR-1 implemented locally: Split View now reads the authoritative Table retrieval (2026-12-13); awaiting owner review
-
-[DONE] ([DEC-221 Amendment 43](DECISIONS.md)) Split View retrieval migrated to `table-range` / `table-nearest` / `table-window` on `feature/ltr1-split-view-retrieval-20261213` (frontend tree `8ec3664`, backend unchanged); parity with the legacy endpoint verified; Firefox and WebKit pass; +25-50 ms per refresh on DEV. The Measurement Side card no longer shows the assignment-provenance line. Record: [LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md](LTR1_SPLIT_VIEW_RETRIEVAL_2026-12-13.md). Nothing is pushed, deployed or removed; the legacy Table and endpoint remain.
-
-[OPEN] LTR-2 / LTR-3 approval; the earlier-UAT items (RMS, Nominal Frequency, timestamp display) remain outstanding - consolidated checklist: [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md).
+[OPEN] the earlier RMS / Nominal Frequency / timestamp acceptance items (checklist: [CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md](CONSOLIDATED_EARLIER_UAT_CHECKLIST_2026-12-13.md)) - not a prerequisite for LTR. The Table redesign is not claimed closed until the final LTR-2/LTR-3 owner UAT. Not authorised: `main`, PROD, VPS, IC01/IC03, TUX, the BEN5K calibration reassessment, comprehensive local regression.
 
 ## Floating cards integrated: owner UAT PASSED on `ed313b6`; workstream CLOSED; LTR-1 in progress (2026-12-13)
 
