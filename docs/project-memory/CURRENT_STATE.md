@@ -9,7 +9,17 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
-## Table Page Redesign — S9 FINAL LOCAL CANDIDATE prepared (2026-12-13): S9-1 and S9-2 ACCEPTED; confidentiality dispositions approved; awaiting owner publication decision; S8 owner UAT still pending
+## Table Page Redesign — S9 PUBLISHED TO DEV for consolidated S8 / S9 owner UAT (2026-12-13); owner UAT pending
+
+[DECISION] ([DEC-221 Amendment 38](DECISIONS.md)) The owner accepted the final S9 candidate `c8b5b74` (trees `backend/app` `5a889e9`, `frontend` `1906002`), elected to publish S9 to DEV now and to conduct **consolidated S8 + S9 UAT** on it; standalone S8 UAT is **not** recorded as passed (its acceptance scope is transferred). D-3 (legacy retirement) deferred, D-6 production gate approved, D-7 Excel/clipboard in the UAT checklist (Safari/iOS/screen reader stay unverified), D-8 release gate approved (not started), D-10 retained as debt.
+
+[DONE] Published as `uat/dev-table-s9-20261213` (the deployed commit is its tip); scan clean for the range; CI green; *Deploy Powerwave* `target=dev` succeeded; DEV verified (identity, `tablePageDefault: true`, assets, API smoke 38/38, Chromium browser smoke 8/8). PROD and `main` unchanged. Rollback: dispatch `uat/dev-table-s8-20261212` (`13445c3`); older `uat/dev-table-s7-20261212` (`09e1967`). Record: [TABLE_PAGE_REDESIGN_S9_DEV_DEPLOYMENT_2026-12-13.md](TABLE_PAGE_REDESIGN_S9_DEV_DEPLOYMENT_2026-12-13.md) (UAT checklist in section 5).
+
+[DONE] Local, unpublished: historical path redaction of 24 user-profile paths in 17 documentation files (branch `docs/historical-path-redaction-20261213`, `e5a8ddc`). [OPEN] 10 matches in 6 files with an identifier inside the path (outside the approved scope) await an owner decision; the whole historical item stays a `main`-integration clearance gate.
+
+[NEXT] Owner consolidated UAT; then the Table UI/UX refinement only after acceptance, the release-level gate (D-8) and `main` integration with explicit risk acceptance. Not authorised: merge to `main`, PROD, VPS changes, IC01 / IC03 / Floating Cards, the UI/UX refinement, comprehensive regression now.
+
+## Table Page Redesign — S9 FINAL LOCAL CANDIDATE prepared (2026-12-13): S9-1 and S9-2 ACCEPTED; confidentiality dispositions approved; (earlier state, superseded by the section above)
 
 [DECISION] ([DEC-221 Amendment 37](DECISIONS.md)) The owner accepted **S9-2** (`8176a4b`, documentation `4efed1e`; trees `backend/app` `5a889e9`, `frontend` `1906002`): the redesigned Table as the default main Table entry **on DEV only**, "Table (legacy)" as the fallback, the explicit preview, Split View, the development-only startup safeguards and the corrected DEC-222 scanner. Historical confidentiality dispositions approved: 26 PNG versions retained, 25 S4 versions authorised, three labels accepted, 27 inherited path lines redacted forward-only (done), exposure record kept, no history rewrite. **Not blanket authorisation; the final DEC-222 scan over the complete intended history remains mandatory.** D-3, D-6, D-7, D-8, D-10 unresolved (wording and gates in [the closure record](TABLE_PAGE_REDESIGN_S9_CLOSURE_2026-12-13.md)). **S8 owner UAT is still pending** (deployed DEV = `13445c3`; no correction exists; absence of corrections is not acceptance).
 [DONE] Final local S9 candidate prepared and verified by tree identity (production trees unchanged since S9-2; closure commit is documentation plus the 19-line `HANDOFF.md` redaction). Nothing pushed, merged or deployed.
