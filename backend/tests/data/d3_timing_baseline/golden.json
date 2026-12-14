@@ -1,0 +1,193 @@
+{
+ "conversions": {
+  "absolute": {
+   "duration_seconds": 0.06,
+   "elapsed_end_seconds": 0.06,
+   "elapsed_start_seconds": 0.0,
+   "is_uniform": true,
+   "samples_per_rate": [
+    4
+   ],
+   "sampling_rates": [
+    50.0
+   ],
+   "start_time": "2026-08-31T13:00:00",
+   "time": [
+    0.0,
+    0.02,
+    0.04,
+    0.06
+   ],
+   "time_of_day_reference_seconds": null,
+   "time_reference_type": "recorded_absolute",
+   "timing_reference": "absolute"
+  },
+  "elapsed_seconds": {
+   "duration_seconds": 0.06,
+   "elapsed_end_seconds": 0.06,
+   "elapsed_start_seconds": 0.0,
+   "is_uniform": true,
+   "samples_per_rate": [
+    4
+   ],
+   "sampling_rates": [
+    50.0
+   ],
+   "start_time": null,
+   "time": [
+    0.0,
+    0.02,
+    0.04,
+    0.06
+   ],
+   "time_of_day_reference_seconds": null,
+   "time_reference_type": "elapsed_only",
+   "timing_reference": "relative_elapsed"
+  },
+  "index_known_interval": {
+   "duration_seconds": 0.06,
+   "elapsed_end_seconds": 0.06,
+   "elapsed_start_seconds": 0.0,
+   "is_uniform": true,
+   "samples_per_rate": [
+    4
+   ],
+   "sampling_rates": [
+    50.0
+   ],
+   "start_time": null,
+   "time": [
+    0.0,
+    0.02,
+    0.04,
+    0.06
+   ],
+   "time_of_day_reference_seconds": null,
+   "time_reference_type": "elapsed_only",
+   "timing_reference": "relative_elapsed"
+  },
+  "time_of_day": {
+   "duration_seconds": 0.059999999997671694,
+   "elapsed_end_seconds": 0.059999999997671694,
+   "elapsed_start_seconds": 0.0,
+   "is_uniform": true,
+   "samples_per_rate": [
+    4
+   ],
+   "sampling_rates": [
+    50.00000000800355
+   ],
+   "start_time": null,
+   "time": [
+    0.0,
+    0.01999999999679858,
+    0.040000000000873115,
+    0.059999999997671694
+   ],
+   "time_of_day_reference_seconds": 65040.0,
+   "time_reference_type": "time_of_day",
+   "timing_reference": "time_of_day"
+  }
+ },
+ "numbers": {
+  "er_eligibility": {
+   "bogus": [
+    false,
+    "unknown_time_reference",
+    "This record's time reference is not recognized."
+   ],
+   "elapsed_only": [
+    false,
+    "no_absolute_time_reference",
+    "This record has only elapsed or sample-index time, with no recorded absolute start, so it cannot be placed on a reconstruction timeline."
+   ],
+   "recorded_absolute": [
+    true,
+    null,
+    null
+   ],
+   "time_of_day": [
+    false,
+    "time_of_day_not_supported",
+    "This record has a time of day but no calendar date. Time-of-day records are not supported by Event Reconstruction yet."
+   ]
+  },
+  "median_rate_hz": 5000.00000000055,
+  "rms_at_2500": 70.71067811865476,
+  "rms_dense_enough": true,
+  "rms_long_enough": true,
+  "rms_valid_count": 4900,
+  "rms_valid_max": 70.71067811865528,
+  "rms_valid_min": 70.7106781186541,
+  "rocof_at_500": 0.4999999999999717,
+  "rocof_median_interval": 0.0010000000000000009,
+  "rocof_valid_count": 800
+ },
+ "table_time": {
+  "absolute": {
+   "elapsed_reason": null,
+   "kind": "absolute",
+   "origin_epoch_s": 1767268800,
+   "origin_frac_ns": 0,
+   "origin_time_of_day_ns": null
+  },
+  "relative_elapsed": {
+   "elapsed_reason": "no_clock_reference",
+   "kind": "elapsed",
+   "origin_epoch_s": null,
+   "origin_frac_ns": null,
+   "origin_time_of_day_ns": null
+  },
+  "time_of_day": {
+   "elapsed_reason": null,
+   "kind": "time_of_day",
+   "origin_epoch_s": null,
+   "origin_frac_ns": null,
+   "origin_time_of_day_ns": 65040000000000
+  }
+ },
+ "time_groups": [
+  [
+   "a",
+   "recorded_absolute",
+   [
+    "a"
+   ]
+  ],
+  [
+   "b",
+   "recorded_absolute",
+   [
+    "b"
+   ]
+  ],
+  [
+   "c",
+   "elapsed_only",
+   [
+    "c"
+   ]
+  ],
+  [
+   "d",
+   "time_of_day",
+   [
+    "d"
+   ]
+  ],
+  [
+   "e",
+   "elapsed_only",
+   [
+    "e"
+   ]
+  ]
+ ],
+ "type_mapping": {
+  "absolute": "recorded_absolute",
+  "elapsed": "elapsed_only",
+  "gps_synchronized": "elapsed_only",
+  "relative_elapsed": "elapsed_only",
+  "time_of_day": "time_of_day"
+ }
+}
