@@ -26,10 +26,10 @@ The minimum presentation needed for a safe DEV UAT of an index recording, reusin
 
 * **Gaps are drawn as a straight segment.** Plotly joins two neighbouring samples; across a gap in the index this is a drawing, not data. The Samples tooltip says the index has gaps. No interpolation exists in the data.
 * **Repeated indices.** Two samples at one position: the A/B channel reading resolves deterministically to a real sample (an exact request to the first, a position inside the following gap to the last), unchanged from D3-S2.
-* **Time-mode buttons** still show *Elapsed* for an index-only workspace; they have no effect on an index axis.
+* **Time-mode buttons** (corrected in the closing verification, section 7): in an index-only workspace both are now unavailable and unpressed, with the same *Needs a time scale* tooltip as t=0.
 * **Existing readiness wording** for a file with no time scale (*"Time is tracked by sample index only — all samples are preserved, but real-time duration and synchronization are unavailable."*) is unchanged.
 * **Analysis, Manual Phasor panel.** With no offered context the Manual Phasor panel shows *"Could not reach the backend."* This is an existing quirk (it shows identically in an empty workspace on the unmodified frontend); not changed.
-* **Detect Event** is hidden in the test configuration, so its behaviour for an index recording was not exercised in the browser; the server refuses it with the same plain sentence.
+* **Detect Event** is hidden in the product (`WW_DETECT_EVENT_UI_ENABLED = false`); the server refuses an index recording with a plain sentence. Exercised in the closing verification (section 7), reaching the modal directly.
 * **Measurement Groups** are empty after converting a CSV/Excel file; this is the separate, already-recorded discovery defect, not this slice.
 
 ## 4. Verification
@@ -48,3 +48,25 @@ The minimum presentation needed for a safe DEV UAT of an index recording, reusin
 ## 6. Preparation-ID versus source-ID defect
 
 Recorded as a separate corrective task with its empirical findings in `FINDING_CSV_CONVERSION_DISCOVERY_USES_PREPARATION_ID_2026-12-16.md` (documentation branch). Not fixed here; the fix needs its own targeted correction and verification.
+
+## 7. Closing verification and hardening (owner instruction 2026-12-16)
+
+Limited scope; D3-S3 is not expanded, D3-S4 and further ER work are not started, nothing is merged, pushed or deployed, and the gate stays closed.
+
+**Final regression, final code state (after the five static-test corrections and the Elapsed correction below).**
+
+* Full backend suite (the whole `backend/tests` tree, 65 min): **19,928 passed, 508 skipped, 0 failed**. That is the earlier 19,918 plus the 5 corrected static pins plus the 5 new tests of this section.
+* Browser, gate open, Chromium (`playwright.d3s3.config.js`, all `d3-s3-*` specs): **22 passed, 1 skipped** (the gate-closed preparation test, by design).
+* Browser, existing specs that touch the time-mode control or toolbar (9 files, gate-closed default config, Chromium): **103 passed, 4 skipped, 0 failed**.
+* The six existing browser failures recorded in section 4 (5 CSV-upload set-ups in `data-issues-estimate-fill`, `data-issues-panel`, `data-preparation-sticky-header`, and the `rms_waveform_toggle` pressed-state cue) were proven on a fully pre-D3 tree (`8a5e977b`) and are independent of D3-S0 to S3. They were not re-run in this closing pass (DEC-221 Amendments 16/17: risk-based regression). No new regression was found.
+* Non-reproducing intermittent, recorded separately: `nf2_recording_details_nominal_frequency` (a recording-count leak in a long run). It passed on the baseline and alone on this branch and is not attributed to this slice. It did not occur in this pass, which did not include that spec.
+
+**Targeted coverage (new).**
+
+* `backend/tests/test_d3_s3_declared_rms_and_detect.py` (real upload/convert workflow and real HTTP endpoints): a channel declared RMS or magnitude on an index recording keeps its own reason (`already_rms`, `already_magnitude`) and its waveform stays viewable with the recorded index and values; an undeclared or instantaneous channel is `no_physical_time_scale` with the plain sentence; Detect Event is refused with 400 and *"Event detection needs a time scale, which this recording doesn't have."* and the recording stays viewable. No importer sets a channel's declared form today, so the test declares it on the registered recording, the way a future importer would; that is the only attribute set outside the workflow.
+* `browser-tests/d3-s3-closing.spec.js`: an Excel workbook with an index column brought in through the supported preparation workflow reaches the Waveform on the Sample index axis with its own unit, the header range, t=0 unavailable (*Needs a time scale*) and RMS unavailable (*RMS needs a time scale*), the recording untouched; Detect Event (modal reached directly) shows the plain refusal and leaves the recording displayed and Accept disabled.
+* Not exercised in a browser: a declared-RMS imported channel (no supported import path can declare one; covered at API level above).
+
+**Elapsed control (minor UI correction).** `wwTimeModeToggleIsIdle()` is true only when the workspace shows at least one channel and every displayed channel is an index channel. Then `wwPaintTimeModeIdle()` makes both time-mode buttons unavailable, unpressed, with the existing t=0 tooltip *Needs a time scale* (no new visible label or control). A physical-time workspace and a mixed workspace are unchanged: `wwAvailableTimeModes()` and `wwSetTimeMode()` behave exactly as before, titles read *Elapsed Time* / *Absolute Time*, and the user's last mode returns when a seconds recording is displayed again. Verified fail-before (Elapsed stayed enabled on the pre-fix page) and pass-after.
+
+**Deferred, unchanged.** Plotly joins neighbouring samples across an index gap (left for owner evaluation in UAT). The Manual Phasor panel's *Could not reach the backend.* and the Measurement Group discovery defect stay separate corrective tasks.

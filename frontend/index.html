@@ -51556,6 +51556,25 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }, WW_CURSOR_VALUES_THROTTLE_MS));
         }
 
+        // D3-S3: a workspace that shows only index channels has no Absolute/Elapsed choice at all, so both buttons are unavailable (same
+        // "Needs a time scale" tooltip as t=0) and neither looks pressed. A mixed workspace is not idle: its seconds channels keep the choice.
+        function wwTimeModeToggleIsIdle() {
+            const entries = Array.from(ww.displayed.values());
+            return entries.length > 0 && entries.every((entry) => wwSourceIsSampleIndex(entry.channel.sourceId));
+        }
+
+        function wwPaintTimeModeIdle() {
+            const idle = wwTimeModeToggleIsIdle();
+            for (const [id, mode, name] of [["timeModeAbsoluteBtn", "absolute", "Absolute Time"], ["timeModeElapsedBtn", "elapsed", "Elapsed Time"]]) {
+                const btn = document.getElementById(id);
+                if (!btn) continue;
+                if (idle) btn.disabled = true;
+                btn.title = idle ? "Needs a time scale" : name;
+                btn.setAttribute("aria-label", btn.title);
+                btn.setAttribute("aria-pressed", String(!idle && ww.timeMode === mode));
+            }
+        }
+
         // Phase 2C-C3 (section 24): enables/disables each time-mode
         // toolbar button per wwAvailableTimeModes() -- never leaves a mode
         // selectable that wouldn't apply correctly to what's currently
@@ -51573,6 +51592,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (available.indexOf(ww.timeMode) === -1) {
                 wwSetTimeMode(available[0] || "elapsed");
             }
+            wwPaintTimeModeIdle();
         }
 
         // Phase 2C-C3: switches the shared waveform-workspace time-axis
@@ -51589,6 +51609,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             ww.timeMode = mode;
             document.getElementById("timeModeAbsoluteBtn").setAttribute("aria-pressed", String(mode === "absolute"));
             document.getElementById("timeModeElapsedBtn").setAttribute("aria-pressed", String(mode === "elapsed"));
+            wwPaintTimeModeIdle();
 
             for (const panel of ww.panels) {
                 if (!panel.plotlyReady) continue;

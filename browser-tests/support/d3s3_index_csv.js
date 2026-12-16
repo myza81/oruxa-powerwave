@@ -68,4 +68,33 @@ async function createIndexRecording(page, options) {
   return { sourceId: summary.source_id, summary, preparationId: prepared.preparationId };
 }
 
-module.exports = { indexedCsv, rowsOnlyCsv, prepareIndexCsv, configureIndexAxis, createIndexRecording };
+// An Excel workbook (sheet "Data": an index column and one Current column, no header row), built with the backend's own openpyxl so no extra npm package is
+// needed, brought in through the SAME supported preparation workflow as the CSV. -> { sourceId, summary, preparationId }
+function indexedWorkbook(rows) {
+  const { execFileSync } = require("child_process");
+  const script = ["import sys, io, json", "from openpyxl import Workbook", "wb = Workbook(); wb.active.title = 'Data'",
+    "for row in json.loads(sys.argv[1]): wb.active.append(row)", "buf = io.BytesIO(); wb.save(buf); sys.stdout.buffer.write(buf.getvalue())"].join("\n");
+  return execFileSync(process.env.PW_PYTHON || "python", ["-I", "-c", script, JSON.stringify(rows)], { maxBuffer: 16 * 1024 * 1024 });
+}
+
+async function createIndexExcelRecording(page, { filename = "index.xlsx", rows }) {
+  const workspace = await page.evaluate(() => currentWorkspaceId());
+  const root = base(workspace);
+  const upload = await page.request.post(`${root}/preparation-sources`, {
+    multipart: { excel_file: { name: filename, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: indexedWorkbook(rows) } },
+  });
+  if (!upload.ok()) throw new Error("Excel upload refused: " + upload.status() + " " + (await upload.text()));
+  const preparationId = (await upload.json()).source_id;
+  const prep = `${root}/preparation-sources/${preparationId}`;
+  await put(page, root, `${prep}/working/columns/0/role`, { role: "time_axis" });
+  await put(page, root, `${prep}/working/columns/1/role`, { role: "waveform" });
+  await put(page, root, `${prep}/working/columns/1/engineering-quantity`, { engineering_quantity: "Current" });
+  await put(page, root, `${prep}/working/columns/1/measured-unit`, { measured_unit: "A" });
+  await put(page, root, `${prep}/working/time-axis`, { interpreter_id: "sample_index", column_indices: [0], confirmed: true });
+  const converted = await page.request.post(`${prep}/convert`);
+  if (!converted.ok()) throw new Error("Excel conversion refused: " + converted.status() + " " + (await converted.text()));
+  const summary = await converted.json();
+  return { sourceId: summary.source_id, summary, preparationId };
+}
+
+module.exports = { indexedCsv, rowsOnlyCsv, prepareIndexCsv, configureIndexAxis, createIndexRecording, createIndexExcelRecording };
