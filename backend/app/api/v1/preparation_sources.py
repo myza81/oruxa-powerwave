@@ -1014,13 +1014,13 @@ def delete_working_column_measured_unit(
 
 
 @router.get("/{source_id}/time-axis/interpreters", response_model=list[TimeAxisInterpreterOut])
-def get_time_axis_interpreters() -> list[TimeAxisInterpreterOut]:
+def get_time_axis_interpreters(settings: Settings = Depends(get_settings_dep)) -> list[TimeAxisInterpreterOut]:
     """Slice 7 (DEC-072): the FRAMEWORK's own explicit interpreter
     registry, exposed read-only for the frontend's Time Axis panel.
     Deliberately not workspace/source-scoped (the registry is global and
     static) -- `source_id` in the path only keeps this endpoint under
     the same resource family as every other time-axis route."""
-    return [TimeAxisInterpreterOut(interpreter_id=i) for i in list_time_axis_interpreters()]
+    return [TimeAxisInterpreterOut(interpreter_id=i) for i in list_time_axis_interpreters(index_recordings_enabled=settings.index_recording_ingestion_enabled)]
 
 
 @router.get("/{source_id}/time-axis", response_model=TimeAxisInterpretationResultOut)
@@ -1049,6 +1049,7 @@ def put_working_time_axis(
     source_id: str,
     body: TimeAxisConfigurationRequest,
     registry: PreparationSessionRegistry = Depends(get_preparation_session_registry),
+    settings: Settings = Depends(get_settings_dep),
 ) -> TimeAxisInterpretationResultOut:
     """Set this worksheet/source's Time-Axis configuration (Slice 7,
     extended by Slice 8A/8B's real interpreters, DEC-072). Every
@@ -1082,6 +1083,7 @@ def put_working_time_axis(
             interpreter_id=body.interpreter_id,
             options=body.options,
             registry=registry,
+            index_recordings_enabled=settings.index_recording_ingestion_enabled,
         )
     except ImportServiceError as exc:
         raise _working_error(exc) from exc
@@ -1150,6 +1152,7 @@ def post_convert_preparation_source(
     engineering_context_registry: EngineeringContextRegistry = Depends(get_engineering_context_registry),
     calculated_channel_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
     voltage_group_config_registry: VoltageGroupConfigRegistry = Depends(get_voltage_group_config_registry),
+    settings: Settings = Depends(get_settings_dep),
 ) -> SourceSummaryOut:
     """Slice 10 (DEC-072): canonical conversion into Powerwave's own
     `DisturbanceRecord`. Readiness is re-checked live here regardless of
@@ -1184,6 +1187,7 @@ def post_convert_preparation_source(
         metadata = convert_preparation_source(
             workspace_id=workspace_id, source_id=source_id,
             preparation_registry=preparation_registry, workspace_registry=workspace_registry,
+            index_recordings_enabled=settings.index_recording_ingestion_enabled,
         )
     except ImportServiceError as exc:
         logger.info(

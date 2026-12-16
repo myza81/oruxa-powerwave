@@ -247,6 +247,10 @@ DIAGNOSTIC_INTERPRETER_FAMILY_MISMATCH = "interpreter_family_mismatch"
 #: `app.services.time_axis_interpreters` for what each actually does.
 INTERPRETER_ID_ELAPSED_NUMERIC = "elapsed_numeric"
 INTERPRETER_ID_SAMPLE_INDEX = "sample_index"
+#: D3-S2 (ER-D3 / D3-OD1): the EXPLICIT Row order Time Axis -- no coordinate column; the coordinate of each active row is its position in the
+#: file, base 1. Family `sample_index`, provenance `index_only`, always confirmed (nothing to interpret). Available only while the server-side
+#: gate INDEX_RECORDING_INGESTION_ENABLED is open.
+INTERPRETER_ID_ROW_ORDER = "row_order"
 
 #: Elapsed-time units (CSV_EXCEL_TIME_INTERPRETATION.md §9) -- matches
 #: `TimingInformation.time_axis_unit`'s own existing (previously dead)

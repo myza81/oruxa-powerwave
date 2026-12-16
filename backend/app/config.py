@@ -312,6 +312,11 @@ class Settings:
     # Stage 7: legacy BEN5K experimental decoder. Off by default; enable with
     # BEN5K_EXPERIMENTAL_ENABLED=1 in the environment. Never frontend-controlled.
     ben5k_experimental_enabled: bool = False
+    # D3-S2 (ER-D3 / D3-OD1, D3-OD3): the SERVER-SIDE gate for converting a CSV/Excel file that has a meaningful ordered sample sequence but no
+    # sampling interval or rate (a native index-only recording) and for the explicit Row order Time Axis. Closed (False) by default; open only
+    # through INDEX_RECORDING_INGESTION_ENABLED=1. It carries no environment-specific behaviour. It stays closed in every deployed environment
+    # until the index presentation (D3-S3) exists and its DEV UAT is separately authorised. Never frontend-controlled.
+    index_recording_ingestion_enabled: bool = False
     # NF-3B (NF-001 / DEC-217, owner decision O-1): the SERVER-SIDE release gate for a Manual nominal-frequency override. Closed
     # (False) by default; open only through NOMINAL_FREQUENCY_MANUAL_OVERRIDE_ENABLED, which is accepted only when ENVIRONMENT=development
     # (a local process, an isolated test process or the DEV deployment; NF-3I, owner 2026-11-28) and refused anywhere else, PROD included.
@@ -457,6 +462,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     ben5k_experimental_enabled = env.get("BEN5K_EXPERIMENTAL_ENABLED", "").strip().lower() in (
         "1", "true", "yes"
     )
+    index_recording_ingestion_enabled = env.get("INDEX_RECORDING_INGESTION_ENABLED", "").strip().lower() in (
+        "1", "true", "yes"
+    )
 
     # NF-3B (O-1) / NF-3I (O-12): the Manual nominal-frequency override is closed by default and released for DEV only. The variable is
     # accepted when ENVIRONMENT=development (a local process, an isolated test process, or the DEV deployment, whose overlay sets it
@@ -483,6 +491,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         relay_review_signing_key=signing_key,
         relay_review_token_ttl_hours=relay_review_token_ttl_hours,
         ben5k_experimental_enabled=ben5k_experimental_enabled,
+        index_recording_ingestion_enabled=index_recording_ingestion_enabled,
         nominal_frequency_manual_override_enabled=nominal_frequency_manual_override_enabled,
         rms_display=load_rms_display_limits(env),
         table_sync=load_table_sync_limits(env),

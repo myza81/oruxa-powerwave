@@ -295,6 +295,23 @@ class TestEngineeringConsumersRefuseAnIndexAxis:
             frequency_access=access_for(sources))
         assert result.decision.reason == RmsDisplayReason.NO_PHYSICAL_TIME_SCALE
 
+    def test_a_channel_declared_rms_keeps_its_own_reason_without_a_time_scale(self):
+        """Not a blanket refusal: a channel already declared RMS or magnitude needs no time scale to be shown as recorded."""
+        from app.domain.channel_classification import CURRENT, WAVEFORM_FORM_MAGNITUDE, WAVEFORM_FORM_RMS
+        from app.domain.rms_display_eligibility import (
+            CalibrationOutcome, FrequencyFacts, RmsDisplayFacts, RmsDisplayReason, decide_rms_display_eligibility,
+        )
+        from app.domain.nominal_frequency import ORIGIN_RECORDING_METADATA
+
+        def decide(form, physical):
+            facts = RmsDisplayFacts(engineering_type=CURRENT, engineering_quantity_is_angle=False, declared_waveform_form=form,
+                                    calibration=CalibrationOutcome.OK, frequency=FrequencyFacts(hz=50.0, origin=ORIGIN_RECORDING_METADATA, revision=0),
+                                    physical_time_scale=physical)
+            return decide_rms_display_eligibility(facts, lambda: (_ for _ in ()).throw(AssertionError("samples must not be read")))
+        assert decide(WAVEFORM_FORM_RMS, False).reason == RmsDisplayReason.ALREADY_RMS
+        assert decide(WAVEFORM_FORM_MAGNITUDE, False).reason == RmsDisplayReason.ALREADY_MAGNITUDE
+        assert decide("unknown", False).reason == RmsDisplayReason.NO_PHYSICAL_TIME_SCALE
+
     def test_the_rms_display_of_a_seconds_recording_is_not_refused_by_the_gate(self, registries):
         from app.domain.rms_display_eligibility import RmsDisplayReason
         from app.services.rms_display_service import evaluate_rms_display_eligibility

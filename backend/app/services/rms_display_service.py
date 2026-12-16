@@ -124,13 +124,12 @@ def _evaluate_source(
     summary = None if active is None else next((ch for ch in active.metadata.analog_channels if ch.name == ref.channel_name), None)
     if active is None or summary is None:
         return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.CHANNEL_NOT_FOUND), None)
-    if not evaluate_operation(TimingFacts(active.metadata.coordinate_basis), tcap.OP_RMS).allowed:
-        return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.NO_PHYSICAL_TIME_SCALE), None)  # D3-S1
     frequency = frequency_access.for_source(workspace_id, ref.source_id)
     facts = RmsDisplayFacts(
         engineering_type=summary.engineering_type, engineering_quantity_is_angle=summary.engineering_quantity in _ANGLE_QUANTITIES,
         declared_waveform_form=summary.waveform_form, calibration=_source_calibration(active, ref.channel_name),
         frequency=_frequency_facts(frequency),
+        physical_time_scale=evaluate_operation(TimingFacts(active.metadata.coordinate_basis), tcap.OP_RMS).allowed,
     )
 
     def load_samples():
@@ -149,8 +148,6 @@ def _evaluate_calculated(
     if channel is None:
         return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.CHANNEL_NOT_FOUND), None)
     grounding = source_registry.get(workspace_id, channel.reference_source_id)
-    if grounding is not None and not evaluate_operation(TimingFacts(grounding.metadata.coordinate_basis), tcap.OP_RMS).allowed:
-        return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.NO_PHYSICAL_TIME_SCALE), None)  # D3-S1
     frequency = frequency_access.for_source(workspace_id, channel.reference_source_id)
     try:
         get_calculated_result(workspace_id, ref.calculated_channel_id, source_registry=source_registry, calc_registry=calc_registry)
@@ -163,6 +160,7 @@ def _evaluate_calculated(
     facts = RmsDisplayFacts(
         engineering_type=channel.engineering_type, engineering_quantity_is_angle=False, declared_waveform_form=channel.waveform_form,
         calibration=calibration, frequency=_frequency_facts(frequency), stale=stale,
+        physical_time_scale=(grounding is None or evaluate_operation(TimingFacts(grounding.metadata.coordinate_basis), tcap.OP_RMS).allowed),
     )
     steps = _governed_steps(runtime, workspace_id, KIND_CALCULATED, ref.calculated_channel_id, "", channel.values)
     return RmsDisplayChannelResult(ref, decide_rms_display_eligibility(facts, lambda: (channel.time, channel.values), steps=steps), frequency)

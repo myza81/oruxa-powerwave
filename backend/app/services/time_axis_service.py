@@ -490,6 +490,34 @@ class _SampleIndexInterpreter:
 
 
 @dataclass(slots=True, frozen=True)
+class _RowOrderInterpreter:
+    """D3-S2: Row order -- NO column. Nothing is read from the cells, so nothing is detected or previewed; the configuration is complete and
+    confirmed on creation. It never produces seconds (family `sample_index`, provenance `index_only`, no interval)."""
+
+    interpreter_id: str = time_axis_domain.INTERPRETER_ID_ROW_ORDER
+    needs_sample_data: bool = False
+    allowed_families: tuple[str, ...] = (time_axis_domain.FAMILY_SAMPLE_INDEX,)
+
+    def accepts(self, *, column_count: int) -> bool:
+        return column_count == 0
+
+    def build_configuration(
+        self, *, column_indices: tuple[int, ...], family: str | None, provenance: str | None, unit: str | None,
+        interval_seconds: float | None, confirmed: bool, options: dict[str, Any],
+    ) -> TimeAxisConfiguration:
+        return TimeAxisConfiguration(
+            column_indices=(), family=time_axis_domain.FAMILY_SAMPLE_INDEX, provenance=time_axis_domain.PROVENANCE_INDEX_ONLY,
+            interpreter_id=self.interpreter_id, unit=None, interval_seconds=None, confirmed=True, options={},
+        )
+
+    def detect(self, **_kwargs):  # pragma: no cover - never called for a non-sample interpreter
+        raise NotImplementedError
+
+    def build_preview_rows(self, **_kwargs):  # pragma: no cover - never called for a non-sample interpreter
+        raise NotImplementedError
+
+
+@dataclass(slots=True, frozen=True)
 class _RepeatedTimestampInterpreter:
     """Repeated-timestamp / precision-loss reconstruction (task §A-§L)
     -- accepts exactly one column. `interval_seconds`, if the CALLER
@@ -549,14 +577,15 @@ _INTERPRETERS: dict[str, TimeAxisInterpreter] = {
     time_axis_domain.INTERPRETER_ID_ELAPSED_NUMERIC: _ElapsedNumericInterpreter(),
     time_axis_domain.INTERPRETER_ID_SAMPLE_INDEX: _SampleIndexInterpreter(),
     time_axis_domain.INTERPRETER_ID_REPEATED_TIMESTAMP: _RepeatedTimestampInterpreter(),
+    time_axis_domain.INTERPRETER_ID_ROW_ORDER: _RowOrderInterpreter(),
 }
 
 
-def list_time_axis_interpreters() -> list[str]:
+def list_time_axis_interpreters(*, index_recordings_enabled: bool = False) -> list[str]:
     """Every registered interpreter id, for the API's own metadata
     endpoint and for schema validation of a caller-supplied
     `interpreter_id` override."""
-    return list(_INTERPRETERS.keys())
+    return [i for i in _INTERPRETERS if index_recordings_enabled or i != time_axis_domain.INTERPRETER_ID_ROW_ORDER]
 
 
 def resolve_interpreter(*, column_count: int, requested_interpreter_id: str | None) -> TimeAxisInterpreter:
@@ -594,8 +623,10 @@ def resolve_interpreter(*, column_count: int, requested_interpreter_id: str | No
     if manual is not None and manual.accepts(column_count=column_count):
         return manual
     for interpreter in _INTERPRETERS.values():
-        if interpreter.interpreter_id in (time_axis_domain.INTERPRETER_ID_UNSUPPORTED, time_axis_domain.INTERPRETER_ID_MANUAL):
-            continue
+        if interpreter.interpreter_id in (
+            time_axis_domain.INTERPRETER_ID_UNSUPPORTED, time_axis_domain.INTERPRETER_ID_MANUAL, time_axis_domain.INTERPRETER_ID_ROW_ORDER,
+        ):
+            continue  # Row order is only ever chosen explicitly
         if interpreter.accepts(column_count=column_count):
             return interpreter
     return _INTERPRETERS[time_axis_domain.INTERPRETER_ID_UNSUPPORTED]
@@ -842,6 +873,7 @@ def set_time_axis_configuration(
     interpreter_id: str | None = None,
     options: dict[str, Any] | None = None,
     registry: PreparationSessionRegistry,
+    index_recordings_enabled: bool = False,
 ) -> TimeAxisInterpretationResult:
     """Validate and store one worksheet/source's `TimeAxisConfiguration`
     (task section M's own schema-validation list):
@@ -888,6 +920,23 @@ def set_time_axis_configuration(
     """
     session = _resolve_session(workspace_id=workspace_id, source_id=source_id, registry=registry)
     worksheet_index = _resolve_worksheet_index(session)
+
+    if interpreter_id == time_axis_domain.INTERPRETER_ID_ROW_ORDER:
+        # D3-S2: the explicit Row order Time Axis -- no column; only while the server-side gate is open. A closed gate answers exactly as it
+        # does for any unregistered interpreter id, so nothing about the closed behaviour changes.
+        if not index_recordings_enabled:
+            raise UnknownTimeAxisInterpreterError(
+                f"interpreter_id must be one of {list_time_axis_interpreters()}; got {interpreter_id!r}."
+            )
+        if column_indices:
+            raise InvalidTimeAxisConfigurationError("Row order uses no Time Axis column; column_indices must be empty.")
+        overlay_domain.set_time_axis_configuration(
+            session.working_overlay, worksheet_index,
+            _INTERPRETERS[interpreter_id].build_configuration(
+                column_indices=(), family=None, provenance=None, unit=None, interval_seconds=None, confirmed=True, options={},
+            ),
+        )
+        return get_time_axis_summary(workspace_id=workspace_id, source_id=source_id, registry=registry)
 
     if not column_indices:
         raise InvalidTimeAxisConfigurationError("column_indices must not be empty.")

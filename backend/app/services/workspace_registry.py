@@ -59,6 +59,9 @@ def _require_consistent_coordinate_basis(source: ActiveSource) -> None:
     record_basis = getattr(getattr(getattr(source, "record", None), "timing_info", None), "coordinate_basis", None)
     if metadata_basis is not None and record_basis is not None and metadata_basis != record_basis:
         raise ValueError(f"coordinate_basis mismatch: metadata {metadata_basis!r}, record {record_basis!r}")
+    reference = getattr(getattr(source, "metadata", None), "timing_reference", None)
+    if metadata_basis is not None and reference is not None and (reference == "sample_index") != (metadata_basis == "sample_index"):
+        raise ValueError(f"timing_reference {reference!r} is inconsistent with coordinate_basis {metadata_basis!r}")
 
 
 class WorkspaceRegistry:

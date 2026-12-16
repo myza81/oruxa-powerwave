@@ -125,6 +125,7 @@ ever coexist.
 from __future__ import annotations
 
 import datetime as dt
+import math
 import statistics
 import uuid
 from typing import Any
@@ -144,11 +145,13 @@ from app.domain.time_axis import (
     FAMILY_PARTIAL,
     FAMILY_SAMPLE_INDEX,
     INTERPRETER_ID_MANUAL,
+    INTERPRETER_ID_ROW_ORDER,
     INTERPRETER_ID_UNSUPPORTED,
     PROVENANCE_RECONSTRUCTED,
     TimeAxisSampleRow,
 )
 from app.domain.timing import SamplingInformation, TimingInformation
+from app.domain.timing_capability import COORDINATE_BASIS_SAMPLE_INDEX, COORDINATE_BASIS_SECONDS, TIMING_REFERENCE_SAMPLE_INDEX
 from app.domain.working_overlay import ROLE_WAVEFORM
 from app.services.errors import (
     ConversionNotReadyError,
@@ -290,6 +293,52 @@ def _canonical_time_and_anchor(preview_rows, *, family: str) -> tuple[list[float
     return canonical, anchor
 
 
+#: Exactly representable integer range of a float64; a native index beyond it could not be preserved bit-for-bit.
+_MAX_EXACT_INDEX = float(2 ** 53)
+
+
+def _index_coordinates(
+    samples: list[TimeAxisSampleRow], *, row_order: bool,
+) -> tuple[list[float], dict[str, Any]]:
+    """D3-S2 (ER-D3 / D3-OD1): the native coordinate of an index-only recording and how it was obtained.
+
+    * Row order (explicit; no coordinate column): the position of each active row in the file, base 1 (1, 2, 3 ...).
+    * A file's own index column: its values EXACTLY as recorded -- the starting value, gaps and repeats are kept; nothing is renumbered,
+      sorted, interpolated or filled. A value that is missing, non-numeric, non-finite, beyond the exactly representable range, or that
+      steps BACKWARD cannot serve as a coordinate: the column is refused (readiness normally catches this first), never silently replaced --
+      the engineer chooses Row order explicitly.
+
+    Never a fabricated interval, rate or second. Returns `(coordinates, qualification)`; the qualification is recorded in the provenance."""
+    if row_order:
+        return [float(position) for position in range(1, len(samples) + 1)], {
+            "coordinate_source": "row_order", "coordinate_base": 1, "repeated_coordinates": 0, "uniform_steps": True,
+        }
+    coordinates: list[float] = []
+    for sample in samples:
+        raw = sample.values[0] if sample.values else None
+        value = _to_float(raw)
+        if value is None or not math.isfinite(value):
+            raise ConversionValidationError(
+                f"Row {sample.row_number}'s sample index could not be read as a finite number; choose Row order to use the file's row sequence instead."
+            )
+        if abs(value) > _MAX_EXACT_INDEX:
+            raise ConversionValidationError(
+                f"Row {sample.row_number}'s sample index is too large to be preserved exactly; choose Row order instead."
+            )
+        if coordinates and value < coordinates[-1]:
+            raise ConversionValidationError(
+                f"Row {sample.row_number}'s sample index goes backward ({value:g} after {coordinates[-1]:g}), so the column cannot be used as the coordinate; "
+                "choose Row order to use the file's row sequence instead."
+            )
+        coordinates.append(value)
+    steps = [b - a for a, b in zip(coordinates, coordinates[1:])]
+    return coordinates, {
+        "coordinate_source": "file_index_column", "coordinate_first_value": coordinates[0],
+        "repeated_coordinates": sum(1 for s in steps if s == 0.0),
+        "uniform_steps": all(s == steps[0] for s in steps) if steps else True,
+    }
+
+
 def _unique_channel_names(column_labels: list[str], waveform_column_indices: list[int]) -> dict[int, tuple[str, str]]:
     """One `(canonical_name, display_label)` pair per waveform column,
     in SOURCE column order (task section K -- callers must iterate
@@ -324,6 +373,7 @@ def convert_preparation_source(
     source_id: str,
     preparation_registry: PreparationSessionRegistry,
     workspace_registry: WorkspaceRegistry,
+    index_recordings_enabled: bool = False,
 ) -> SourceMetadata:
     """Convert one READY CSV/Excel preparation source into a canonical
     `DisturbanceRecord`, register it into `workspace_registry` exactly
@@ -356,7 +406,8 @@ def convert_preparation_source(
             "Sample Index, or Repeated Timestamp) before converting to Powerwave."
         )
 
-    if time_axis_summary.family == FAMILY_SAMPLE_INDEX and time_axis_summary.interval_seconds is None:
+    index_only = time_axis_summary.family == FAMILY_SAMPLE_INDEX and time_axis_summary.interval_seconds is None
+    if index_only and not index_recordings_enabled:  # D3-S2: closed by default -- the refusal below is exactly as it always was
         raise ConversionRequiresIntervalError(
             "A sampling interval or sampling rate is required before this sample-index dataset can be "
             "converted to Powerwave time in seconds. Return to Time Axis configuration and provide one."
@@ -420,14 +471,23 @@ def convert_preparation_source(
     # 3. Construct the canonical time axis -- reusing the CONFIRMED
     # interpreter's own build_preview_rows() over the FULL active
     # region (never a bounded sample, never a second reconstruction).
-    preview_rows = interpreter.build_preview_rows(
-        samples=time_axis_samples,
-        resolved_options=time_axis_summary.options,
-        resolved_unit=time_axis_summary.unit,
-        resolved_interval_seconds=time_axis_summary.interval_seconds,
-        limit=len(time_axis_samples),
-    )
-    canonical_time, absolute_anchor = _canonical_time_and_anchor(preview_rows, family=time_axis_summary.family)
+    coordinate_qualification: dict[str, Any] = {}
+    if index_only:
+        # D3-S2: a native index-only recording keeps its coordinates as recorded (or the row position, base 1). Nothing is converted to seconds.
+        canonical_time, coordinate_qualification = _index_coordinates(
+            time_axis_samples, row_order=time_axis_summary.interpreter_id == INTERPRETER_ID_ROW_ORDER,
+        )
+        preview_rows = []
+        absolute_anchor = None
+    else:
+        preview_rows = interpreter.build_preview_rows(
+            samples=time_axis_samples,
+            resolved_options=time_axis_summary.options,
+            resolved_unit=time_axis_summary.unit,
+            resolved_interval_seconds=time_axis_summary.interval_seconds,
+            limit=len(time_axis_samples),
+        )
+        canonical_time, absolute_anchor = _canonical_time_and_anchor(preview_rows, family=time_axis_summary.family)
 
     if len(canonical_time) != len(row_order):
         raise ConversionValidationError("Canonical time values did not align one-to-one with active waveform rows.")
@@ -482,7 +542,7 @@ def convert_preparation_source(
 
     # 5. Sampling metadata -- honest about irregularity (task sections M/N).
     deltas = [canonical_time[i + 1] - canonical_time[i] for i in range(len(canonical_time) - 1)]
-    positive_deltas = [d for d in deltas if d > 0]
+    positive_deltas = [d for d in deltas if d > 0] if not index_only else []
     is_uniform = True
     nominal_interval_seconds: float | None = None
     if positive_deltas:
@@ -490,10 +550,17 @@ def convert_preparation_source(
         tolerance = max(1e-9, nominal_interval_seconds * _UNIFORM_INTERVAL_RELATIVE_TOLERANCE)
         is_uniform = all(abs(d - nominal_interval_seconds) <= tolerance for d in deltas)
     nominal_rate_hz = (1.0 / nominal_interval_seconds) if nominal_interval_seconds else 0.0
-    sampling_info = SamplingInformation(
-        sampling_rates=[nominal_rate_hz], samples_per_rate=[len(row_order)],
-        nominal_frequency=None, is_uniform=is_uniform,
-    )
+    if index_only:
+        # No physical sampling rate exists: no rate list, never a fabricated 1 Hz or 0.0 sentinel (D3-S1 representation).
+        sampling_info = SamplingInformation(
+            sampling_rates=[], samples_per_rate=[], nominal_frequency=None,
+            is_uniform=bool(coordinate_qualification.get("uniform_steps", True)), rate_known=False,
+        )
+    else:
+        sampling_info = SamplingInformation(
+            sampling_rates=[nominal_rate_hz], samples_per_rate=[len(row_order)],
+            nominal_frequency=None, is_uniform=is_uniform,
+        )
 
     # 6. Timing metadata -- no fake dates, no fake trigger (task
     # sections F/G). Time of Day (FAMILY_PARTIAL) gets its OWN
@@ -508,7 +575,8 @@ def convert_preparation_source(
     # `None` here exactly as it always has for a non-absolute family --
     # no date is ever invented for a Time of Day source.
     timing_reference = (
-        "absolute" if time_axis_summary.family == FAMILY_ABSOLUTE
+        TIMING_REFERENCE_SAMPLE_INDEX if index_only
+        else "absolute" if time_axis_summary.family == FAMILY_ABSOLUTE
         else "time_of_day" if time_axis_summary.family == FAMILY_PARTIAL
         else "relative_elapsed"
     )
@@ -526,6 +594,7 @@ def convert_preparation_source(
         start_time=start_time, trigger_time=None,
         timezone=timezone_label, timing_reference=timing_reference, time_axis_unit=time_axis_summary.unit,
         time_of_day_reference_seconds=time_of_day_reference_seconds,
+        coordinate_basis=COORDINATE_BASIS_SAMPLE_INDEX if index_only else COORDINATE_BASIS_SECONDS,
     )
 
     # 7. Provenance/source metadata (task section O).
@@ -550,7 +619,8 @@ def convert_preparation_source(
         "excluded_row_count": sum(1 for (ws, _rn) in session.working_overlay.excluded_rows if ws == worksheet_index),
         "nominal_frequency_assumed": True,
     }
-    if time_axis_summary.family != FAMILY_ABSOLUTE and preview_rows[0].interpreted is not None and preview_rows[0].interpreted.endswith(" s"):
+    provenance.update(coordinate_qualification)
+    if preview_rows and time_axis_summary.family != FAMILY_ABSOLUTE and preview_rows[0].interpreted is not None and preview_rows[0].interpreted.endswith(" s"):
         provenance["source_time_offset_seconds"] = parse_native_time_value(
             preview_rows[0].interpreted, family=time_axis_summary.family,
         )

@@ -54,6 +54,7 @@ from app.domain.channel_classification import (
     CURRENT,
     VOLTAGE,
     WAVEFORM_FORM_MAGNITUDE,
+    WAVEFORM_FORM_RMS,
 )
 from app.domain.nominal_frequency import ORIGIN_ASSUMED_DEFAULT
 from app.domain.rms_prerequisites import (
@@ -148,6 +149,9 @@ class RmsDisplayFacts:
     frequency: FrequencyFacts
     #: A calculated channel stale against its recording's frequency; always False for a source channel.
     stale: bool = False
+    #: D3-S1/S2: False when the recording's coordinates have no physical time scale (a sample-index recording). A new RMS cannot be computed
+    #: then; a channel DECLARED to be RMS or magnitude keeps its own reason, which needs no time scale.
+    physical_time_scale: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +229,13 @@ def decide_rms_display_eligibility(
         qualifiers.append(QUALIFIER_NOMINAL_FREQUENCY_ASSUMED)
     if facts.stale:
         return stop(RmsDisplayReason.CALCULATED_CHANNEL_STALE)
+
+    if not facts.physical_time_scale:
+        if facts.declared_waveform_form == WAVEFORM_FORM_MAGNITUDE:
+            return stop(RmsDisplayReason.ALREADY_MAGNITUDE)
+        if facts.declared_waveform_form == WAVEFORM_FORM_RMS:
+            return stop(RmsDisplayReason.ALREADY_RMS)
+        return stop(RmsDisplayReason.NO_PHYSICAL_TIME_SCALE)
 
     time, values = load_samples()
     outcome = (steps or evaluate_steps)(facts.declared_waveform_form, time, values, facts.frequency.hz)
