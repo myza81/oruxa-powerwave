@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.domain.source_timezone import TimeBasis
+from app.domain.timing_capability import COORDINATE_BASIS_SECONDS
 
 
 @dataclass(slots=True)
@@ -67,6 +68,9 @@ class SamplingInformation:
     samples_per_cycle: float | None = None
     nominal_frequency: float | None = None
     is_uniform: bool = True
+    #: D3-S1 (ER-D3 / D3-OD2): False ONLY for a sample-index recording, whose sampling rate is genuinely unknown. Then `sampling_rates`
+    #: and `samples_per_rate` are EMPTY -- never a fabricated rate (no 1 Hz, no 0.0 sentinel). True for every recording that exists today.
+    rate_known: bool = True
 
 
 @dataclass(slots=True)
@@ -106,6 +110,9 @@ class TimingInformation:
     # Explicit UNKNOWN must never inherit the default naive-source timezone.
     # None preserves the established interpretation of existing providers.
     time_basis: TimeBasis | None = None
+    #: D3-S1 (ER-D3 / D3-OD2): what a value of `waveform_data["time"]` IS. `seconds` (default, every recording today) or `sample_index`
+    #: (a position in the recorded sequence, no physical time scale). See app.domain.timing_capability.
+    coordinate_basis: str = COORDINATE_BASIS_SECONDS
 
 
 @dataclass(slots=True)

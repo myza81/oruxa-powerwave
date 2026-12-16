@@ -54,6 +54,8 @@ from app.services.rms_series_cache import (
     RmsSeriesEntry,
     fingerprint_of,
 )
+from app.domain import timing_capability as tcap
+from app.services.timing_access import require_operation
 from app.services.workspace_registry import WorkspaceRegistry
 
 logger = logging.getLogger(__name__)
@@ -149,6 +151,7 @@ class RmsSeriesService:
         frequency = float(frequency_hz)
         with self._governor.rms_request():
             resolved = _resolve_input(ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry)
+            require_operation(resolved.coordinate_basis, tcap.OP_RMS)
             owner = owner_identity(workspace_id, ref, source_registry=source_registry, calc_registry=calc_registry)
             try:
                 fingerprint = fingerprint_of(resolved.time)

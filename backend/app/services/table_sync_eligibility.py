@@ -40,6 +40,7 @@ from app.config import TableSyncLimits
 from app.domain.source import ActiveSource
 from app.domain.time_grouping import (
     TIME_REFERENCE_ELAPSED_ONLY,
+    TIME_REFERENCE_INDEX_ONLY,
     TIME_REFERENCE_RECORDED_ABSOLUTE,
     TIME_REFERENCE_TIME_OF_DAY,
     TimeGroup,
@@ -92,6 +93,7 @@ _KIND_OF_GROUP = {
     TIME_REFERENCE_RECORDED_ABSOLUTE: TIME_KIND_ABSOLUTE,
     TIME_REFERENCE_TIME_OF_DAY: TIME_KIND_TIME_OF_DAY,
     TIME_REFERENCE_ELAPSED_ONLY: "elapsed",
+    TIME_REFERENCE_INDEX_ONLY: "elapsed",  # D3-S1: an independent singleton, never synchronisable (equal indices are not the same instant)
 }
 
 

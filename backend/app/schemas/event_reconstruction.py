@@ -37,7 +37,7 @@ class ReconstructionRecordOut(BaseModel):
     reason_message: str | None
     start_time_utc: datetime | None
     end_time_utc: datetime | None
-    duration_s: float
+    duration_s: float | None
     in_reconstruction: bool
     time_reference_provenance: str | None = None
 

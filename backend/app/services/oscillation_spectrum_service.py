@@ -64,6 +64,8 @@ from app.services.oscillation_representation_service import (
     UnsupportedRepresentationError,
     derive_analysis_representation,
 )
+from app.domain import timing_capability as tcap
+from app.services.timing_access import require_operation
 from app.services.workspace_registry import WorkspaceRegistry
 
 REPRESENTATION_NATIVE = "native"
@@ -160,6 +162,7 @@ def _analysis_series(
     active = source_registry.get(workspace_id, resolved.reference_source_id)
     if active is None:
         raise SourceNotFoundError(f"No source '{resolved.reference_source_id}' in workspace '{workspace_id}'.")
+    require_operation(resolved.coordinate_basis, tcap.OP_OSCILLATION)
     time = np.asarray(resolved.time, dtype=np.float64)
     source_rate = _median_rate(time)
 

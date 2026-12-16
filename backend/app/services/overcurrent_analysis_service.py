@@ -93,6 +93,8 @@ from app.services.overcurrent_recorded_input import (
     RecordedCurrentAuthority,
     evaluate_recorded_current_authority,
 )
+from app.domain import timing_capability as tcap
+from app.services.timing_access import seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 _REQUIREMENT_BY_PHASE = {
@@ -138,7 +140,7 @@ def _fetch_current_candidate(
             return None
         waveform_data = active.record.waveform_data
         return _CurrentCandidate(
-            channel_ref=channel_ref, time=waveform_data["time"].to_numpy(),
+            channel_ref=channel_ref, time=seconds_axis(active, tcap.OP_OVERCURRENT),
             values=waveform_data[channel_ref.channel_name].to_numpy(),
             unit=matching.unit, waveform_form=matching.waveform_form,
             start_epoch=_source_start_epoch(active), frequency=frequency_access.for_source(workspace_id, channel_ref.source_id),

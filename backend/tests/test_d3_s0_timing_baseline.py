@@ -6,14 +6,12 @@ Everything here passes on the UNCHANGED production code (`a964f1fe`) and must ke
   eligibility) -- D3-S1 is additive and default-identical, so none of these may move;
 * independent closed-form checks of the same numbers (the golden file alone would only prove stability, not correctness);
 * what the pure numerical functions do with an index axis (the reason the gates exist: they are NOT gated themselves);
-* a pinned inventory of every reader of the native time column and of the seconds-named metadata fields, so a new reader cannot appear unclassified.
+* (superseded by D3-S1, see the note at the end) a pinned inventory of every reader of the native time column.
 """
 
 from __future__ import annotations
 
-import ast
 import json
-import re
 from pathlib import Path
 
 import numpy as np
@@ -101,63 +99,6 @@ class TestWhyTheGatesExist:
         assert rms_sampling_dense_enough(index * 0.001, 50.0) is True
 
 
-_READ_COUNTS_PIN = {
-    "domain/disturbance_record.py": 5,
-    "domain/timestamp_ownership.py": 1,
-    "services/analysis_input_resolution_service.py": 1,
-    "services/calculated_channel_service.py": 1,
-    "services/calculated_timing_service.py": 2,
-    "services/compliance_alignment_service.py": 1,
-    "services/compliance_measurement_service.py": 1,
-    "services/compliance_series.py": 1,
-    "services/overcurrent_analysis_service.py": 1,
-    "services/phasor_analysis_service.py": 1,
-    "services/rms_display_service.py": 1,
-    "services/synchronization_service.py": 1,
-    "services/table_data_service.py": 4,
-    "services/table_export_service.py": 1,
-    "services/table_sync_eligibility.py": 1,
-    "services/table_sync_service.py": 2,
-    "services/table_time_service.py": 1,
-    "services/waveform_service.py": 5,
-}
-
-_METADATA_FIELD_READERS = {
-    "schemas/source.py",
-    "services/event_reconstruction_service.py",
-    "services/import_service.py",
-    "services/preparation_conversion_service.py",
-    "services/synchronization_service.py",
-    "services/table_sync_eligibility.py",
-}
-
-
-def _time_column_reads() -> dict[str, int]:
-    found: dict[str, int] = {}
-    for path in APP.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            literal = isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == "time"
-            getter = (
-                isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
-                and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "time"
-            )
-            if literal or getter:
-                key = path.relative_to(APP).as_posix()
-                found[key] = found.get(key, 0) + 1
-    return found
-
-
-class TestReaderInventory:
-    def test_every_reader_of_the_native_time_column_is_pinned(self):
-        assert _time_column_reads() == _READ_COUNTS_PIN
-
-    def test_every_reader_of_the_seconds_named_metadata_fields_is_pinned(self):
-        pattern = re.compile(r"\.(duration_seconds|elapsed_start_seconds|elapsed_end_seconds)\b")
-        found = set()
-        for path in APP.rglob("*.py"):
-            rel = path.relative_to(APP).as_posix()
-            if rel.startswith("providers/") or rel == "domain/disturbance_record.py":
-                continue
-            if pattern.search(path.read_text(encoding="utf-8")) and rel != "services/overcurrent_analysis_service.py":
-                found.add(rel)
-        assert found == _METADATA_FIELD_READERS
+# The reader inventory that was pinned here on the unchanged code ("every reader of the native time column", "every reader of the seconds-named
+# metadata fields") is deliberately SUPERSEDED by D3-S1: the seconds-semantic readers moved behind the shared accessor, so the pin moved with them
+# (test_d3_s1_timing_capability.py::TestReaderInventoryAfterTheGates). The golden vectors above are the parity contract and are unchanged.

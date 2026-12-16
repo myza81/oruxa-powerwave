@@ -46,6 +46,8 @@ from app.domain.source import ActiveSource
 from app.domain.timestamp_ownership import anchor
 from app.domain.time_reference import effective_timing_reference, source_timestamp_utc
 from app.services.table_calculated import AVAILABLE, CalculatedReadContext, resolve_calculated_column
+from app.domain import timing_capability as tcap
+from app.services.timing_access import require_operation_for
 from app.services.errors import (
     ChannelNotAnalogError,
     ChannelNotDigitalError,
@@ -261,6 +263,7 @@ def _profile_for(active: ActiveSource, base_ns: int, revision_key: tuple) -> Tab
 
 
 def build_time_info(active: ActiveSource) -> TableTimeInfo:
+    require_operation_for(active, tcap.OP_TABLE_TIME_AXIS)  # D3-S1: fail closed; an index display arrives with D3-S3
     kind, reason, epoch_s, frac_ns, tod_ns = _time_origin(active)
     base_ns = frac_ns if kind == TIME_KIND_ABSOLUTE else (tod_ns or 0) if kind == TIME_KIND_TIME_OF_DAY else 0
     metadata = active.metadata

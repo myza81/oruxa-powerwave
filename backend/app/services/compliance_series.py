@@ -48,6 +48,8 @@ from app.services.per_unit_service import voltage_channel_names_for_source
 from app.services.recorded_side_authority import RecordedAuthority
 from app.services.voltage_group_config_registry import VoltageGroupConfigRegistry
 from app.services.waveform_service import _analog_channel_engineering_type, _resolve_effective_per_unit
+from app.domain import timing_capability as tcap
+from app.services.timing_access import seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 
@@ -169,7 +171,7 @@ def _raw(ref: ChannelRef, *, workspace_id: str, reg: Registries):
         )
 
     return (
-        data["time"].to_numpy(), data[ref.channel_name].to_numpy(), unit, engineering_type, ref.source_id,
+        seconds_axis(active, tcap.OP_COMPLIANCE), data[ref.channel_name].to_numpy(), unit, engineering_type, ref.source_id,
         ref.channel_name, resolve,
     )
 

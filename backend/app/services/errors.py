@@ -1463,6 +1463,19 @@ class UnsupportedTableSignalError(ImportServiceError):
     code = "unsupported_table_signal"
 
 
+class TimingCapabilityRefusedError(ImportServiceError):
+    """D3-S1 (ER-D3 / D3-OD2): the shared timing-capability resolver refused an operation for this recording (for example an RMS, a rate or a
+    spectrum on a sample-index recording, whose coordinates have no physical time scale). `code` is the verdict's reason code
+    (`no_physical_time_scale`, `index_axis_not_supported_yet`, `unknown_coordinate_basis`); `operation` names what was refused."""
+
+    code = "no_physical_time_scale"
+
+    def __init__(self, verdict) -> None:
+        super().__init__(verdict.message or "This operation is not available for this recording's timing.")
+        self.code = verdict.reason_code or "no_physical_time_scale"
+        self.operation = verdict.operation
+
+
 class UnsupportedTimeAxisError(ImportServiceError):
     """The recording's native time axis cannot be carried exactly (non-finite, or beyond the exactly representable integer-nanosecond range)."""
 

@@ -61,6 +61,7 @@ from datetime import datetime, timedelta
 from app.domain.synchronization import alignment_offset_valid
 from app.domain.time_grouping import (
     TIME_REFERENCE_ELAPSED_ONLY,
+    TIME_REFERENCE_INDEX_ONLY,
     TIME_REFERENCE_RECORDED_ABSOLUTE,
     TIME_REFERENCE_TIME_OF_DAY,
     timestamp_placement_offset_s,
@@ -105,7 +106,7 @@ def reconstruction_eligibility(time_reference_type: str) -> ReconstructionEligib
         return ReconstructionEligibility(eligible=True)
     if time_reference_type == TIME_REFERENCE_TIME_OF_DAY:
         reason = REASON_TIME_OF_DAY_NOT_SUPPORTED
-    elif time_reference_type == TIME_REFERENCE_ELAPSED_ONLY:
+    elif time_reference_type in (TIME_REFERENCE_ELAPSED_ONLY, TIME_REFERENCE_INDEX_ONLY):
         reason = REASON_NO_ABSOLUTE_TIME_REFERENCE
     else:
         reason = REASON_UNKNOWN_TIME_REFERENCE

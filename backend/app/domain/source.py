@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.domain.source_timezone import TimeBasis
+from app.domain.timing_capability import COORDINATE_BASIS_SECONDS
 from app.domain.time_reference import TimeReferenceInterpretation
 
 from app.domain.channel_classification import UNDEFINED, WAVEFORM_FORM_UNKNOWN
@@ -104,9 +105,10 @@ class SourceMetadata:
     trigger_time: datetime | None
 
     sample_count: int
-    duration_seconds: float
-    elapsed_start_seconds: float
-    elapsed_end_seconds: float
+    #: Seconds-named fields are None for a sample-index recording (D3-S1): an index extent must never appear under a seconds name.
+    duration_seconds: float | None
+    elapsed_start_seconds: float | None
+    elapsed_end_seconds: float | None
     sampling_rates: tuple[float, ...]
     samples_per_rate: tuple[int, ...]
 
@@ -156,6 +158,8 @@ class SourceMetadata:
     time_basis: TimeBasis | None = None
     time_reference_interpretation: TimeReferenceInterpretation | None = None
     time_reference_revision: int = 0
+    #: D3-S1 (ER-D3 / D3-OD2): mirrors `TimingInformation.coordinate_basis` (default `seconds`: every existing recording).
+    coordinate_basis: str = COORDINATE_BASIS_SECONDS
 
 
 @dataclass(slots=True)

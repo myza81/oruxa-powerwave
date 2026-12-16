@@ -88,6 +88,8 @@ from app.services.errors import (
 )
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.synchronization_registry import SynchronizationRegistry
+from app.domain import timing_capability as tcap
+from app.services.timing_access import require_operation_for, seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 
@@ -103,7 +105,7 @@ def list_time_groups(*, workspace_id: str, source_registry: WorkspaceRegistry) -
     return derive_time_groups(sources, time_of_day_reference_seconds=time_of_day_reference_seconds)
 
 
-def _metadata_tuple(metadata: SourceMetadata) -> tuple[str, str, object, float, float]:
+def _metadata_tuple(metadata: SourceMetadata) -> tuple[str, str, object, float | None, float | None]:
     return (metadata.source_id, effective_timing_reference(metadata), source_timestamp_utc(metadata, "start_time"), metadata.elapsed_start_seconds, metadata.elapsed_end_seconds)
 
 
@@ -217,8 +219,11 @@ def set_source_alignment_offset(
     setting it to exactly `0` is accepted as a harmless no-op, never
     rejected, so a client does not need to special-case "skip the
     reference row" before calling this."""
-    if source_registry.get(workspace_id, source_id) is None:
+    active = source_registry.get(workspace_id, source_id)
+    if active is None:
         raise SourceNotFoundError(f"No source '{source_id}' in workspace '{workspace_id}'.")
+    if alignment_offset_s != 0.0:
+        require_operation_for(active, tcap.OP_ALIGNMENT_OFFSET)  # D3-S1: an offset in seconds needs a physical time scale (0 stays a no-op)
     if not alignment_offset_valid(alignment_offset_s):
         raise InvalidAlignmentOffsetError("alignment_offset_s must be a finite number of seconds.")
     group_by_source_id, metadata_by_id = _group_lookup(workspace_id=workspace_id, source_registry=source_registry)
@@ -358,6 +363,9 @@ def set_t0(
     alignment offset into t0"). Setting a NEW t0 while one already
     exists for this group is a plain create-or-replace, matching every
     other PUT in this codebase."""
+    active = source_registry.get(workspace_id, source_id)
+    if active is not None:
+        require_operation_for(active, tcap.OP_ALIGNMENT_OFFSET)  # D3-S1: t0 is a time in seconds
     if not alignment_offset_valid(t0_workspace_time):
         raise InvalidT0Error("t0_workspace_time must be a finite number of seconds.")
     time_group_id = _resolve_time_group_key(workspace_id=workspace_id, source_id=source_id, source_registry=source_registry)
@@ -522,7 +530,7 @@ def detect_event_candidate(
         raise ChannelNotFoundError(f"No channel named '{channel_name}' on this source.")
 
     waveform_data = active.record.waveform_data
-    time_full = waveform_data["time"].to_numpy()
+    time_full = seconds_axis(active, tcap.OP_EVENT_DETECTION)
     values_full = waveform_data[channel_name].to_numpy()
 
     lo = 0 if search_start_time is None else int(np.searchsorted(time_full, search_start_time, side="left"))

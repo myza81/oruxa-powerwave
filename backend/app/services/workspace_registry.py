@@ -52,6 +52,15 @@ from app.domain.timestamp_ownership import freeze_frame_time
 from app.domain.time_reference import TimeReferenceInterpretation, validate_interpretation
 
 
+def _require_consistent_coordinate_basis(source: ActiveSource) -> None:
+    """D3-S1: the metadata the capability checks read and the record whose samples are read must agree on what `time` IS (a mismatch
+    would let an index axis pass a seconds check). Defensive about the minimal stand-ins some tests register."""
+    metadata_basis = getattr(getattr(source, "metadata", None), "coordinate_basis", None)
+    record_basis = getattr(getattr(getattr(source, "record", None), "timing_info", None), "coordinate_basis", None)
+    if metadata_basis is not None and record_basis is not None and metadata_basis != record_basis:
+        raise ValueError(f"coordinate_basis mismatch: metadata {metadata_basis!r}, record {record_basis!r}")
+
+
 class WorkspaceRegistry:
     """Thread-safe, in-memory store of ActiveSource keyed by (workspace_id, source_id).
 
@@ -82,6 +91,7 @@ class WorkspaceRegistry:
         # here, before the source becomes visible, so the identity caches (S3 axis profile, S8 timing proof) can trust it. Zero copy; the importer has
         # finished with the frame by now. Outside the lock (the lock guards the dict only). See app.domain.timestamp_ownership for what this protects.
         freeze_frame_time(getattr(getattr(source, "record", None), "waveform_data", None))
+        _require_consistent_coordinate_basis(source)
         with self._lock:
             self._sources[(source.metadata.workspace_id, source.metadata.source_id)] = source
 

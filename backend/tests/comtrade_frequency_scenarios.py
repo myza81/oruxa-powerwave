@@ -236,6 +236,14 @@ def _json_safe(value):
     return value
 
 
+def _historical_repr(value) -> str:
+    """`repr` as the frozen baseline saw it. D3-S1 (ER-D3) added two fields that are ADDITIVE and DEFAULT-VALUED for every recording that
+    exists (`rate_known=True`, `coordinate_basis='seconds'`); their default rendering is removed so the historical fingerprint still
+    applies. A NON-default value stays in the text and changes the fingerprint, so a COMTRADE record can never silently carry one. The
+    baseline file is not regenerated."""
+    return repr(value).replace(", rate_known=True", "").replace(", coordinate_basis='seconds'", "")
+
+
 def record_fingerprint(record, cfg_path: Path) -> str:
     """SHA-256 over every observable part of the parsed record except the (temporary) source path."""
     digest = hashlib.sha256()
@@ -245,8 +253,8 @@ def record_fingerprint(record, cfg_path: Path) -> str:
         digest.update(np.ascontiguousarray(data[column].to_numpy()).tobytes())
     digest.update(_normalise_text(repr(record.analog_channels), cfg_path).encode())
     digest.update(_normalise_text(repr(record.digital_channels), cfg_path).encode())
-    digest.update(_normalise_text(repr(record.sampling_info), cfg_path).encode())
-    digest.update(_normalise_text(repr(record.timing_info), cfg_path).encode())
+    digest.update(_normalise_text(_historical_repr(record.sampling_info), cfg_path).encode())
+    digest.update(_normalise_text(_historical_repr(record.timing_info), cfg_path).encode())
     digest.update(_normalise_text(repr(record.metadata), cfg_path).encode())
     return digest.hexdigest()
 

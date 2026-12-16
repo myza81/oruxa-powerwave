@@ -122,6 +122,8 @@ from app.services.measurement_group_registry import MeasurementGroupRegistry
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.measurement_group_view_service import build_group_view
 from app.services.voltage_group_config_registry import VoltageGroupConfigRegistry
+from app.domain import timing_capability as tcap
+from app.services.timing_access import seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 #: Canonical role display names ("Va", "Vab") -- the stable API values of
@@ -302,7 +304,7 @@ def _classify_input_type(
     if not frequency.usable:
         return None
     waveform_data = active.record.waveform_data
-    time = waveform_data["time"].to_numpy()
+    time = seconds_axis(active, tcap.OP_COMPLIANCE)
     values = waveform_data[channel_ref.channel_name].to_numpy()
     detector_result = classify_waveform_form(time, values, frequency.hz)
     if detector_result == LIKELY_INSTANTANEOUS:

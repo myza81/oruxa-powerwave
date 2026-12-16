@@ -35,6 +35,8 @@ from app.services.errors import (
     MeasurementGroupNotFoundError,
 )
 from app.services.measurement_group_registry import MeasurementGroupRegistry
+from app.domain import timing_capability as tcap
+from app.services.timing_access import seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 
@@ -118,7 +120,7 @@ def set_alignment(
         raise InvalidComplianceAlignmentError("The measurement's recording is no longer loaded.")
     if snap:
         try:
-            origin = snap_to_sample(active.record.waveform_data["time"].to_numpy(), origin)
+            origin = snap_to_sample(seconds_axis(active, tcap.OP_COMPLIANCE), origin)
         except ValueError as exc:
             raise InvalidComplianceAlignmentError(str(exc)) from exc
     alignment = ComplianceAlignment(

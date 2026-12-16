@@ -100,6 +100,9 @@ class _RecordTiming:
     extent_end_s: float
     sources: list[_SourceTiming]
     time_reference_provenance: str | None = None
+    #: False only for a sample-index recording (D3-S1): it has no seconds extent, is never eligible, and reports no duration. The
+    #: extents above are then unused placeholders and are never exposed.
+    seconds_extent: bool = True
 
 
 def _record_timings(*, workspace_id: str, source_registry: WorkspaceRegistry) -> list[_RecordTiming]:
@@ -124,9 +127,11 @@ def _record_timings(*, workspace_id: str, source_registry: WorkspaceRegistry) ->
                 )
             else:
                 origin_start = canonical_start
+        seconds_extent = metadata.elapsed_start_seconds is not None and metadata.elapsed_end_seconds is not None
         source = _SourceTiming(
             source_id=metadata.source_id, within_record_offset_s=0.0,
-            elapsed_start_s=metadata.elapsed_start_seconds, elapsed_end_s=metadata.elapsed_end_seconds,
+            elapsed_start_s=metadata.elapsed_start_seconds if seconds_extent else 0.0,
+            elapsed_end_s=metadata.elapsed_end_seconds if seconds_extent else 0.0,
         )
         timings.append(
             _RecordTiming(
@@ -136,6 +141,7 @@ def _record_timings(*, workspace_id: str, source_registry: WorkspaceRegistry) ->
                 time_reference_type=time_reference_type,
                 eligibility=eligibility,
                 origin_start=origin_start,
+                seconds_extent=seconds_extent,
                 extent_start_s=source.elapsed_start_s + source.within_record_offset_s,
                 extent_end_s=source.elapsed_end_s + source.within_record_offset_s,
                 sources=[source],
@@ -169,7 +175,7 @@ class RecordEligibilityView:
     reason_message: str | None
     start_time_utc: datetime | None
     end_time_utc: datetime | None
-    duration_s: float
+    duration_s: float | None
     in_reconstruction: bool
     time_reference_provenance: str | None = None
 
@@ -414,7 +420,7 @@ def list_reconstruction_records(
                 reason_message=timing.eligibility.reason_message,
                 start_time_utc=_utc(timing.origin_start, timing.extent_start_s) if absolute else None,
                 end_time_utc=_utc(timing.origin_start, timing.extent_end_s) if absolute else None,
-                duration_s=timing.extent_end_s - timing.extent_start_s,
+                duration_s=(timing.extent_end_s - timing.extent_start_s) if timing.seconds_extent else None,
                 in_reconstruction=timing.record_id in member_ids,
                 time_reference_provenance=timing.time_reference_provenance,
             )

@@ -604,6 +604,7 @@ def convert_preparation_source(
         duration_seconds=record.duration_seconds(),
         elapsed_start_seconds=record.elapsed_start_seconds(),
         elapsed_end_seconds=record.elapsed_end_seconds(),
+        coordinate_basis=timing_info.coordinate_basis,
         sampling_rates=tuple(sampling_info.sampling_rates),
         samples_per_rate=tuple(sampling_info.samples_per_rate),
         analog_channels=[

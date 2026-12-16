@@ -141,6 +141,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from app.domain.source_timezone import interpret_naive
+from app.domain.timing_capability import TIMING_REFERENCE_SAMPLE_INDEX
 
 
 def normalize_absolute_datetime(value: datetime) -> datetime:
@@ -159,6 +160,10 @@ def normalize_absolute_datetime(value: datetime) -> datetime:
 
 TIME_REFERENCE_RECORDED_ABSOLUTE = "recorded_absolute"
 TIME_REFERENCE_ELAPSED_ONLY = "elapsed_only"
+#: D3-S1 (ER-D3 / D3-OD2): a recording positioned by sample index (`timing_reference == "sample_index"`, no physical time scale). Its own
+#: bucket so it is never labelled as elapsed SECONDS; it is an independent singleton group exactly like elapsed-only (DEC-221 P-5): equal
+#: index values are never the same instant.
+TIME_REFERENCE_INDEX_ONLY = "index_only"
 #: Time of Day (CSV/Excel ingestion, additive) -- a source whose own
 #: time axis is genuine clock time with NO date component
 #: (`app.domain.timing.TimingInformation.timing_reference ==
@@ -219,6 +224,8 @@ def time_reference_type_for_source(timing_reference: str) -> str:
         return TIME_REFERENCE_RECORDED_ABSOLUTE
     if timing_reference == "time_of_day":
         return TIME_REFERENCE_TIME_OF_DAY
+    if timing_reference == TIMING_REFERENCE_SAMPLE_INDEX:
+        return TIME_REFERENCE_INDEX_ONLY
     return TIME_REFERENCE_ELAPSED_ONLY
 
 
@@ -311,7 +318,7 @@ def _connected_components(nodes: list[str], edges: set[tuple[str, str]]) -> list
 
 
 def derive_time_groups(
-    sources: list[tuple[str, str, datetime | None, float, float]],
+    sources: list[tuple[str, str, datetime | None, float | None, float | None]],
     *,
     time_of_day_reference_seconds: dict[str, float] | None = None,
 ) -> list[TimeGroup]:
@@ -350,10 +357,13 @@ def derive_time_groups(
     absolute: list[_AbsoluteSource] = []
     time_of_day: list[_TimeOfDaySource] = []
     elapsed_only_ids: list[str] = []
+    index_only_ids: list[str] = []
 
     for source_id, timing_reference, start_time, elapsed_start_seconds, elapsed_end_seconds in sources:
         reference_type = time_reference_type_for_source(timing_reference)
-        if reference_type == TIME_REFERENCE_RECORDED_ABSOLUTE and start_time is not None:
+        if reference_type == TIME_REFERENCE_INDEX_ONLY:
+            index_only_ids.append(source_id)  # its extents are positions, never read as seconds
+        elif reference_type == TIME_REFERENCE_RECORDED_ABSOLUTE and start_time is not None:
             # Slice 11 fix: normalize BEFORE any interval arithmetic/
             # comparison -- see this module's own docstring.
             start_time = normalize_absolute_datetime(start_time)
@@ -442,6 +452,17 @@ def derive_time_groups(
             TimeGroup(
                 group_id=source_id,
                 time_reference_type=TIME_REFERENCE_ELAPSED_ONLY,
+                origin_source_id=source_id,
+                source_ids=[source_id],
+                note=None,
+            )
+        )
+
+    for source_id in index_only_ids:
+        groups.append(
+            TimeGroup(
+                group_id=source_id,
+                time_reference_type=TIME_REFERENCE_INDEX_ONLY,
                 origin_source_id=source_id,
                 source_ids=[source_id],
                 note=None,

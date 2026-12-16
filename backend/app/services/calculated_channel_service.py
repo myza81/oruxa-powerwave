@@ -209,6 +209,9 @@ from app.services.waveform_service import (
     _peak_in_range,
     _resolve_analog_channel,
 )
+from app.domain import timing_capability as tcap
+from app.domain.timing_capability import COORDINATE_BASIS_SECONDS
+from app.services.timing_access import require_operation
 from app.services.workspace_registry import WorkspaceRegistry
 
 
@@ -600,6 +603,9 @@ class _ResolvedInput:
     # `None` for a real source channel.
     voltage_representation: str | None = None
     phase_member: str | None = None
+    # D3-S1 (ER-D3 / D3-OD2): the input's coordinate basis -- a source channel's own, or (for a calculated input) its reference source's.
+    # RMS and ROCOF read `time` as seconds, so they require a physical time scale (app.domain.timing_capability).
+    coordinate_basis: str = COORDINATE_BASIS_SECONDS
 
 
 def _source_start_epoch(active: ActiveSource) -> float | None:
@@ -642,6 +648,7 @@ def _resolve_input(
             time=time, values=values, unit=unit,
             reference_source_id=ref.source_id, start_epoch=_source_start_epoch(active),
             engineering_type=engineering_type, waveform_form=waveform_form,
+            coordinate_basis=active.metadata.coordinate_basis,
         )
 
     calc = get_calculated_result(workspace_id, ref.calculated_channel_id, source_registry=source_registry, calc_registry=calc_registry)
@@ -671,6 +678,7 @@ def _resolve_input(
         waveform_form=calc.waveform_form,
         voltage_representation=calc.voltage_representation,
         phase_member=calc.phase_member,
+        coordinate_basis=reference_source.metadata.coordinate_basis if reference_source is not None else COORDINATE_BASIS_SECONDS,
     )
 
 
@@ -785,6 +793,7 @@ def check_rms_eligibility(
     resolved = _resolve_input(
         input_ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry
     )
+    require_operation(resolved.coordinate_basis, tcap.OP_RMS)
 
     # The classification itself (declared form first, detector second) is shared with every RMS consumer
     # (app.domain.rms_prerequisites). The policy below -- statuses, wording, `override_required` -- is this
@@ -1124,6 +1133,11 @@ def create_calculated_channel(
         _resolve_input(ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry)
         for ref in inputs
     ]
+
+    # D3-S1: a rate or a window in seconds is mathematically undefined on a sample-index coordinate. Sample-wise arithmetic and power are not gated.
+    if operation in (OP_RMS, OP_ROCOF):
+        for item in resolved:
+            require_operation(item.coordinate_basis, tcap.OP_RMS if operation == OP_RMS else tcap.OP_FREQUENCY_ROCOF)
 
     first = resolved[0]
     for other in resolved[1:]:

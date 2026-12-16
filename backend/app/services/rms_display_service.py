@@ -56,6 +56,8 @@ from app.services.nominal_frequency_access import NominalFrequencyAccess, Source
 from app.services.rms_governor import within_capacity
 from app.services.rms_series_cache import fingerprint_of
 from app.services.rms_series_service import KIND_CALCULATED, KIND_SOURCE, RmsDisplayRuntime
+from app.domain import timing_capability as tcap
+from app.domain.timing_capability import TimingFacts, evaluate_operation
 from app.services.workspace_registry import WorkspaceRegistry
 
 _ANGLE_QUANTITIES = frozenset({ENGINEERING_QUANTITY_VOLTAGE_ANGLE, ENGINEERING_QUANTITY_CURRENT_ANGLE})
@@ -122,6 +124,8 @@ def _evaluate_source(
     summary = None if active is None else next((ch for ch in active.metadata.analog_channels if ch.name == ref.channel_name), None)
     if active is None or summary is None:
         return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.CHANNEL_NOT_FOUND), None)
+    if not evaluate_operation(TimingFacts(active.metadata.coordinate_basis), tcap.OP_RMS).allowed:
+        return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.NO_PHYSICAL_TIME_SCALE), None)  # D3-S1
     frequency = frequency_access.for_source(workspace_id, ref.source_id)
     facts = RmsDisplayFacts(
         engineering_type=summary.engineering_type, engineering_quantity_is_angle=summary.engineering_quantity in _ANGLE_QUANTITIES,
@@ -144,6 +148,9 @@ def _evaluate_calculated(
     channel = calc_registry.get(workspace_id, ref.calculated_channel_id)
     if channel is None:
         return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.CHANNEL_NOT_FOUND), None)
+    grounding = source_registry.get(workspace_id, channel.reference_source_id)
+    if grounding is not None and not evaluate_operation(TimingFacts(grounding.metadata.coordinate_basis), tcap.OP_RMS).allowed:
+        return RmsDisplayChannelResult(ref, unresolved(RmsDisplayReason.NO_PHYSICAL_TIME_SCALE), None)  # D3-S1
     frequency = frequency_access.for_source(workspace_id, channel.reference_source_id)
     try:
         get_calculated_result(workspace_id, ref.calculated_channel_id, source_registry=source_registry, calc_registry=calc_registry)

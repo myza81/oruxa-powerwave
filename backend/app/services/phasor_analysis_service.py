@@ -128,6 +128,8 @@ from app.services.calculated_channel_staleness import (
 from app.services.calculated_timing_service import get_calculated_result
 from app.services.engineering_context_registry import EngineeringContextRegistry
 from app.services.nominal_frequency_access import NominalFrequencyAccess, SourceFrequency
+from app.domain import timing_capability as tcap
+from app.services.timing_access import seconds_axis
 from app.services.workspace_registry import WorkspaceRegistry
 
 
@@ -220,7 +222,7 @@ def _fetch_role_candidate(
         waveform_data = active.record.waveform_data
         return _RoleCandidate(
             role_key=role_key, channel_ref=channel_ref,
-            time=waveform_data["time"].to_numpy(), values=waveform_data[channel_ref.channel_name].to_numpy(),
+            time=seconds_axis(active, tcap.OP_PHASOR), values=waveform_data[channel_ref.channel_name].to_numpy(),
             unit=matching.unit, waveform_form=matching.waveform_form,
             start_epoch=_source_start_epoch(active), frequency=frequency_access.for_source(workspace_id, channel_ref.source_id),
             reference_source_id=channel_ref.source_id,

@@ -53,6 +53,8 @@ from app.services.calculated_channel_service import (
 )
 from app.services.calculated_channel_staleness import assert_inputs_not_stale
 from app.services.errors import ImportServiceError, SourceNotFoundError
+from app.domain import timing_capability as tcap
+from app.services.timing_access import require_operation
 from app.services.workspace_registry import WorkspaceRegistry
 
 STATUS_READY = "ready"
@@ -121,6 +123,7 @@ def derive_analysis_representation(
     resolved = _resolve_input(
         input_ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry
     )
+    require_operation(resolved.coordinate_basis, tcap.OP_OSCILLATION)
     timing_source_id = _timing_source_id(input_ref, workspace_id, calc_registry)
     if source_registry.get(workspace_id, timing_source_id) is None:
         raise SourceNotFoundError(f"No source '{resolved.reference_source_id}' in workspace '{workspace_id}'.")

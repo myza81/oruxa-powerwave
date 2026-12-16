@@ -55,3 +55,38 @@ def seconds_source(
         digital_channels=[],
     )
     return ActiveSource(metadata=metadata, record=record)
+
+
+def index_source(
+    source_id: str,
+    coordinates: np.ndarray,
+    channels: dict[str, np.ndarray],
+    *,
+    nominal_frequency: float = 50.0,
+    engineering_type: str = "Current",
+    unit: str = "A",
+    workspace_id: str = WS,
+) -> ActiveSource:
+    """A recording positioned by SAMPLE INDEX (D3-S1 model only; ingestion creates none yet): `time` holds native index positions, there is no
+    physical time scale, no sampling rate, no interval and no absolute anchor, and every seconds-named metadata field is None."""
+    from app.domain.timing_capability import COORDINATE_BASIS_SAMPLE_INDEX, TIMING_REFERENCE_SAMPLE_INDEX
+
+    record = DisturbanceRecord(
+        metadata=RecordingMetadata(station_name="S", recorder_name="R", source_file="s.csv", provider_type="CSV", nominal_frequency=nominal_frequency),
+        waveform_data=pd.DataFrame({"time": coordinates, **channels}),
+        analog_channels=[], digital_channels=[],
+        sampling_info=SamplingInformation(sampling_rates=[], samples_per_rate=[], rate_known=False),
+        timing_info=TimingInformation(
+            start_time=None, trigger_time=None, timing_reference=TIMING_REFERENCE_SAMPLE_INDEX, coordinate_basis=COORDINATE_BASIS_SAMPLE_INDEX,
+        ),
+    )
+    metadata = SourceMetadata(
+        source_id=source_id, workspace_id=workspace_id, provider_type="CSV", original_filenames=("s.csv",),
+        created_at=START, station_name="S", recorder_name="R", nominal_frequency=nominal_frequency,
+        timing_reference=TIMING_REFERENCE_SAMPLE_INDEX, start_time=None, trigger_time=None, sample_count=len(coordinates),
+        duration_seconds=None, elapsed_start_seconds=None, elapsed_end_seconds=None,
+        sampling_rates=(), samples_per_rate=(),
+        analog_channels=[AnalogChannelSummary(name=n, index=i, unit=unit, engineering_type=engineering_type) for i, n in enumerate(channels)],
+        digital_channels=[], coordinate_basis=COORDINATE_BASIS_SAMPLE_INDEX,
+    )
+    return ActiveSource(metadata=metadata, record=record)
