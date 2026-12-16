@@ -29857,6 +29857,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwSourceChannelsFailed.delete(sourceId);
             wwRdCalibrationRefresh(sourceId);
             wwRdIndexRefresh(sourceId);
+            if (wwTimingIsSampleIndex(data.timebase && data.timebase.timing_reference)) {       // D3-S3: re-offer what may have been published before this was known
+                wwAnalysisRefilterContexts();
+                wwComplianceRefilterGroups();
+            }
             // Phase 5A-UAT3 (DEC-047 clarification): the SAME cache this
             // source's complete analog-channel inventory step
             // selectSource() always ran -- now runs for every uploaded
@@ -31903,8 +31907,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // seconds. `timing_reference === "sample_index"` is the backend's own, validated signal (the record validator and the workspace registry
         // keep it equivalent to coordinate_basis "sample_index"; an index recording has no clock, so a time-reference interpretation can never
         // turn it into "absolute"). This is the ONE place the frontend compares it: everything else asks wwSourceIsSampleIndex()/
-        // wwGroupIsSampleIndex(). It is used ONLY for presentation (axis title, tick/hover/cursor text, extents, duration and rate fields);
-        // what an operation may do is decided by the backend's own verdicts, never by this predicate.
+        // wwGroupIsSampleIndex(). It drives the presentation (axis title, tick/hover/cursor text, extents, duration and rate fields) and a few
+        // early pre-filters (Analysis, Compliance, RMS and ROCOF creation, t=0). Each pre-filter mirrors ONE rule of the backend -- the operation needs a
+        // physical time scale -- and every operation it covers is one the backend refuses on its own with that same reason; the label "index" never
+        // restricts anything else, and what an operation may do is still decided by the backend's verdicts.
         function wwTimingIsSampleIndex(timingReference) {
             return timingReference === "sample_index";
         }
@@ -32996,7 +33002,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             let meta;
             if (bounds && wwGroupIsSampleIndex(groupId)) {
                 // D3-S3: the index range, never a duration
-                meta = "Sample index · " + wwFormatIndexValue(bounds.start, 3) + "–" + wwFormatIndexValue(bounds.end, 3) + " · " + sourceCount + " " + sourceWord;
+                meta = "Sample index · " + wwFormatIndexValue(bounds.start) + "–" + wwFormatIndexValue(bounds.end) + " · " + sourceCount + " " + sourceWord;
             } else if (originMs !== null && bounds) {
                 const absStartMs = originMs + bounds.start * 1000;
                 const absEndMs = originMs + bounds.end * 1000;
@@ -48998,7 +49004,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const rangeLabelEl = rowEl.querySelector(".ww-tg-slider-label-range");
             if (rangeLabelEl) {
                 rangeLabelEl.textContent = wwGroupIsSampleIndex(groupId)
-                    ? "Full: " + wwFormatIndexValue(bounds.start, 3) + "–" + wwFormatIndexValue(bounds.end, 3) + " · Visible: " + wwFormatIndexValue(start, 3) + "–" + wwFormatIndexValue(end, 3)
+                    ? "Full: " + wwFormatIndexValue(bounds.start) + "–" + wwFormatIndexValue(bounds.end) + " · Visible: " + wwFormatIndexValue(start, 3) + "–" + wwFormatIndexValue(end, 3)
                     : "Full: " + wwFormatCursorDuration(span) + " · Visible: " + wwFormatCursorDuration(end - start);
             }
         }
@@ -53102,7 +53108,15 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return members.length > 0 && members.every((member) => member.channel_ref && wwSourceIsSampleIndex(member.channel_ref.source_id));
         }
 
+        // The timing of a source can arrive after the contexts were published; only an index recording matters, so only it triggers this.
+        function wwAnalysisRefilterContexts() {
+            const raw = wwAnalysisContextState.rawContexts;
+            if (!raw || raw.filter((context) => !wwAnalysisContextIsIndexOnly(context)).length === wwAnalysisContextState.contexts.length) return;
+            wwAnalysisPublishContexts(raw);
+        }
+
         function wwAnalysisPublishContexts(contexts) {
+            wwAnalysisContextState.rawContexts = contexts;
             const offered = contexts.filter((context) => !wwAnalysisContextIsIndexOnly(context));
             const note = document.getElementById("wwAnalysisIndexNote");
             if (note) note.hidden = offered.length === contexts.length;
@@ -58898,16 +58912,28 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // wwAnalysisDiscoverUncoveredSources() above -- not the primary
         // discovery path any more; Compliance's own readiness must never
         // depend on this function running.
+        // D3-S3: compliance needs a time scale; the groups of a recording without one are left out, with one plain line saying so.
+        function wwComplianceApplyGroups(groups) {
+            wwComplianceState.rawGroups = groups;
+            const offered = groups.filter((group) => !wwSourceIsSampleIndex(group.source_id));
+            const note = document.getElementById("wwComplianceIndexNote");
+            if (note) note.hidden = offered.length === groups.length;
+            wwComplianceState.groups = offered;
+        }
+
+        function wwComplianceRefilterGroups() {
+            const raw = wwComplianceState.rawGroups;
+            if (!raw || raw.filter((group) => !wwSourceIsSampleIndex(group.source_id)).length === wwComplianceState.groups.length) return;
+            wwComplianceApplyGroups(raw);
+            wwComplianceRenderGroupOptions();
+        }
+
         async function wwComplianceLoadGroups() {
             await wwComplianceBootstrapGroupsIfNeeded();
             wwComplianceFetchJson(
                 apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/compliance/voltage/measurement-groups"
             ).then((groups) => {
-                // D3-S3: compliance needs a time scale; the groups of a recording without one are left out, with one plain line saying so
-                const offered = groups.filter((group) => !wwSourceIsSampleIndex(group.source_id));
-                const note = document.getElementById("wwComplianceIndexNote");
-                if (note) note.hidden = offered.length === groups.length;
-                wwComplianceState.groups = offered;
+                wwComplianceApplyGroups(groups);
                 wwComplianceState.groupsLoaded = true;
                 wwComplianceRenderGroupOptions();
             }, () => {
