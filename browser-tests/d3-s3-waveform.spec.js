@@ -94,7 +94,7 @@ test.describe("own index column, with a gap and a repeated value", () => {
     await expect(page.locator("#viewWaveform")).toContainText(`Sample index · ${FIRST}–${LAST} · 1 source`);
     const hover = await page.evaluate(() => ww.panels[0].chartEl.data[0].hovertemplate);
     expect(hover).toContain("%{x:.6~f}");
-    expect(hover).not.toMatch(/%\{x:\.6f\}s/);
+    expect(hover).not.toContain("%{x:.6f}s");
     // ticks are plain numbers
     const ticks = await page.locator("#viewWaveform .ww-tg-ruler .xtick text").allTextContents();
     expect(ticks.length).toBeGreaterThan(2);
