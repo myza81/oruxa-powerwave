@@ -160,6 +160,10 @@ class SourceMetadata:
     time_reference_revision: int = 0
     #: D3-S1 (ER-D3 / D3-OD2): mirrors `TimingInformation.coordinate_basis` (default `seconds`: every existing recording).
     coordinate_basis: str = COORDINATE_BASIS_SECONDS
+    #: D3-S3: first/last native coordinate of a sample-index recording, for presentation only (None for a seconds recording, whose extent is
+    #: `elapsed_start_seconds`/`elapsed_end_seconds`). A position, never seconds.
+    coordinate_start: float | None = None
+    coordinate_end: float | None = None
 
 
 @dataclass(slots=True)

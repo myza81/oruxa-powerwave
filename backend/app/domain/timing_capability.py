@@ -67,20 +67,20 @@ class _Rule:
 
 
 _RULES: dict[str, _Rule] = {
-    OP_NATIVE_SAMPLE_ACCESS: _Rule(False, label="reading native samples"),
-    OP_COORDINATE_DELTA: _Rule(False, label="a coordinate difference in native units"),
-    OP_SAME_RECORDING_ARITHMETIC: _Rule(False, label="sample-wise arithmetic within one recording"),
-    OP_TIME_DELTA: _Rule(True, label="a time difference in seconds"),
-    OP_RMS: _Rule(True, label="an RMS over a window of one nominal cycle"),
-    OP_FREQUENCY_ROCOF: _Rule(True, label="a rate of change of frequency"),
-    OP_PHASOR: _Rule(True, label="a phasor estimate"),
-    OP_OVERCURRENT: _Rule(True, label="an overcurrent analysis"),
-    OP_IMPEDANCE_DISTANCE: _Rule(True, label="an impedance or distance analysis"),
-    OP_OSCILLATION: _Rule(True, label="an oscillation spectrum"),
-    OP_EVENT_DETECTION: _Rule(True, label="event detection"),
-    OP_COMPLIANCE: _Rule(True, label="a compliance measurement"),
-    OP_ALIGNMENT_OFFSET: _Rule(True, label="an alignment offset or t0 in seconds"),
-    OP_TABLE_TIME_AXIS: _Rule(False, interim_reason=REASON_INDEX_AXIS_NOT_SUPPORTED_YET, label="a time-addressed table"),
+    OP_NATIVE_SAMPLE_ACCESS: _Rule(False, label="Reading samples"),
+    OP_COORDINATE_DELTA: _Rule(False, label="A difference of positions"),
+    OP_SAME_RECORDING_ARITHMETIC: _Rule(False, label="Arithmetic within one recording"),
+    OP_TIME_DELTA: _Rule(True, label="A time difference"),
+    OP_RMS: _Rule(True, label="RMS"),
+    OP_FREQUENCY_ROCOF: _Rule(True, label="Rate of change of frequency"),
+    OP_PHASOR: _Rule(True, label="Phasor analysis"),
+    OP_OVERCURRENT: _Rule(True, label="Overcurrent analysis"),
+    OP_IMPEDANCE_DISTANCE: _Rule(True, label="Impedance and distance analysis"),
+    OP_OSCILLATION: _Rule(True, label="Oscillation analysis"),
+    OP_EVENT_DETECTION: _Rule(True, label="Event detection"),
+    OP_COMPLIANCE: _Rule(True, label="Compliance measurement"),
+    OP_ALIGNMENT_OFFSET: _Rule(True, label="Time offset and t=0"),
+    OP_TABLE_TIME_AXIS: _Rule(False, interim_reason=REASON_INDEX_AXIS_NOT_SUPPORTED_YET, label="Table"),
 }
 ALL_OPERATIONS = tuple(_RULES)
 
@@ -117,18 +117,18 @@ def evaluate_operation(facts: TimingFacts, operation: str) -> CapabilityVerdict:
         if not rule.needs_physical_time_scale and rule.interim_reason is None:
             return CapabilityVerdict(operation, DISPOSITION_NORMAL)
         return CapabilityVerdict(operation, DISPOSITION_REFUSED, REASON_UNKNOWN_COORDINATE_BASIS,
-                                 f"This recording's coordinate basis ('{basis}') is not recognised, so {rule.label} is not available.")
+                                 f"{rule.label} isn't available: this recording's time basis isn't recognised.")
     if basis == COORDINATE_BASIS_SECONDS:
         return CapabilityVerdict(operation, DISPOSITION_NORMAL)
     if rule.needs_physical_time_scale:
         return CapabilityVerdict(
             operation, DISPOSITION_REFUSED, REASON_NO_PHYSICAL_TIME_SCALE,
-            f"This recording's samples are positioned by sample index and have no physical time scale, so {rule.label} cannot be computed.",
+            f"{rule.label} needs a time scale, which this recording doesn't have.",
         )
     if rule.interim_reason is not None:
         return CapabilityVerdict(
             operation, DISPOSITION_REFUSED, rule.interim_reason,
-            f"{rule.label[0].upper()}{rule.label[1:]} is not available for a sample-index recording yet.",
+            f"{rule.label} isn't available for this recording yet.",
         )
     return CapabilityVerdict(operation, DISPOSITION_NORMAL)
 

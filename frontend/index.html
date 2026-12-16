@@ -12277,6 +12277,7 @@
                     <div>
                         <h2>Analysis</h2>
                         <p class="ww-cc-subtitle">Engineering analyzers built on automatic Engineering Context resolution.</p>
+                        <p class="hint" id="wwAnalysisIndexNote" hidden>Recordings without a time scale aren't included.</p>
                     </div>
                 </div>
                 <div class="ww-analysis-shell">
@@ -13861,6 +13862,7 @@
                     <div>
                         <h2>Compliance</h2>
                         <p class="ww-cc-subtitle">Voltage compliance and equipment-capability assessment against reference requirement layers.</p>
+                        <p class="hint" id="wwComplianceIndexNote" hidden>Recordings without a time scale aren't included.</p>
                     </div>
                 </div>
                 <div class="ww-analysis-shell" id="wwComplianceShell">
@@ -23058,6 +23060,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (source.start_time) {
                 return wwFormatSourceTimestamp(source, "start_time", opts);
             }
+            if (wwTimingIsSampleIndex(source.timing_reference)) return "Sample index";       // D3-S3: no clock at all
             return WW_DATA_PREP_INTERPRETER_LABELS[source.preparation_interpreter_id] || "—";
         }
 
@@ -24315,6 +24318,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             dataEndRow: null,
             columnLabels: [],
             columnRoles: [],
+            // D3-S3: whether the SERVER offers Row order for this source (its interpreter list is the only signal; the page keeps no gate of its own).
+            rowOrderOffered: false,
             // Engineering Quantity enhancement (DEC-077): additive, same
             // shape/lifecycle as columnRoles above.
             columnEngineeringQuantities: [],
@@ -26533,7 +26538,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 actionEl.hidden = true;
                 return;
             }
-            if (wwDataPrepIsIndexOnlyWithoutInterval()) {
+            // D3-S3: where the server offers Row order it also converts an index-only file, so the limitation applies only when it does not.
+            if (wwDataPrepIsIndexOnlyWithoutInterval() && !wwDataPrep.rowOrderOffered) {
                 limitationEl.hidden = false;
                 actionEl.hidden = true;
                 return;
@@ -26792,6 +26798,39 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             "absolute_datetime", "split_date_time", "time_of_day", "elapsed_numeric", "sample_index",
             "repeated_timestamp_precision_loss",
         ];
+        // D3-S3: numbers the rows 1, 2, 3 ... for a file with no time or index column. It takes no column, so it is not one of the interpreters
+        // above (no Detect flow, no Time column), and the server offers it only while its ingestion gate is open.
+        const WW_DATA_PREP_ROW_ORDER = "row_order";
+
+        async function wwDataPrepFetchInterpreters() {
+            let offered = false;
+            try {
+                const response = await fetch(wwDataPrepSourceUrl("/time-axis/interpreters"));
+                if (response.ok) {
+                    const list = await response.json();
+                    offered = Array.isArray(list) && list.some((item) => item.interpreter_id === WW_DATA_PREP_ROW_ORDER);
+                }
+            } catch (error) {
+                offered = false;
+            }
+            wwDataPrep.rowOrderOffered = offered;
+            wwDataPrepSyncRowOrderOption(false);
+        }
+
+        // The "Row order" <option> exists exactly while the server offers it (or while it is the applied choice, so the select can show it).
+        function wwDataPrepSyncRowOrderOption(keep) {
+            const select = document.getElementById("wwDataPrepTimeAxisInterpreterSelect");
+            const present = select.querySelector('option[value="' + WW_DATA_PREP_ROW_ORDER + '"]');
+            if ((wwDataPrep.rowOrderOffered || keep) && !present) {
+                const option = document.createElement("option");
+                option.value = WW_DATA_PREP_ROW_ORDER;
+                option.textContent = WW_DATA_PREP_INTERPRETER_LABELS[WW_DATA_PREP_ROW_ORDER];
+                const after = select.querySelector('option[value="sample_index"]');
+                if (after) after.after(option); else select.appendChild(option);
+            } else if (!wwDataPrep.rowOrderOffered && !keep && present && select.value !== WW_DATA_PREP_ROW_ORDER) {
+                present.remove();
+            }
+        }
         // Advanced options (Time Axis Setup follow-up): the two
         // interpreters removed from the normal "Time format" dropdown's
         // own static option list -- `repeated_timestamp_precision_loss`
@@ -26860,6 +26899,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             time_of_day: "Time of Day",
             elapsed_numeric: "Elapsed Time",
             sample_index: "Sample Number / Index",
+            row_order: "Row order",
             repeated_timestamp_precision_loss: "Reconstructed Time",
         };
 
@@ -26932,6 +26972,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // column selection -- there is no "the" column to offer
             // until a format is actually chosen.
             if (interpreterId === "") return [];
+            if (interpreterId === WW_DATA_PREP_ROW_ORDER) return [];       // D3-S3: no column
             if (interpreterId === "split_date_time") {
                 const dateCol = document.getElementById("wwDataPrepTimeAxisDateColumnSelect").value;
                 const timeCol = document.getElementById("wwDataPrepTimeAxisTimeColumnSelect").value;
@@ -26959,7 +27000,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const columnIndices = (summary && summary.column_indices) || [];
             columnsEl.textContent = columnIndices.length
                 ? columnIndices.map(wwDataPrepTimeAxisColumnDisplayLabel).join(", ")
-                : "None selected";
+                : (summary && summary.interpreter_id === WW_DATA_PREP_ROW_ORDER ? "Not needed" : "None selected");
 
             interpretationEl.textContent = (summary && summary.interpreter_id)
                 ? (WW_DATA_PREP_INTERPRETER_LABELS[summary.interpreter_id] || summary.interpreter_id)
@@ -27187,6 +27228,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const isSample = WW_DATA_PREP_SAMPLE_INTERPRETERS.includes(interpreterId);
             document.getElementById("wwDataPrepTimeAxisNoFormatHint").hidden = !isPlaceholder;
             document.getElementById("wwDataPrepTimeAxisManualFields").hidden = isPlaceholder || isSample;
+            if (interpreterId === WW_DATA_PREP_ROW_ORDER) document.getElementById("wwDataPrepTimeAxisManualFields").hidden = true;       // D3-S3: no column, no manual fields
             document.getElementById("wwDataPrepTimeAxisDetectFields").hidden = isPlaceholder || !isSample;
             // Row 5-time-axis (2026-09-07): the preview table now lives
             // in its own sibling column (moved out of #wwDataPrep
@@ -27322,10 +27364,20 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const noColumnsHint = document.getElementById("wwDataPrepTimeAxisNoColumnsHint");
             const form = document.getElementById("wwDataPrepTimeAxisForm");
             const eligible = wwDataPrepTimeAxisEligibleColumns();
+            const rowOrder = document.getElementById("wwDataPrepTimeAxisInterpreterSelect").value === WW_DATA_PREP_ROW_ORDER;
 
+            // D3-S3: Row order needs no column, so where the server offers it the form stays reachable with no Time Axis column.
+            if (rowOrder || (!eligible.length && wwDataPrep.rowOrderOffered)) {
+                noColumnsHint.hidden = rowOrder || !!eligible.length;
+                form.hidden = false;
+                document.getElementById("wwDataPrepTimeAxisColumnField").hidden = true;
+                document.getElementById("wwDataPrepTimeAxisManualColumnsField").hidden = true;
+                document.getElementById("wwDataPrepTimeAxisSplitColumnsRow").hidden = true;
+                if (rowOrder || document.getElementById("wwDataPrepTimeAxisInterpreterSelect").value === "") return;
+            }
             if (!eligible.length) {
                 noColumnsHint.hidden = false;
-                form.hidden = true;
+                form.hidden = !wwDataPrep.rowOrderOffered;
                 return;
             }
             noColumnsHint.hidden = true;
@@ -27793,6 +27845,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             let interpreterId;
             if (summary && WW_DATA_PREP_SAMPLE_INTERPRETERS.includes(summary.interpreter_id)) {
                 interpreterId = summary.interpreter_id;
+            } else if (summary && summary.interpreter_id === WW_DATA_PREP_ROW_ORDER) {
+                interpreterId = WW_DATA_PREP_ROW_ORDER;
+                wwDataPrepSyncRowOrderOption(true);
             } else if (summary && summary.interpreter_id === "manual") {
                 interpreterId = "manual";
             } else {
@@ -27845,6 +27900,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // action that produced it" pattern wwDataPrepApplyOverlaySummary()
         // uses -- not this GET-and-poll function, so it is unaffected.
         async function wwDataPrepFetchTimeAxis() {
+            await wwDataPrepFetchInterpreters();
             const seq = ++wwDataPrep.timeAxisRequestSeq;
             try {
                 const response = await fetch(wwDataPrepSourceUrl("/time-axis"));
@@ -27985,6 +28041,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // `columnIndices` is never passed here; callers decide their own
         // "nothing selected yet" handling before reaching this.
         function wwDataPrepTimeAxisConfigBody(interpreterId, { columnIndices, unit, intervalSeconds, options, confirmed, family, provenance }) {
+            if (interpreterId === WW_DATA_PREP_ROW_ORDER) {
+                // D3-S3: no column, no unit, no interval; always confirmed (there is nothing to read wrongly)
+                return { column_indices: [], interpreter_id: interpreterId, unit: null, interval_seconds: null, options: {}, confirmed: true };
+            }
             if (WW_DATA_PREP_SAMPLE_INTERPRETERS.includes(interpreterId)) {
                 // family/provenance are computed by the interpreter's own
                 // detect() from the actual sampled data -- never sent
@@ -28022,6 +28082,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const interpreterId = document.getElementById("wwDataPrepTimeAxisInterpreterSelect").value;
             const columnIndices = wwDataPrepTimeAxisColumnIndicesForSubmit();
             const confirmed = document.getElementById("wwDataPrepTimeAxisConfirmedCheckbox").checked;
+            if (interpreterId === WW_DATA_PREP_ROW_ORDER) return wwDataPrepTimeAxisConfigBody(interpreterId, {});
             if (WW_DATA_PREP_SAMPLE_INTERPRETERS.includes(interpreterId)) {
                 const checkedDateOrder = document.querySelector('input[name="wwDataPrepTimeAxisDateOrder"]:checked');
                 const options = wwDataPrepTimeAxisOptionsWithAnchorOffset(
@@ -28211,7 +28272,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 return;
             }
             const columnIndices = wwDataPrepTimeAxisColumnIndicesForSubmit();
-            if (!columnIndices.length) {
+            if (!columnIndices.length && interpreterId !== WW_DATA_PREP_ROW_ORDER) {
                 status.textContent = interpreterId === "split_date_time"
                     ? "Select both a Date column and a Time column first."
                     : "Select at least one Time Axis column first.";
@@ -29795,6 +29856,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             ww.sourceChannelsData.set(sourceId, data);
             wwSourceChannelsFailed.delete(sourceId);
             wwRdCalibrationRefresh(sourceId);
+            wwRdIndexRefresh(sourceId);
             // Phase 5A-UAT3 (DEC-047 clarification): the SAME cache this
             // source's complete analog-channel inventory step
             // selectSource() always ran -- now runs for every uploaded
@@ -29910,6 +29972,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // matching the Recording Events table's own three-part layout
         // (name / stats / time identity).
         function wwFormatSourceSummaryLine(source) {
+            if (wwTimingIsSampleIndex(source.timing_reference)) {
+                return source.analog_channel_count + " analog &middot; " + source.digital_channel_count + " digital &middot; " + escapeHtml(wwFormatSampleCount(source.sample_count));
+            }
             return source.analog_channel_count + " analog &middot; " + source.digital_channel_count + " digital &middot; " +
                 escapeHtml(wwFormatCompactSamplingRate(source.sampling_rates)) + " &middot; " +
                 escapeHtml(wwFormatCompactDuration(source.duration_seconds));
@@ -31834,6 +31899,49 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return typeof value === "number" && Number.isFinite(value);
         }
 
+        // D3-S3 (ER-D3): a recording positioned by sample index has NO physical time scale -- its native coordinates are positions, never
+        // seconds. `timing_reference === "sample_index"` is the backend's own, validated signal (the record validator and the workspace registry
+        // keep it equivalent to coordinate_basis "sample_index"; an index recording has no clock, so a time-reference interpretation can never
+        // turn it into "absolute"). This is the ONE place the frontend compares it: everything else asks wwSourceIsSampleIndex()/
+        // wwGroupIsSampleIndex(). It is used ONLY for presentation (axis title, tick/hover/cursor text, extents, duration and rate fields);
+        // what an operation may do is decided by the backend's own verdicts, never by this predicate.
+        function wwTimingIsSampleIndex(timingReference) {
+            return timingReference === "sample_index";
+        }
+
+        // A display source id (a real source or a calculated channel, resolved to the recording it is grounded in) is an index recording.
+        function wwSourceIsSampleIndex(displaySourceId) {
+            const timing = ww.sourceTiming.get(wwTimingSourceIdForDisplaySourceId(displaySourceId));
+            return !!timing && timing.sampleIndex === true;
+        }
+
+        // A Time Group is an index group when every source in it is one (the backend gives an index recording its own singleton group).
+        function wwGroupIsSampleIndex(groupId) {
+            const group = groupId !== null && groupId !== undefined ? ww.timeGroups.get(groupId) : null;
+            return !!group && group.sourceIds.length > 0 && group.sourceIds.every((sourceId) => wwSourceIsSampleIndex(sourceId));
+        }
+
+        // An index value (a coordinate, a position or a difference) exactly as it is, never rounded to a whole number: a trimmed decimal, so an
+        // integer index reads "5000" and a fractional one keeps its fraction. `maxDecimals` only limits noise from a cursor placed between samples.
+        function wwFormatIndexValue(value, maxDecimals) {
+            if (!Number.isFinite(value)) return "—";
+            return String(Number(value.toFixed(Number.isInteger(maxDecimals) ? maxDecimals : 6)));
+        }
+
+        // The A/B readout's difference on an index axis: an index difference under a plain Δ (a difference of positions is not a time), drawn over
+        // the duration text the readout writes for a time axis.
+        function wwPaintIndexDelta(valueEl, shown, cursors) {
+            valueEl.textContent = shown ? wwFormatIndexValue(cursors.b.time - cursors.a.time, 3) : "—";
+            const label = valueEl.parentElement ? valueEl.parentElement.querySelector(".ww-tg-cursor-readout-label") : null;
+            if (label && label.textContent !== "Δ") label.textContent = "Δ";
+        }
+
+        // The observed number of samples ("300 samples"): a count of rows, never a duration and never an index range.
+        function wwFormatSampleCount(count) {
+            if (!Number.isFinite(count)) return "—";
+            return count.toLocaleString("en-US") + (count === 1 ? " sample" : " samples");
+        }
+
         function wwNormalizeBounds(start, end) {
             const s = Number(start);
             const e = Number(end);
@@ -31848,6 +31956,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
         function wwSourceBoundsFromTimebase(timebase) {
             if (!timebase) return null;
+            // D3-S3: an index recording's extent is its native coordinate range (the seconds fields are null by design).
+            if (wwTimingIsSampleIndex(timebase.timing_reference)) return wwNormalizeBounds(timebase.coordinate_start, timebase.coordinate_end);
             const explicit = wwNormalizeBounds(timebase.elapsed_start_seconds, timebase.elapsed_end_seconds);
             if (explicit) return explicit;
             // Legacy additive-schema fallback only. Current backend exposes
@@ -31881,6 +31991,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 recordingStartTime,
                 recordingStartMs: wwParseNaiveTimestamp(recordingStartTime),
                 timingReference: timebase.effective_timing_reference || timebase.timing_reference || null,
+                sampleIndex: wwTimingIsSampleIndex(timebase.timing_reference),
                 // Time of Day (additive): the date-neutral seconds-since-
                 // midnight clock reference for a `timing_reference ===
                 // "time_of_day"` source (TimebaseOut.time_of_day_reference_
@@ -31897,6 +32008,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 recordingStartTime: null,
                 recordingStartMs: null,
                 timingReference: null,
+                sampleIndex: false,
                 timeOfDayReferenceSeconds: null,
             };
         }
@@ -32300,7 +32412,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwDeriveWorkspaceBounds() {
             let start = null;
             let end = null;
+            // D3-S3: positions on an index axis and seconds on a time axis are different quantities and never share an extent. The workspace
+            // (primary-group) bounds take only the sources that are on the same kind of axis as the primary group; every other group keeps
+            // its own bounds (wwDeriveTimeGroupBounds()).
+            const primaryIsIndex = wwGroupIsSampleIndex(wwPrimaryTimeGroupId());
             for (const sourceId of wwTimeExtentContributingSourceIds()) {
+                if (wwSourceIsSampleIndex(sourceId) !== primaryIsIndex) continue;
                 const bounds = ww.sourceBounds.get(sourceId);
                 if (!bounds) continue;
                 const offset = wwAlignmentOffsetForSource(sourceId);
@@ -32877,7 +32994,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const bounds = wwDeriveTimeGroupBounds(groupId);
             const originMs = wwTimeGroupHeaderUtcOriginMs(groupId);
             let meta;
-            if (originMs !== null && bounds) {
+            if (bounds && wwGroupIsSampleIndex(groupId)) {
+                // D3-S3: the index range, never a duration
+                meta = "Sample index · " + wwFormatIndexValue(bounds.start, 3) + "–" + wwFormatIndexValue(bounds.end, 3) + " · " + sourceCount + " " + sourceWord;
+            } else if (originMs !== null && bounds) {
                 const absStartMs = originMs + bounds.start * 1000;
                 const absEndMs = originMs + bounds.end * 1000;
                 meta = wwFormatHeaderDate(absStartMs) + " · " + wwFormatHeaderTime(absStartMs) + "–" + wwFormatHeaderTime(absEndMs) + " UTC · " + sourceCount + " " + sourceWord;
@@ -33268,6 +33388,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // elapsed), reused identically by all of them.
         function wwFormatWorkspaceClockTime(elapsedSeconds, opts) {
             opts = opts || {};
+            if (wwGroupIsSampleIndex(opts.groupId)) return wwFormatIndexValue(elapsedSeconds, 3);       // D3-S3: a position on an index axis
             if (wwGroupIsTimeOfDay(opts.groupId)) {
                 return wwFormatTimeOfDayElapsedTime(elapsedSeconds, opts);
             }
@@ -33285,6 +33406,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // boolean gate (e.g. "show custom tick text vs. Plotly's native
         // numeric ticks") rather than the formatted string itself.
         function wwGroupUsesClockTimeDisplay(groupId) {
+            if (wwGroupIsSampleIndex(groupId)) return false;      // D3-S3: positions are never shown as clock time
             return ww.timeMode === "absolute" || wwGroupIsTimeOfDay(groupId);
         }
 
@@ -33313,7 +33435,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // now (section 24: "do NOT show unavailable fake options"). Falls
         // back to ["elapsed"] (always valid) when nothing is displayed.
         function wwAvailableTimeModes() {
-            const channels = Array.from(ww.displayed.values()).map((entry) => entry.channel);
+            // D3-S3: an index channel has no Absolute/Elapsed choice, so it neither takes part in nor narrows the modes of the seconds channels.
+            const channels = Array.from(ww.displayed.values()).map((entry) => entry.channel).filter((channel) => !wwSourceIsSampleIndex(channel.sourceId));
             if (channels.length === 0) return ["elapsed"];
             let available = WW_TIME_MODES.slice();
             for (const channel of channels) {
@@ -33515,6 +33638,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // free once t0 has shifted the underlying axis values -- no new
         // formatting logic needed there, only this one added guard.
         function wwTimeAxisTickFormat(startTime, endTime, groupId) {
+            if (wwGroupIsSampleIndex(groupId)) {
+                // D3-S3: Plotly's own tick choice, with a trimmed decimal so an integer index reads as one and a fractional one is not rounded.
+                return { tickmode: "auto", tickvals: null, ticktext: null, tickformatstops: [], tickformat: ".6~f", hoverformat: ".6~f" };
+            }
             if (wwGroupUsesClockTimeDisplay(groupId) && !wwHasT0(groupId)) {
                 const start = Number.isFinite(startTime) ? startTime : (ww.viewport && ww.viewport.start);
                 const end = Number.isFinite(endTime) ? endTime : (ww.viewport && ww.viewport.end);
@@ -33561,6 +33688,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // panel/ruler's title say "Event Time" when its own group has no
         // t0 selected.
         function wwTimeAxisTitle(groupId) {
+            if (wwGroupIsSampleIndex(groupId)) return "Sample index";
             if (wwHasT0(groupId)) return "Event Time (s)";
             // Time of Day (additive): its own clock tick labels already
             // show full context, exactly like Absolute mode -- same empty
@@ -36181,7 +36309,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
         function wwTraceHoverTemplate(channel) {
             const groupId = wwTimeGroupIdForDisplaySourceId(channel.sourceId);
-            const xFormat = wwGroupUsesClockTimeDisplay(groupId) && !wwHasT0(groupId) ? "%{customdata}" : "%{x:.6f}s";
+            const xFormat = wwGroupIsSampleIndex(groupId) ? "%{x:.6~f}"
+                : wwGroupUsesClockTimeDisplay(groupId) && !wwHasT0(groupId) ? "%{customdata}" : "%{x:.6f}s";
             return xFormat + ": %{y}" + (channel.unit ? " " + channel.unit : "") +
                 "<extra>" + escapeHtml(wwChannelDisplayName(channel.sourceId, channel.channelName) +
                     wwPuReferenceSuffix(wwDisplayedReference(channel.sourceId, channel.channelName)) + wwReprHoverSuffix(channel)) + "</extra>";
@@ -37386,7 +37515,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const none = known && members.every(channel => { const d = wwRepr.eligibility.get(wwReprKey(channel)); return !(d && d.eligible); });
             const rmsButton = group.querySelector('[data-pane-repr="rms"]');
             rmsButton.setAttribute("aria-disabled", String(none && state !== "rms"));
-            const text = none && state !== "rms" ? "RMS unavailable — no eligible instantaneous channels" : "RMS waveform";
+            // D3-S3: when every channel is left out for the one reason that its recording has no time scale, say that (plain wording, from the code)
+            const noScale = none && members.every(channel => { const d = wwRepr.eligibility.get(wwReprKey(channel)); return d && d.reason_code === "no_physical_time_scale"; });
+            const text = none && state !== "rms" ? (noScale ? "RMS needs a time scale" : "RMS unavailable — no eligible instantaneous channels") : "RMS waveform";
             rmsButton.title = text;
             rmsButton.setAttribute("aria-label", text);
             group.setAttribute("aria-busy", String(!!panel.reprStage));
@@ -37832,6 +37963,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (dur && dur !== "—") parts.push(escapeHtml(dur));
             const rates = formatSamplingRates(s.sampling_rates);
             if (rates && rates !== "—") parts.push(escapeHtml(rates));
+            if (wwTimingIsSampleIndex(s.timing_reference)) parts.push(escapeHtml(wwFormatSampleCount(s.sample_count)));       // D3-S3
             const meta = parts.join(" · ");
             return '<div class="ww-rd-recording-item" role="option" tabindex="0"' +
                 sel +
@@ -38013,14 +38145,42 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         const WW_RD_ICON_WARNING = '<svg class="ww-rd-pu-config-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
             '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
 
+        // D3-S3: the "Samples" and "Index range" rows of an index recording. The count comes from the summary; the range from the timebase
+        // (the summary's frozen key set does not carry it), which arrives with the channel inventory and re-renders this card (wwRdIndexRefresh).
+        function wwRdIndexRows(s, row) {
+            const data = ww.sourceChannelsData.get(s.source_id);
+            const timebase = data && data.timebase;
+            const first = timebase ? timebase.coordinate_start : null;
+            const last = timebase ? timebase.coordinate_end : null;
+            const count = s.sample_count;
+            const haveRange = Number.isFinite(first) && Number.isFinite(last);
+            // A whole-number index that does not run one step per sample has gaps or repeated values: say so in a tooltip, never in a banner.
+            const irregular = haveRange && Number.isInteger(first) && Number.isInteger(last) && Number.isFinite(count) && (last - first + 1) !== count;
+            const samples = row("Samples", Number.isFinite(count) ? count.toLocaleString("en-US") : "—", false, irregular ? "The index has gaps or repeated values." : "");
+            const range = !timebase ? row("Index range", "—")
+                : haveRange ? row("Index range", wwFormatIndexValue(first) + " – " + wwFormatIndexValue(last), false, "Difference: " + wwFormatIndexValue(last - first))
+                : row("Index range", "Unknown");
+            return samples + range;
+        }
+
+        // The Recording Info card of an index recording is drawn before its timebase is known; draw it again once it is (as the calibration row does).
+        function wwRdIndexRefresh(sourceId) {
+            if (typeof wwRdState === "undefined" || wwRdState.selectedSourceId !== sourceId || wwRdState.detailsView !== "recording") return;
+            const body = document.getElementById("wwRdDetailsBody");
+            const source = (wwRdState.sources || []).find(function(x) { return x.source_id === sourceId; });
+            if (!body || !source || !wwTimingIsSampleIndex(source.timing_reference)) return;
+            if (document.activeElement && body.contains(document.activeElement)) return;
+            wwRdRenderDetails();
+        }
+
         // Slice C-1: build Recording Information HTML from a SourceSummaryOut.
         // Uses only fields verified present in backend/app/schemas/source.py.
         function wwRdBuildRecordingInfoHtml(s) {
-            function row(label, value, isCode) {
+            function row(label, value, isCode, tip) {
                 const valClass = "ww-rd-config-value" + ((!value || value === "—") ? " ww-rd-not-configured" : "");
                 const valHtml = isCode
                     ? '<code class="ww-rd-info-filename">' + escapeHtml(value || "—") + '</code>'
-                    : '<span class="' + valClass + '">' + escapeHtml(value || "—") + '</span>';
+                    : '<span class="' + valClass + '"' + (tip ? ' title="' + escapeHtml(tip) + '"' : '') + '>' + escapeHtml(value || "—") + '</span>';
                 return '<span class="ww-rd-config-label">' + escapeHtml(label) + '</span>' + valHtml;
             }
 
@@ -38078,12 +38238,22 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (showOrig) left.push(row("Original file", origFileDisplay, true));
             left.push(row("Format", fmtLabel));
             left.push(row(fileSizeLabel, fileSizeDisplay));
-            right.push(wwTimeReferenceVisible(s) ? wwRdStartTimeRowWithBadge(s, startTimeDisplay || "—") : row("Start time", startTimeDisplay || "—"));
-            if (triggerTimeDisplay && triggerTimeDisplay !== startTimeDisplay) {
-                right.push(row("Trigger time", triggerTimeDisplay));
+            // D3-S3: a recording positioned by sample index has no clock, duration or rate. It shows what it does have: the observed number of
+            // samples and the range of its own index (never a duration; the difference and any gaps or repeats are a tooltip away).
+            const indexRecording = wwTimingIsSampleIndex(s.timing_reference);
+            if (indexRecording) {
+                right.push(row("Start time", "Unknown"));
+                right.push(row("Duration", "Unknown"));
+                right.push(row("Sample rate", "Unknown"));
+                right.push(wwRdIndexRows(s, row));
+            } else {
+                right.push(wwTimeReferenceVisible(s) ? wwRdStartTimeRowWithBadge(s, startTimeDisplay || "—") : row("Start time", startTimeDisplay || "—"));
+                if (triggerTimeDisplay && triggerTimeDisplay !== startTimeDisplay) {
+                    right.push(row("Trigger time", triggerTimeDisplay));
+                }
+                right.push(row("Duration", duration));
+                right.push(row("Sample rate", ratesDisplay));
             }
-            right.push(row("Duration", duration));
-            right.push(row("Sample rate", ratesDisplay));
             // NF-2: the release-gated Auto/Manual control; with the gate off this is the original read-only row.
             right.push(wwNfEnabled() ? wwRdNfSectionHtml(s) : row("Nominal frequency", nomFreq));
             right.push(row("Channels", chCount));
@@ -44544,6 +44714,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (b.nominalFrequency === "" || !Number.isFinite(frequency) || frequency <= 0) return; // wwCcValidateBuilder's own message already covers this
             const key = wwCcRmsEligibilityKey();
 
+            // D3-S3: RMS is computed over a window of one cycle, so it needs a time scale. Said at once, in plain words; the override cannot lift it.
+            if (wwSourceIsSampleIndex(b.inputs[0].referenceSourceId || b.inputs[0].sourceId)) {
+                wwCcRmsEligibilityGeneration += 1;
+                wwCcRmsEligibility.loading = false;
+                wwCcRmsEligibility.status = "no_time_scale";
+                wwCcRmsEligibility.reason = "RMS needs a time scale, which this recording doesn't have.";
+                wwCcRmsEligibility.checkedForKey = key;
+                wwCcRenderRmsEligibilityStatus();
+                wwCcSyncCreateButtonState();
+                return;
+            }
+
             wwCcRmsEligibility.loading = true;
             wwCcRmsEligibility.checkedForKey = null;
             wwCcRenderRmsEligibilityStatus();
@@ -44618,6 +44800,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 el.textContent = wwCcRmsEligibility.reason ||
                     "Signal form could not be confirmed. Verify that this is an instantaneous waveform before applying RMS.";
                 el.classList.add("ww-cc-rms-status-warning");
+            } else if (wwCcRmsEligibility.status === "no_time_scale") {
+                el.textContent = wwCcRmsEligibility.reason;
+                el.classList.add("ww-cc-rms-status-warning");
             } else {
                 el.textContent = "";
             }
@@ -44635,6 +44820,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwCcRocofEligibility() {
             const input = wwCcBuilder.inputs[0];
             if (!input) return null;
+            // D3-S3: a rate of change per second needs a time scale
+            if (wwSourceIsSampleIndex(input.referenceSourceId || input.sourceId)) {
+                return { status: "no_time_scale", reason: "ROCOF needs a time scale, which this recording doesn't have." };
+            }
             const type = input.engineeringType;
             if (type === "Frequency") return { status: "suitable", reason: "Input is identified as a frequency channel (Hz)." };
             if (!type || type === "Undefined") {
@@ -44653,6 +44842,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (wwCcBuilder.operation !== "rocof") return false;
             const eligibility = wwCcRocofEligibility();
             if (!eligibility || eligibility.status === "suitable") return false;
+            if (eligibility.status === "no_time_scale") return true;       // D3-S3: nothing to override
             return !wwCcBuilder.override;
         }
 
@@ -44670,7 +44860,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             el.hidden = false;
             el.textContent = eligibility.reason;
             el.classList.add(eligibility.status === "suitable" ? "ww-cc-rms-status-suitable" : "ww-cc-rms-status-warning");
-            if (overrideRow) overrideRow.hidden = eligibility.status === "suitable";
+            if (overrideRow) overrideRow.hidden = eligibility.status === "suitable" || eligibility.status === "no_time_scale";
         }
 
         // Parameter block (DEC-190). The Measurement window is part of the
@@ -44720,6 +44910,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (wwCcRmsEligibility.loading) return true;
             if (wwCcRmsEligibility.checkedForKey !== wwCcRmsEligibilityKey()) return true;
             if (wwCcRmsEligibility.status === "suitable") return false;
+            if (wwCcRmsEligibility.status === "no_time_scale") return true;       // D3-S3: nothing to override
             return !wwCcBuilder.override;
         }
 
@@ -48561,6 +48752,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 ? [wwElapsedToPlotlyX(groupId, start), wwElapsedToPlotlyX(groupId, end)]
                 : undefined;
             let tickPresentation, title;
+            if (wwGroupIsSampleIndex(groupId)) {
+                tickPresentation = wwTimeAxisTickFormat(start, end, groupId);
+                title = wwTimeAxisTitle(groupId);
+            } else
             // Slice 2 (task section 21): same event-relative-takes-
             // precedence guard as every other Absolute-mode branch in
             // this file -- see wwTimeAxisTickFormat()'s own comment. Time
@@ -48802,7 +48997,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             rightHandle.setAttribute("aria-valuenow", end.toFixed(3));
             const rangeLabelEl = rowEl.querySelector(".ww-tg-slider-label-range");
             if (rangeLabelEl) {
-                rangeLabelEl.textContent = "Full: " + wwFormatCursorDuration(span) + " · Visible: " + wwFormatCursorDuration(end - start);
+                rangeLabelEl.textContent = wwGroupIsSampleIndex(groupId)
+                    ? "Full: " + wwFormatIndexValue(bounds.start, 3) + "–" + wwFormatIndexValue(bounds.end, 3) + " · Visible: " + wwFormatIndexValue(start, 3) + "–" + wwFormatIndexValue(end, 3)
+                    : "Full: " + wwFormatCursorDuration(span) + " · Visible: " + wwFormatCursorDuration(end - start);
             }
         }
 
@@ -49492,6 +49689,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (aEl && kind === "a") aEl.textContent = aShown ? wwFormatCursorPointTime(cursors.a.time, groupId) : "—";
                 if (bEl && kind === "b") bEl.textContent = bShown ? wwFormatCursorPointTime(cursors.b.time, groupId) : "—";
                 if (dEl) dEl.textContent = aShown && bShown ? wwFormatCursorDuration(cursors.b.time - cursors.a.time) : "—";
+                if (dEl && wwGroupIsSampleIndex(groupId)) wwPaintIndexDelta(dEl, aShown && bShown, cursors);
 
                 // Owner cosmetic refinement: keep the range band tracking
                 // the dragged edge live too -- the other cursor's own
@@ -49674,6 +49872,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 if (aEl) aEl.textContent = aShown ? wwFormatCursorPointTime(cursors.a.time, groupId) : "—";
                 if (bEl) bEl.textContent = bShown ? wwFormatCursorPointTime(cursors.b.time, groupId) : "—";
                 if (dEl) dEl.textContent = aShown && bShown ? wwFormatCursorDuration(cursors.b.time - cursors.a.time) : "—";
+                if (dEl && wwGroupIsSampleIndex(groupId)) wwPaintIndexDelta(dEl, aShown && bShown, cursors);
             }
 
             // ---- visual overlay ----
@@ -52330,12 +52529,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const t0Cursors = wwTimeGroupCursorState(groupId);
             const cursorAReady = hasGroup && t0Cursors.enabled && t0Cursors.a.visible && Number.isFinite(t0Cursors.a.time);
             t0Btn.setAttribute("aria-pressed", String(hasT0));
+            const indexGroup = hasGroup && wwGroupIsSampleIndex(groupId);       // D3-S3: an event origin is a time; an index axis has none
             t0Btn.disabled = !hasT0 && !cursorAReady;
+            if (indexGroup) t0Btn.disabled = true;
             const t0Label = hasT0 ? "Clear t=0" : "Set Cursor A as t=0";
             t0Btn.setAttribute("aria-label", t0Label + suffix);
             t0Btn.title = hasT0
                 ? "Clear t=0 (currently " + wwT0ForGroup(groupId).toFixed(6) + " s workspace time)" + suffix
                 : t0Label + suffix;
+            if (indexGroup) {
+                t0Btn.title = "Needs a time scale" + suffix;
+                t0Btn.setAttribute("aria-label", t0Btn.title);
+            }
         }
 
         function wwUpdateEmptyState() {
@@ -52890,7 +53095,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return !!badge && badge.textContent !== "(0)";
         }
 
+        // D3-S3: every analysis needs a physical time scale, so a context made only of recordings without one is not offered, with one plain line
+        // saying so. (A context that also holds a recording with a time scale stays; the backend still decides what each analysis may use.)
+        function wwAnalysisContextIsIndexOnly(context) {
+            const members = (context && context.members) || [];
+            return members.length > 0 && members.every((member) => member.channel_ref && wwSourceIsSampleIndex(member.channel_ref.source_id));
+        }
+
         function wwAnalysisPublishContexts(contexts) {
+            const offered = contexts.filter((context) => !wwAnalysisContextIsIndexOnly(context));
+            const note = document.getElementById("wwAnalysisIndexNote");
+            if (note) note.hidden = offered.length === contexts.length;
+            contexts = offered;
             wwAnalysisContextState.contexts = contexts;
             for (const consumer of wwAnalysisContextConsumers) consumer.onContexts(contexts);
             if (contexts.length > 0 && !wwAnalysisContextState.everPublishedUsableContexts) {
@@ -58687,7 +58903,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwComplianceFetchJson(
                 apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) + "/compliance/voltage/measurement-groups"
             ).then((groups) => {
-                wwComplianceState.groups = groups;
+                // D3-S3: compliance needs a time scale; the groups of a recording without one are left out, with one plain line saying so
+                const offered = groups.filter((group) => !wwSourceIsSampleIndex(group.source_id));
+                const note = document.getElementById("wwComplianceIndexNote");
+                if (note) note.hidden = offered.length === groups.length;
+                wwComplianceState.groups = offered;
                 wwComplianceState.groupsLoaded = true;
                 wwComplianceRenderGroupOptions();
             }, () => {

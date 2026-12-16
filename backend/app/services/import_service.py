@@ -350,6 +350,7 @@ def _build_source_metadata(
         elapsed_start_seconds=record.elapsed_start_seconds(),
         elapsed_end_seconds=record.elapsed_end_seconds(),
         coordinate_basis=record.timing_info.coordinate_basis,
+        coordinate_start=record.coordinate_start(), coordinate_end=record.coordinate_end(),
         sampling_rates=tuple(record.sampling_info.sampling_rates),
         samples_per_rate=tuple(record.sampling_info.samples_per_rate),
         analog_channels=analog,

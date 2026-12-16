@@ -171,6 +171,9 @@ class TimebaseOut(_RecorderClockOut):
     elapsed_end_seconds: float | None
     #: What a native coordinate IS: `seconds` (default; every recording today) or `sample_index` (no physical time scale; D3-S1).
     coordinate_basis: str = "seconds"
+    #: D3-S3: first/last native coordinate of a `sample_index` recording (presentation extent); None for a seconds recording.
+    coordinate_start: float | None = None
+    coordinate_end: float | None = None
     sampling_rates: list[float]
     samples_per_rate: list[int]
     # Time of Day (additive): mirrors `SourceMetadata.time_of_day_
@@ -329,6 +332,7 @@ class SourceChannelsOut(BaseModel):
                 elapsed_start_seconds=source.elapsed_start_seconds,
                 elapsed_end_seconds=source.elapsed_end_seconds,
                 coordinate_basis=source.coordinate_basis,
+                coordinate_start=source.coordinate_start, coordinate_end=source.coordinate_end,
                 sampling_rates=list(source.sampling_rates),
                 samples_per_rate=list(source.samples_per_rate),
                 time_of_day_reference_seconds=source.time_of_day_reference_seconds,

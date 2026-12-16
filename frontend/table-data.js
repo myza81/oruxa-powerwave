@@ -328,6 +328,13 @@ function wwTpDataHasErrors(sourceId) {
     return !!store && store.errors.size > 0;
 }
 
+// D3-S3: a recording with no time scale cannot be shown as a table yet. The server says so with its own code and a plain sentence; asking again cannot
+// help, so the grid shows that sentence instead of a retry.
+function wwTpDataNotSupported(sourceId) {
+    const store = wwTpData.stores.get(sourceId);
+    return store && store.notSupported ? store.notSupported : null;
+}
+
 function wwTpDataIsLoading(sourceId) {
     const store = wwTpData.stores.get(sourceId);
     return !!store && (store.running.size > 0 || store.plan.length > 0);
@@ -336,7 +343,7 @@ function wwTpDataIsLoading(sourceId) {
 // Forget the recorded failures of a recording; the next ensure() asks again.
 function wwTpDataClearErrors(sourceId) {
     const store = wwTpData.stores.get(sourceId);
-    if (store) { store.errors.clear(); store.version += 1; }
+    if (store) { store.errors.clear(); store.notSupported = null; store.version += 1; }
 }
 
 function wwTpDataStats() {
@@ -514,6 +521,7 @@ async function wwTpDataSend(job) {
     }
     if (failure !== null) {
         wwTpData.stats.failed += 1;
+        if (failureInfo && failureInfo.code === "index_axis_not_supported_yet") store.notSupported = failureInfo.message;
         for (const key of keys) store.errors.set(key, failure);
         store.version += 1;
         wwTpDataNotify({ type: "error", sourceId: store.sourceId, message: failure });

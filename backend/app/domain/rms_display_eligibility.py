@@ -99,7 +99,7 @@ REASON_MESSAGES: dict[RmsDisplayReason, str] = {
     RmsDisplayReason.NOMINAL_FREQUENCY_UNUSABLE: "The recording has no usable nominal frequency; set it in Recording Details.",
     RmsDisplayReason.CALCULATED_CHANNEL_STALE: "This calculated channel was calculated at a nominal frequency its recording no longer has.",
     RmsDisplayReason.RECORDING_TOO_SHORT: "The recording is shorter than one nominal-frequency cycle.",
-    RmsDisplayReason.NO_PHYSICAL_TIME_SCALE: "The recording has no physical time scale (its samples are positioned by sample index), so no RMS can be computed.",
+    RmsDisplayReason.NO_PHYSICAL_TIME_SCALE: "RMS needs a time scale, which this recording doesn't have.",
     RmsDisplayReason.SAMPLING_TOO_SPARSE: "The sampling rate is too low for a one-cycle RMS at the recording's nominal frequency.",
     RmsDisplayReason.ALREADY_RMS: "The channel is already an RMS value.",
     RmsDisplayReason.ALREADY_MAGNITUDE: "The channel is already a magnitude value.",

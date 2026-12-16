@@ -57,7 +57,7 @@ class TestResolver:
         verdict = tcap.evaluate_operation(tcap.TimingFacts(tcap.COORDINATE_BASIS_SAMPLE_INDEX), operation)
         assert verdict.disposition == tcap.DISPOSITION_REFUSED and not verdict.allowed
         assert verdict.reason_code == tcap.REASON_NO_PHYSICAL_TIME_SCALE
-        assert "sample index" in verdict.message
+        assert "needs a time scale" in verdict.message       # plain wording since D3-S3 (DEC-226)
 
     @pytest.mark.parametrize("operation", _PRIMITIVES)
     def test_a_basis_free_primitive_stays_normal_for_a_sample_index_recording(self, operation):
@@ -489,7 +489,7 @@ class TestApiSweep:
 #: Files that read the native time column directly, and why that is safe. (D3-S0 pinned every reader; D3-S1 moved the seconds-semantic ones
 #: behind `seconds_axis()` or a capability check, so they no longer read the column literally.)
 _DIRECT_READERS = {
-    "domain/disturbance_record.py": ("model", 5),
+    "domain/disturbance_record.py": ("model", 7),            # D3-S3: + coordinate_start()/coordinate_end(), index-only and unit-agnostic
     "domain/timestamp_ownership.py": ("primitive", 1),
     "services/timing_access.py": ("accessor", 1),
     "services/waveform_service.py": ("primitive", 5),                       # range, cursor, anchor, peak, digital: unit-agnostic

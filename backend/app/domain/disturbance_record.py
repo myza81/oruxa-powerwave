@@ -116,6 +116,18 @@ class DisturbanceRecord:
 
         return self.duration_seconds()
 
+    def coordinate_start(self) -> float | None:
+        """D3-S3: first native coordinate of a sample-index recording (a position, never seconds); None for a seconds recording."""
+        if not self.is_sample_index() or self.waveform_data.empty or "time" not in self.waveform_data.columns:
+            return None
+        return float(self.waveform_data["time"].iloc[0])
+
+    def coordinate_end(self) -> float | None:
+        """D3-S3: last native coordinate of a sample-index recording; None for a seconds recording."""
+        if not self.is_sample_index() or self.waveform_data.empty or "time" not in self.waveform_data.columns:
+            return None
+        return float(self.waveform_data["time"].iloc[-1])
+
     def validate(self) -> list[str]:
         """Run lightweight consistency checks. Never raises.
 

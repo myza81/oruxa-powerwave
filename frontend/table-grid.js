@@ -796,13 +796,14 @@ function wwTpGridUpdateStatus(grid, m) {
     if (!grid.status) return;
     const errors = wwTpDataHasErrors(grid.dataId);
     const loading = !errors && (m.total === null || wwTpDataIsLoading(grid.dataId)) && grid.columns.some((column) => column.available);
-    const text = errors ? "Some data could not be loaded." : loading ? "Loading…" : "";
+    const notSupported = errors && typeof wwTpDataNotSupported === "function" ? wwTpDataNotSupported(grid.dataId) : null;      // D3-S3: no retry can help
+    const text = notSupported || (errors ? "Some data could not be loaded." : loading ? "Loading…" : "");
     if (grid.status.getAttribute("data-text") === text) return;
     grid.status.setAttribute("data-text", text);
     grid.status.replaceChildren();
     if (!text) return;
     grid.status.append(document.createTextNode(text));
-    if (errors) {
+    if (errors && !notSupported) {
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "ww-tp-retry";
