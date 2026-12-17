@@ -265,3 +265,103 @@ class TestPrivateTermsNeverReachTheOutput:
         assert code == 1 and "<deny-list-term-1>" in out and "notes.md:1 deny-list-term-1" in out
         assert any(line.startswith("BINARY") and "<deny-list-term-1>" in line for line in out.splitlines())
         assert any("unassessable-binary-content" in line and "<deny-list-term-1>" in line for line in findings(out))
+
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+# Documented historical allowance (owner-approved 2026-12-17): ONE reviewed false positive is suppressed on an exact match, and nothing else is.
+# Everything is synthetic; the real entry is checked structurally, never by matching real history.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+DRIVE_LINE = "see " + "D:" + "\\" + "Some Folder" + "\\" + "file"            # matches the generic drive-absolute-path rule; assembled at run time
+SPEC = "browser-tests__sample.spec.js"
+
+
+def load_scanner(name: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestHistoricalAllowance:
+    def run_scan(self, repo, monkeypatch, entries, *, terms=(TERM,)):
+        module = load_scanner("scanner_allowance_under_test")
+        monkeypatch.chdir(repo.path)
+        monkeypatch.setattr(module, "HISTORICAL_ALLOWANCES", tuple(entries))
+        deny = module.compile_denylist(list(terms))
+        applied: list[str] = []
+        found, _, _, _ = module.scan_range(f"{repo.base}..HEAD", deny, applied)
+        return found, applied
+
+    def entry(self, sha, path="browser-tests/sample.spec.js", line=2, text=DRIVE_LINE, rule="drive-absolute-path", count=1):
+        return (sha, path, line, text, rule, count)
+
+    def test_the_exact_finding_is_suppressed_and_reported_as_applied(self, repo, monkeypatch):
+        sha = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha)])
+        assert found == [] and len(applied) == 1 and "drive-absolute-path" in applied[0]
+
+    def test_without_the_allowance_the_same_line_is_a_finding(self, repo, monkeypatch):
+        repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [])
+        assert len(found) == 1 and applied == []
+
+    def test_the_same_text_in_another_commit_is_still_a_finding(self, repo, monkeypatch):
+        allowed = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n"})
+        repo.commit(**{"browser-tests__other.spec.js": "first\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(allowed)])
+        assert len(applied) == 1 and len(found) == 1 and "other.spec.js" in found[0]
+
+    def test_the_same_text_in_another_file_of_the_same_commit_is_still_a_finding(self, repo, monkeypatch):
+        sha = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n", "browser-tests__second.spec.js": "first\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha)])
+        assert len(applied) == 1 and len(found) == 1 and "second.spec.js" in found[0]
+
+    def test_the_same_text_on_another_line_of_the_same_file_is_still_a_finding(self, repo, monkeypatch):
+        sha = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha)])
+        assert len(applied) == 1 and len(found) == 1 and ":3 " in found[0]
+
+    def test_different_text_on_the_allowed_path_and_line_is_still_a_finding(self, repo, monkeypatch):
+        sha = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + " and more\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha)])
+        assert len(found) == 1 and applied == []
+
+    def test_an_extra_occurrence_on_the_allowed_line_is_still_a_finding(self, repo, monkeypatch):
+        doubled = DRIVE_LINE + " " + DRIVE_LINE
+        sha = repo.commit(**{SPEC: "first\n" + doubled + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha, text=doubled, count=1)])
+        assert len(found) == 1 and applied == []
+
+    def test_another_rule_on_the_allowed_line_is_still_a_finding(self, repo, monkeypatch):
+        line = DRIVE_LINE + " " + CREDENTIAL_LINE
+        sha = repo.commit(**{SPEC: "first\n" + line + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha, text=line)])
+        assert len(applied) == 1 and len(found) == 1 and "credential-assignment" in found[0]
+
+    def test_a_private_deny_list_match_on_the_allowed_line_is_still_a_finding(self, repo, monkeypatch):
+        line = DRIVE_LINE + " " + TERM
+        sha = repo.commit(**{SPEC: "first\n" + line + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha, text=line)])
+        assert len(applied) == 1 and len(found) == 1 and "deny-list-term-1" in found[0]
+
+    def test_a_prefix_of_the_commit_sha_does_not_match(self, repo, monkeypatch):
+        sha = repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n"})
+        found, applied = self.run_scan(repo, monkeypatch, [self.entry(sha[:8])])
+        assert len(found) == 1 and applied == []
+
+    def test_the_cli_prints_the_applied_count(self, repo):
+        repo.commit(**{SPEC: "first\n" + DRIVE_LINE + "\n"})
+        code, out, _ = repo.scan()
+        assert code == 1 and "historical allowances applied (reviewed false positives, not findings): 0" in out
+
+    def test_the_real_table_has_exactly_the_one_reviewed_entry_and_it_still_describes_a_single_hit(self):
+        module = load_scanner("scanner_real_table")
+        assert len(module.HISTORICAL_ALLOWANCES) == 1
+        sha, path, line, text, rule, count = module.HISTORICAL_ALLOWANCES[0]
+        assert len(sha) == 40 and path == "browser-tests/d3-s3-waveform.spec.js" and line == 97 and rule == "drive-absolute-path" and count == 1
+        assert dict(module.scan_text(text, [])) == {"drive-absolute-path": 1}          # the allowance still covers exactly what the scanner reports
+        assert module.allowance_applies(sha, path, line, text, rule, 1)
+        assert not module.allowance_applies(sha, path, line, text, rule, 2)
+        assert not module.allowance_applies(sha, "browser-tests/d3-s3-closing.spec.js", line, text, rule, 1)

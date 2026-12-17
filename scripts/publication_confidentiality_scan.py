@@ -21,7 +21,7 @@ Usage (from the repository root):
 
 `--baseline REV` implements checklist item 6 (newly introduced exposure versus information already reachable through the public history): a private
 term that already occurs in the tree of REV is reported once, as "already public in the baseline", and is not a finding; only a term ABSENT from the
-baseline that appears in newly added text is a finding. Generic rules are never baselined. The scanner's own source file is exempt from the generic rules only (it contains the patterns and synthetic self-test strings).
+baseline that appears in newly added text is a finding. Generic rules are never baselined. `HISTORICAL_ALLOWANCES` (documented in the source) suppresses individually reviewed historical false positives, each matched on full commit SHA, path, line number, exact text and rule; the scan prints how many were applied. The scanner's own source file is exempt from the generic rules only (it contains the patterns and synthetic self-test strings).
 
 Exit status 0: no findings; 1: findings; 2: usage or environment error (including a deny-list that is missing, unreadable or empty:
 a missing list is never reported as a clean scan; only an explicit --no-private scans the generic rules alone, and says so). Matching is case-insensitive for deny-list terms and respects word
@@ -57,6 +57,32 @@ GENERIC_RULES: dict[str, re.Pattern[str]] = {
 SELF_PATH = "scripts/publication_confidentiality_scan.py"
 ALLOWED_EMAIL_SUFFIXES = ("noreply@anthropic.com", "@example.com", "@example.org")
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".xlsx", ".xls", ".dat", ".cfg", ".ben", ".zip", ".woff", ".woff2", ".ico", ".mp4"}
+
+# DOCUMENTED HISTORICAL ALLOWANCES (owner-approved 2026-12-17). Each entry reviews ONE confirmed false positive and suppresses ONLY that exact finding:
+# the FULL commit SHA, the file path, the rule, the added line's exact text and its line number must all match, and the rule's hit count on that line must not
+# exceed `count`. Nothing else is affected: the same text in any other commit, file or line, any other rule on the same line, any extra occurrence on the line,
+# and every private deny-list match all still produce findings. An applied allowance is never silent: it is counted and printed ("historical allowances applied").
+# The scanner never rewrites history; the entry exists because the line is already in a reviewed, frozen commit. Do not add an entry without an owner decision.
+#   0e0ce328 browser-tests/d3-s3-waveform.spec.js:97 -- a Playwright negative assertion whose regex is made only of escaped literal characters ("%{x:.6f}s");
+#   its backslash sequence is not a Windows path. Corrected in the later test-only commit fb54424f (the identical substring check); the original line stays in history.
+HISTORICAL_ALLOWANCES: tuple[tuple[str, str, int, str, str, int], ...] = (
+    (
+        "0e0ce328aff992df36369a8b48ffb743324cbeea",
+        "browser-tests/d3-s3-waveform.spec.js",
+        97,
+        r"    expect(hover).not.toMatch(/%\{x:\.6f\}s/);",
+        "drive-absolute-path",
+        1,
+    ),
+)
+
+
+def allowance_applies(sha: str, path: str, line_no: int, text: str, rule: str, count: int) -> bool:
+    """True only when this exact finding is a reviewed historical false positive (see HISTORICAL_ALLOWANCES). All five identifying fields must match."""
+    return any(
+        (sha, path, line_no, text, rule) == entry[:5] and count <= entry[5]
+        for entry in HISTORICAL_ALLOWANCES
+    )
 
 
 def git(*args: str) -> str:
@@ -212,7 +238,7 @@ def _added_lines_of(patch: str):
                 remaining = removed + added
 
 
-def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]]) -> tuple[list[str], list[str], int, list[str]]:
+def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]], applied: list[str] | None = None) -> tuple[list[str], list[str], int, list[str]]:
     """-> (findings, genuine-binary evidence to review, commits scanned, notes).
 
     Everything git presents as text is scanned exactly as before. Added to that (S9, DEC-222 scanner hardening): `git show` prints NO added lines for a file that
@@ -242,6 +268,10 @@ def scan_range(commit_range: str, deny: list[tuple[int, re.Pattern[str]]]) -> tu
                     binaries.append(f"{sha[:8]} {status} {mask(name, deny)}")
         for path, line_no, text in _added_lines_of(git("-c", "core.quotepath=off", "show", "--format=", "-U0", "--no-color", "--no-renames", sha)):
             for rule, n in scan_text(text, deny, generic=path != SELF_PATH).items():
+                if allowance_applies(sha, path, line_no, text, rule, n):
+                    if applied is not None:
+                        applied.append(f"{sha[:8]} {mask(path, deny)}:{line_no} {rule} x{n}")
+                    continue
                 findings.append(f"{sha[:8]} {mask(path, deny)}:{line_no} {rule} x{n}")
         git_binary = {
             parts[2] for parts in (line.split("\t", 2) for line in git("-c", "core.quotepath=off", "diff-tree", "--no-commit-id", "--numstat", "-r", "--root", "--no-renames", sha).splitlines())
@@ -323,7 +353,8 @@ def main() -> int:
         print("the private deny-list supplied holds no terms; an empty list cannot support a confidentiality check (exit 2). Use --no-private only to scan the generic rules, knowingly", file=sys.stderr)
         return 2
     deny = compile_denylist(terms)
-    findings, binaries, commits, notes = scan_range(args.commit_range, deny)
+    allowed: list[str] = []
+    findings, binaries, commits, notes = scan_range(args.commit_range, deny, allowed)
     already_public: Counter = Counter()
     if args.baseline and terms:
         public = {f"deny-list-term-{i + 1}" for i in terms_present_in_tree(terms, args.baseline)}
@@ -340,6 +371,9 @@ def main() -> int:
     print(f"range {args.commit_range}: {commits} commits scanned; {len(terms)} private deny-list terms (not shown); generic rules {len(GENERIC_RULES)}")
     if args.baseline:
         print(f"already public in baseline {args.baseline} (not findings): {len(already_public)} distinct private terms, {sum(already_public.values())} occurrences in new lines")
+    print(f"historical allowances applied (reviewed false positives, not findings): {len(allowed)}")
+    for line in allowed:
+        print("ALLOWED", line)
     for line in findings:
         print("FINDING", line)
     print(f"binary files added or modified (review their provenance and metadata): {len(binaries)}")
