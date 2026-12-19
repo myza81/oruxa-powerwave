@@ -136,6 +136,31 @@ test("a cursor on a single-sample recording reads the sample back", async ({ pag
   expect(read).toEqual([5000, 1.5, null, null]);
 });
 
+test("the cursor overlay on a single-sample recording: A at the coordinate reads the sample, off it reads nothing, and the default positions never read a wrong value", async ({ page }) => {
+  const { sourceId, channel } = await openRecording(page, SINGLE);
+  await show(page, sourceId, channel);
+  await waitPanels(page, 1);
+  const cell = (which) => page.locator(`tr.channel-row--toggle[data-source-id="${sourceId}"][data-channel-name="${channel}"] .cur-value--${which}`);
+  await page.locator("#wwCursorModeBtn").click();
+  // the default A/B positions are inside the display window, generally off the one coordinate: a value is either the sample or nothing, never invented
+  await expect.poll(async () => (await cell("a").textContent()).trim()).toMatch(/^(—|1\.5)$/);
+  const defaults = [(await cell("a").textContent()).trim(), (await cell("b").textContent()).trim()];
+  for (const reading of defaults) expect(["—", "1.5"]).toContain(reading);
+  await page.evaluate(async ([sid]) => {
+    const group = wwTimeGroupIdForDisplaySourceId(sid);
+    const state = wwTimeGroupCursorState(group);
+    state.a.visible = true; state.a.time = 5000;
+    state.b.visible = true; state.b.time = 5000.3;
+    wwUpdateAllCursorOverlays();
+    await Promise.all(Array.from(wwSourceIdsForTimeGroup(group), (id) => wwFetchCursorValuesForSource(id)));
+  }, [sourceId]);
+  await expect.poll(async () => (await cell("a").textContent()).trim()).toBe("1.5");        // on the coordinate: the sample
+  await expect.poll(async () => (await cell("b").textContent()).trim()).toBe("—");          // off it: outside the recording, never extrapolated
+  await expect(page.locator(".ww-tg-cursor-readout-value--a").first()).toHaveText("5000");
+  await expect(page.locator(".ww-tg-cursor-readout-value--delta").first()).toHaveText("0.3");
+  test.info().annotations.push({ type: "default-cursor-readings", description: JSON.stringify(defaults) });
+});
+
 test("every sample sharing one index is displayed: one native coordinate, the real count, repeats resolved deterministically", async ({ page }) => {
   const { sourceId, summary, channel } = await openRecording(page, EQUAL);
   expect(summary.sample_count).toBe(3);
