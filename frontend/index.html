@@ -43437,6 +43437,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // (this function no longer knows a single groupId to target;
             // newly-shown channels can span multiple groups at once).
             wwUpdateEmptyState();
+            wwPaintTimeModeIdle();       // D3-S3 hardening: a displayed digital channel counts towards the time-mode control's state
             // Phase 4A-UAT8: the sidebar's own digital rows need to
             // reflect the just-updated ww.digitalDisplayed set (opacity/
             // aria-pressed/label), same reason the analog add path ends
@@ -43460,6 +43461,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // already rebuilds this (and every other active) group's
                 // own digital chart.
                 wwUpdateEmptyState();
+                wwPaintTimeModeIdle();
                 wwSyncChannelBrowserDisplayState();
                 // Phase 4C2 (section 21): hiding a digital channel
                 // immediately reverts its own A/B badges to "–" -- there
@@ -43495,6 +43497,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // Time Group Canvas: wwRefreshWorkspaceBounds() below
                 // already rebuilds every active group's own digital chart.
                 wwUpdateEmptyState();
+                wwPaintTimeModeIdle();
                 wwSyncChannelBrowserDisplayState();
                 // Phase 4C2 (section 20): group "Hide all" reverts every
                 // removed channel's A/B badges to "–" in this same batch
@@ -43537,6 +43540,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // Time Group Canvas: wwRefreshWorkspaceBounds() below
                 // already rebuilds every active group's own digital chart.
                 wwUpdateEmptyState();
+                wwPaintTimeModeIdle();
                 wwSyncChannelBrowserDisplayState();
                 // Phase 4C2 (section 32): a fully-removed source's digital
                 // A/B state must never linger -- clear it here too, same
@@ -51558,17 +51562,23 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
         // D3-S3: a workspace that shows only index channels has no Absolute/Elapsed choice at all, so both buttons are unavailable (same
         // "Needs a time scale" tooltip as t=0) and neither looks pressed. A mixed workspace is not idle: its seconds channels keep the choice.
+        // D3-S3 hardening: "shows" means every DISPLAYED channel, analog and digital (ww.displayed and ww.digitalDisplayed are the two display
+        // authorities, read together by wwDisplayedTimingSourceIds()), each classified by the one existing wwSourceIsSampleIndex(). A seconds digital
+        // channel keeps the choice; an index digital channel alone does not, and hiding every analog channel changes neither answer.
         function wwTimeModeToggleIsIdle() {
-            const entries = Array.from(ww.displayed.values());
-            return entries.length > 0 && entries.every((entry) => wwSourceIsSampleIndex(entry.channel.sourceId));
+            const displayedSourceIds = Array.from(wwDisplayedTimingSourceIds());
+            return displayedSourceIds.length > 0 && displayedSourceIds.every((sourceId) => wwSourceIsSampleIndex(sourceId));
         }
 
+        // Also the one place that settles `disabled` for a change in what is displayed that wwUpdateTimeModeControlAvailability() is not told about (a
+        // digital channel shown or hidden): leaving the idle state restores exactly what the analog channels allow, and never switches the mode.
         function wwPaintTimeModeIdle() {
             const idle = wwTimeModeToggleIsIdle();
+            const available = wwAvailableTimeModes();
             for (const [id, mode, name] of [["timeModeAbsoluteBtn", "absolute", "Absolute Time"], ["timeModeElapsedBtn", "elapsed", "Elapsed Time"]]) {
                 const btn = document.getElementById(id);
                 if (!btn) continue;
-                if (idle) btn.disabled = true;
+                btn.disabled = idle || available.indexOf(mode) === -1;
                 btn.title = idle ? "Needs a time scale" : name;
                 btn.setAttribute("aria-label", btn.title);
                 btn.setAttribute("aria-pressed", String(!idle && ww.timeMode === mode));
