@@ -138,3 +138,52 @@ class TestTheOneFrontendClassification:
 
     def test_the_helper_reads_the_backends_own_field_not_the_effective_one(self, page):
         assert "sampleIndex: wwTimingIsSampleIndex(timebase.timing_reference)," in page
+
+
+class TestHardeningKeepsTheOriginalRequirements:
+    """D3-S3 hardening changed how bounds, the time-mode control and the lone-sample marker are written. These pins state the REQUIREMENTS they must keep,
+    not the new text: a drawable window is still strictly increasing; a native extent may be one coordinate but never backward; the shared trace helper is
+    untouched; markers are index-only; the control looks at every displayed channel; the native extent is what the header reports."""
+
+    @pytest.fixture
+    def page(self):
+        return INDEX_FRONTEND.read_text(encoding="utf-8")
+
+    @staticmethod
+    def _body(page, signature):
+        start = page.index(signature)
+        return page[start : page.index("\n        }\n", start)]
+
+    def test_a_drawable_window_is_still_strictly_increasing_and_a_native_extent_may_be_one_coordinate_but_never_backward(self, page):
+        drawable = self._body(page, "function wwNormalizeBounds(start, end)")
+        assert "s >= e" in drawable                                            # equal or backward: not a window
+        native = self._body(page, "function wwNormalizeNativeBounds(start, end)")
+        assert "s > e" in native and "s >= e" not in native                    # equal is one coordinate; backward is refused
+        assert "Number.isFinite(s)" in native and "Number.isFinite(e)" in native
+
+    def test_the_display_padding_is_index_only_and_never_touches_an_extent_that_has_width(self, page):
+        pad = self._body(page, "function wwPadDegenerateExtent(bounds)")
+        assert "bounds.start !== bounds.end) return bounds" in pad
+        group = self._body(page, "function wwDeriveTimeGroupBounds(groupId")
+        assert "!native && wwGroupIsSampleIndex(groupId) ? wwPadDegenerateExtent(" in group
+        workspace = self._body(page, "function wwDeriveWorkspaceBounds()")
+        assert "primaryIsIndex ? wwPadDegenerateExtent(" in workspace
+
+    def test_the_header_and_the_slider_report_the_native_extent_not_the_display_window(self, page):
+        assert "wwDeriveTimeGroupNativeBounds(groupId) || bounds" in self._body(page, "function wwTimeGroupHeaderText(groupId, sortedActiveIds)")
+        assert "wwDeriveTimeGroupNativeBounds(groupId) || bounds" in self._body(page, "function wwPaintTimeGroupSliderRow(")
+        assert "first === last ? wwFormatIndexValue(first)" in self._body(page, "function wwRdIndexRows(s, row)")
+
+    def test_the_shared_trace_helper_is_untouched_and_the_markers_are_waveforms_own_and_index_only(self, page):
+        helper = self._body(page, "function wwAnalogLineTrace({ x, y, customdata, color, name, hovertemplate, meta })")
+        assert 'mode: "lines",' in helper and "marker" not in helper.replace("markers", "")
+        build = self._body(page, "function wwBuildTrace(channel, panel)")
+        assert "wwSourceIsSampleIndex(channel.sourceId) && wwTraceDrawsNoSegment(trace.x, trace.y)" in build
+
+    def test_the_time_mode_control_is_idle_only_when_every_displayed_channel_is_an_index_channel(self, page):
+        idle = self._body(page, "function wwTimeModeToggleIsIdle()")
+        assert "wwDisplayedTimingSourceIds()" in idle                            # analog and digital, calculated channels resolved
+        assert "displayedSourceIds.length > 0 && displayedSourceIds.every((sourceId) => wwSourceIsSampleIndex(sourceId))" in idle
+        assert "wwAvailableTimeModes()" in self._body(page, "function wwPaintTimeModeIdle()")
+        for signature in ("function wwRemoveDigitalChannelByKey(key)", "function wwRemoveDigitalChannelsByKeys(keys)", "function wwRemoveChannelsForSource(sourceId)"):
+            assert "wwPaintTimeModeIdle();" in self._body(page, signature), signature
