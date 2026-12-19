@@ -36,7 +36,9 @@ The implementation `69ffb433` is preserved: this record adds documentation only.
 
 ## 5. Verification limitations of the independent review
 
-[FACT] only what can be evidenced is listed. The re-review's own stated limitations were not supplied to this record and are **[OPEN]**: the owner may provide them for insertion here.
+**Historical limitations of the independent re-review, as supplied by the owner (2026-12-19):** reported test totals were not independently reproduced; focused backend tests could not be collected because the available Python environments lacked numpy and openpyxl; scanner tests were blocked by denied access to pytest's temporary directory; browser tests were not executed because the backend test environment was incomplete; the origin fetch was blocked by a write-permission failure on the fetch-head file; the reviewed worktree stayed clean and the whitespace check reported no errors. These are limits of the reviewer's environment, not findings about D3. **Subsequently, Linux CI passed on the Stage A candidate** (CI run 50463531694: 19,990 passed, 506 skipped, 0 failed; Compose validation passed), which reproduces the test evidence independently of the author's machine; browser specs have still not run on Linux.
+
+[FACT] The following limitations are the ones evidenced by this repository's own record.
 
 * All execution evidence (full backend 20,496 tests, 0 failed, 508 skipped; D3 browser specs on three engines; the widened regression with only the six known pre-D3 failures) was produced on Windows. **No Linux run exists.** D3 has never run on the Linux CI.
 * The index-ingestion gate has **never been opened on a deployed environment**; every gate-open check ran in an isolated local test process.
