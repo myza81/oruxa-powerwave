@@ -384,6 +384,18 @@ Before implementing a new frontend feature, establish:
 
 This is a design discipline, not an approval gate for every minor UI change.
 
+### Standing UI/UX philosophy ([DEC-226](docs/project-memory/DECISIONS.md))
+
+Mandatory for every frontend change. Compact, clean, intuitive interfaces with
+short familiar labels (`Sample index`, `Row order`, `Unknown`, `Ready`,
+`Convert`). No internal architecture, backend terminology or reason codes shown
+to users; no lengthy or redundant explanatory text. Prefer tooltips, contextual
+information and relevant warnings (progressive disclosure) to cards, badges,
+banners and extra headings. Preserve the enhanced components, typography,
+spacing, padding and interaction conventions. Brevity must never hide a
+material engineering limitation. Wording and presentation are confirmed in
+owner UAT.
+
 ## Ground rules
 
 - **GitHub is the single source of truth.** Never fix an environment by editing

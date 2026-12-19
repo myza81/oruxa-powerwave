@@ -9,6 +9,14 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Event Reconstruction enhancement — direction consolidated; shared timing foundation proposed, not authorised (2026-12-14)
+
+[DECISION] ([DEC-226](DECISIONS.md)) Standing UI/UX philosophy (compact, plain-language, no internal terminology, progressive disclosure, enhanced components preserved) applies to D3-S3 and every later enhancement; wording is confirmed in owner UAT.
+
+[DECISION] ([DEC-224](DECISIONS.md)) Progressive development is a standing governance principle (the latest owner instruction takes precedence); conceptual agreement, implementation authorisation and final acceptance are distinct. The ER design specification, the ER technical gap assessment and the native index-based recording assessment were supplied; ER decisions use qualified identifiers (ER-D1 to ER-D9, D3-OD1 to D3-OD5). Record: [ER_ENHANCEMENT_DECISION_CONSOLIDATION_2026-12-14.md](ER_ENHANCEMENT_DECISION_CONSOLIDATION_2026-12-14.md).
+
+[DECISION] ([DEC-225](DECISIONS.md)) The owner approved D3-OD2 (one shared, extensible timing-capability architecture) and authorised D3-S0 plus the complete D3-S1 as one slice (two commits, one verification checkpoint). RICI-2B-1 may proceed independently of the BEN32 evidence; RICI-2B-2 stays pending; ER-F1 stays held. [FACT] The slice is implemented locally on `feature/d3-s0-s1-timing-foundation-20261214` (from `a964f1fe`): D3-S0 `8a5e977b`, D3-S1 `06939956`; full backend 19,888 passed / 508 skipped / 0 failed against a baseline of 19,823 / 508 / 0. Unpublished; independent review is assigned to Codex; final acceptance has not been given. The D3-S2 (index-only ingestion) proposal is in the consolidation record and is not authorised.
+
 ## LTR-2 and LTR-3 implemented and validated locally: the legacy standalone Table and `GET /sources/{id}/table` are retired; combined DEV candidate for the final legacy-retirement owner UAT (2026-12-14)
 
 [DECISION] ([DEC-221 Amendment 45](DECISIONS.md)) The owner accepted LTR-1 on `8eb0d0a` (the primary rollback reference, branch `uat/dev-ltr1-20261213`) and authorised LTR-2 and LTR-3 as one combined DEV candidate. [DONE] ([Amendment 46](DECISIONS.md), record [LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md](LTR2_LTR3_LEGACY_TABLE_RETIREMENT_2026-12-14.md)): frozen golden vectors of the real legacy endpoint (eleven synthetic recordings, mutation-checked) replaced the live legacy-oracle comparisons; the Waveform page's Table sub-view, its navigation entry, the preview flag and the address gate are removed (the two helpers Split View shares were relocated); `GET /sources/{id}/table`, `table_service.py` and `schemas/table.py` are removed (404, absent from OpenAPI). **One gate remains** for the redesigned Table (`featureFlags.tablePageDefault`, DEV only; closed means no Table entry and a refused page entry; a frontend exposure control, not an API boundary).
