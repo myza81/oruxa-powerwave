@@ -125,7 +125,6 @@ ever coexist.
 from __future__ import annotations
 
 import datetime as dt
-import math
 import statistics
 import uuid
 from typing import Any
@@ -169,7 +168,9 @@ from app.services.preparation_preview_service import (
     preview_preparation_source,
 )
 from app.services.preparation_session_registry import PreparationSessionRegistry
-from app.services.time_axis_interpreters import _to_float
+from app.services.time_axis_interpreters import (
+    SAMPLE_INDEX_NOT_EXACT, SAMPLE_INDEX_TOO_LARGE, _to_float, classify_sample_index,
+)
 from app.services.time_axis_normalization import (
     parse_native_time_value,
     relative_seconds,
@@ -293,10 +294,6 @@ def _canonical_time_and_anchor(preview_rows, *, family: str) -> tuple[list[float
     return canonical, anchor
 
 
-#: Exactly representable integer range of a float64; a native index beyond it could not be preserved bit-for-bit.
-_MAX_EXACT_INDEX = float(2 ** 53)
-
-
 def _index_coordinates(
     samples: list[TimeAxisSampleRow], *, row_order: bool,
 ) -> tuple[list[float], dict[str, Any]]:
@@ -304,9 +301,9 @@ def _index_coordinates(
 
     * Row order (explicit; no coordinate column): the position of each active row in the file, base 1 (1, 2, 3 ...).
     * A file's own index column: its values EXACTLY as recorded -- the starting value, gaps and repeats are kept; nothing is renumbered,
-      sorted, interpolated or filled. A value that is missing, non-numeric, non-finite, beyond the exactly representable range, or that
-      steps BACKWARD cannot serve as a coordinate: the column is refused (readiness normally catches this first), never silently replaced --
-      the engineer chooses Row order explicitly.
+      sorted, interpolated or filled. A value that is missing, non-numeric, non-finite, beyond the exactly representable range (judged on the
+      value AS RECORDED, before any float64 rounding -- 2**53 + 1 must not become 2**53), or that steps BACKWARD cannot serve as a coordinate:
+      the column is refused (readiness normally catches this first), never silently replaced -- the engineer chooses Row order explicitly.
 
     Never a fabricated interval, rate or second. Returns `(coordinates, qualification)`; the qualification is recorded in the provenance."""
     if row_order:
@@ -316,14 +313,18 @@ def _index_coordinates(
     coordinates: list[float] = []
     for sample in samples:
         raw = sample.values[0] if sample.values else None
-        value = _to_float(raw)
-        if value is None or not math.isfinite(value):
-            raise ConversionValidationError(
-                f"Row {sample.row_number}'s sample index could not be read as a finite number; choose Row order to use the file's row sequence instead."
-            )
-        if abs(value) > _MAX_EXACT_INDEX:
+        value, reason = classify_sample_index(raw)
+        if reason == SAMPLE_INDEX_TOO_LARGE:
             raise ConversionValidationError(
                 f"Row {sample.row_number}'s sample index is too large to be preserved exactly; choose Row order instead."
+            )
+        if reason == SAMPLE_INDEX_NOT_EXACT:
+            raise ConversionValidationError(
+                f"Row {sample.row_number}'s sample index cannot be preserved exactly (a number this large cannot hold a fraction); choose Row order instead."
+            )
+        if value is None:
+            raise ConversionValidationError(
+                f"Row {sample.row_number}'s sample index could not be read as a finite number; choose Row order to use the file's row sequence instead."
             )
         if coordinates and value < coordinates[-1]:
             raise ConversionValidationError(

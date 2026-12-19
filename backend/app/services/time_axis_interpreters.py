@@ -181,9 +181,11 @@ force a decision" table, not a "the user must choose" case. No new
 from __future__ import annotations
 
 import datetime as dt
+import numbers
 import statistics
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.domain.preparation_issue import SEVERITY_INFO, SEVERITY_WARNING, IssueLocation
@@ -221,6 +223,7 @@ from app.domain.time_axis import (
     DIAGNOSTIC_REPEATED_SAMPLE_INDEX,
     DIAGNOSTIC_REPEATED_TIMESTAMP_DETECTED,
     DIAGNOSTIC_SAMPLE_INDEX_GAP,
+    DIAGNOSTIC_UNSUPPORTED_SAMPLE_INDEX,
     DIAGNOSTIC_SAMPLE_INDEX_GOES_BACKWARD,
     DIAGNOSTIC_TIME_GOES_BACKWARD,
     DIAGNOSTIC_TIME_ONLY_NOT_ABSOLUTE,
@@ -1255,6 +1258,54 @@ def _to_float(value: Any) -> float | None:
         return None
 
 
+#: D3-S3 hardening: the supported native sample-index contract. A coordinate is a finite number kept exactly in a float64, so |value| <= 2**53; from 2**52
+#: upward a float64 holds only integers, so a value there must be an integer that the float64 holds exactly. Below 2**52 any finite decimal is carried at
+#: ordinary float64 precision, as every other value in the application is.
+SAMPLE_INDEX_MAX_MAGNITUDE = Decimal(2 ** 53)
+_SAMPLE_INDEX_INTEGER_ONLY_FROM = Decimal(2 ** 52)
+
+SAMPLE_INDEX_NOT_NUMERIC = "not_numeric"
+SAMPLE_INDEX_NOT_FINITE = "not_finite"
+SAMPLE_INDEX_TOO_LARGE = "too_large"
+SAMPLE_INDEX_NOT_EXACT = "not_exact"
+
+
+def classify_sample_index(value: Any) -> tuple[float | None, str | None]:
+    """The native sample-index reading of ONE cell, judged on the value AS RECORDED -- before any float64 rounding can hide a loss.
+
+    Returns `(coordinate, None)` when the cell is a finite number the float64 coordinate holds exactly (see `SAMPLE_INDEX_MAX_MAGNITUDE`), else
+    `(None, reason)` with `reason` one of `SAMPLE_INDEX_NOT_NUMERIC`, `SAMPLE_INDEX_NOT_FINITE`, `SAMPLE_INDEX_TOO_LARGE` (beyond 2**53) or
+    `SAMPLE_INDEX_NOT_EXACT` (2**52 or more, but not an integer). A CSV cell is judged from its text; an Excel cell from the native `int` or `float` the
+    workbook holds (a workbook stores a double, so it can never reveal digits an author typed beyond what that double holds). Never raises."""
+    if isinstance(value, bool):
+        return None, SAMPLE_INDEX_NOT_NUMERIC
+    try:
+        if isinstance(value, numbers.Integral):
+            exact = Decimal(int(value))
+        elif isinstance(value, str):
+            if _to_float(value) is None:
+                return None, SAMPLE_INDEX_NOT_NUMERIC
+            try:
+                exact = Decimal(value.strip())
+            except InvalidOperation:  # `float()` accepted a spelling `Decimal` does not; the rounded value is all there is to judge
+                exact = Decimal(float(value))
+        else:
+            as_float = _to_float(value)
+            if as_float is None:
+                return None, SAMPLE_INDEX_NOT_NUMERIC
+            exact = Decimal(as_float)
+    except (ValueError, OverflowError, TypeError):
+        return None, SAMPLE_INDEX_NOT_NUMERIC
+    if not exact.is_finite():
+        return None, SAMPLE_INDEX_NOT_FINITE
+    magnitude = exact.copy_abs()
+    if magnitude > SAMPLE_INDEX_MAX_MAGNITUDE:
+        return None, SAMPLE_INDEX_TOO_LARGE
+    if magnitude >= _SAMPLE_INDEX_INTEGER_ONLY_FROM and exact != exact.to_integral_value():
+        return None, SAMPLE_INDEX_NOT_EXACT
+    return float(exact), None
+
+
 def detect_elapsed_numeric(
     raw_values_by_row: list[tuple[int, Any]], *, requested_unit: str | None,
 ) -> TimeAxisDetectionResult:
@@ -1428,14 +1479,38 @@ def detect_sample_index(
             )
         )
 
+    # A native index (no interval given) is a COORDINATE kept exactly, so each cell is judged as recorded, before any float64 rounding (D3-S3
+    # hardening). With a known interval the index is only an ordinal turned into seconds, and that established path is unchanged.
+    native_coordinate = requested_interval_seconds is None
     numeric_by_row: list[tuple[int, float]] = []
     non_numeric_count = 0
+    unsupported_count = 0
     for row_number, value in non_empty:
-        parsed = _to_float(value)
+        if native_coordinate:
+            parsed, reason = classify_sample_index(value)
+            if reason in (SAMPLE_INDEX_TOO_LARGE, SAMPLE_INDEX_NOT_EXACT):
+                unsupported_count += 1
+                continue
+        else:
+            parsed = _to_float(value)
         if parsed is None:
             non_numeric_count += 1
         else:
             numeric_by_row.append((row_number, parsed))
+    if unsupported_count:
+        diagnostics.append(
+            TimeAxisDiagnostic(
+                severity_hint=SEVERITY_WARNING,
+                code=DIAGNOSTIC_UNSUPPORTED_SAMPLE_INDEX,
+                message=(
+                    f"{unsupported_count} of {len(non_empty)} sampled value(s) cannot be kept exactly as a sample index "
+                    "(larger than 2**53, or a fraction too fine for a number that large)."
+                ),
+                suggested_action="Correct or exclude the affected row(s), or use Row order, which numbers the rows 1, 2, 3 ... instead.",
+                ambiguity=AMBIGUITY_INVALID,
+                details={"unsupported_count": unsupported_count, "sample_size": len(non_empty)},
+            )
+        )
     if non_numeric_count:
         diagnostics.append(
             TimeAxisDiagnostic(

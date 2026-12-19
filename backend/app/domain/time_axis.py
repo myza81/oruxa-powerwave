@@ -307,6 +307,8 @@ DIAGNOSTIC_MISSING_SAMPLE_INDEX = "missing_sample_index"
 DIAGNOSTIC_SAMPLE_INDEX_GOES_BACKWARD = "sample_index_goes_backward"
 DIAGNOSTIC_REPEATED_SAMPLE_INDEX = "repeated_sample_index"
 DIAGNOSTIC_SAMPLE_INDEX_GAP = "sample_index_gap"
+#: D3-S3 hardening: a numeric native sample index that a float64 coordinate cannot hold exactly (beyond 2**53, or a fraction where a float64 holds only integers).
+DIAGNOSTIC_UNSUPPORTED_SAMPLE_INDEX = "unsupported_sample_index"
 
 #: The one Slice 8C interpreter identifier -- see
 #: `app.services.time_axis_interpreters` for what it does. Accepts
@@ -423,6 +425,7 @@ _DIAGNOSTIC_CATEGORY_BY_CODE: dict[str, str] = {
     DIAGNOSTIC_SAMPLE_INDEX_GOES_BACKWARD: CATEGORY_ORDERING,
     DIAGNOSTIC_REPEATED_SAMPLE_INDEX: CATEGORY_REPEAT,
     DIAGNOSTIC_SAMPLE_INDEX_GAP: CATEGORY_GAP,
+    DIAGNOSTIC_UNSUPPORTED_SAMPLE_INDEX: CATEGORY_FORMAT,
     DIAGNOSTIC_REPEATED_TIMESTAMP_DETECTED: CATEGORY_REPEAT,
     DIAGNOSTIC_PRECISION_LOSS_SUSPECTED: CATEGORY_REPEAT,
     DIAGNOSTIC_INCONSISTENT_BUCKET_COUNT: CATEGORY_SAMPLING,

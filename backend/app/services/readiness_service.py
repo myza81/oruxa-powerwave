@@ -163,7 +163,9 @@ from app.domain.working_overlay import ROLE_NOT_ASSIGNED, ROLE_WAVEFORM
 from app.services.errors import InvalidBulkNullIssueCodeError
 from app.services.preparation_preview_service import iterate_active_region_rows
 from app.services.preparation_session_registry import PreparationSessionRegistry
-from app.services.time_axis_interpreters import _combine_date_and_time, _parse_time_only, _to_float, parse_absolute_datetime
+from app.services.time_axis_interpreters import (
+    _combine_date_and_time, _parse_time_only, _to_float, classify_sample_index, parse_absolute_datetime,
+)
 from app.services.time_axis_service import get_time_axis_summary
 
 #: (task section F/G, W) the readiness POLICY mapping from an already-
@@ -178,6 +180,7 @@ _BLOCKING_TIME_DIAGNOSTIC_CODES = frozenset({
     "mixed_datetime_format",
     "non_numeric_elapsed_value",
     "non_numeric_sample_index",
+    "unsupported_sample_index",
     "missing_datetime_value",
     "missing_elapsed_value",
     "missing_sample_index",
@@ -358,7 +361,7 @@ def _time_axis_readiness_issues(
     return issues, summary, True
 
 
-def _classify_time_cell(value, *, family: str, date_order: str | None) -> str:
+def _classify_time_cell(value, *, family: str, date_order: str | None, native_index: bool = False) -> str:
     """`"missing"` / `"ok"` / `"invalid"` for one ALREADY-non-header,
     ALREADY-in-region, ALREADY-non-excluded cell, under the family this
     configuration already resolved to (task section F). Never called
@@ -370,6 +373,9 @@ def _classify_time_cell(value, *, family: str, date_order: str | None) -> str:
         return "ok" if _parse_time_only(str(value)) is not None else "invalid"
     if family == FAMILY_ABSOLUTE:
         return "ok" if parse_absolute_datetime(str(value), date_order=date_order or DATE_ORDER_AUTO) is not None else "invalid"
+    if family == FAMILY_SAMPLE_INDEX and native_index:
+        # D3-S3 hardening: a native index is a coordinate kept exactly, so it is judged as recorded (finite, within 2**53, exactly representable).
+        return "ok" if classify_sample_index(value)[1] is None else "invalid"
     if family in (FAMILY_ELAPSED, FAMILY_SAMPLE_INDEX):
         return "ok" if _to_float(value) is not None else "invalid"
     return "ok"
@@ -409,6 +415,7 @@ def _scan_full_active_region(
     time_axis_date_order = (summary.options or {}).get("date_order")
     time_axis_columns = summary.column_indices
     is_split_date_time = summary.interpreter_id == INTERPRETER_ID_SPLIT_DATE_TIME
+    native_index = time_axis_family == FAMILY_SAMPLE_INDEX and summary.interval_seconds is None
 
     # A still-`auto` date order means the ABSOLUTE reading itself is not
     # actually resolved (an edge case only reachable when the interpreter
@@ -460,7 +467,7 @@ def _scan_full_active_region(
                 else:
                     col = time_axis_columns[0]
                     value = row.cells[col] if col < len(row.cells) else None
-                    status = _classify_time_cell(value, family=time_axis_family, date_order=time_axis_date_order)
+                    status = _classify_time_cell(value, family=time_axis_family, date_order=time_axis_date_order, native_index=native_index)
                     if status == "missing":
                         time_missing.append((row.row_number, col))
                     elif status == "invalid":
