@@ -1503,10 +1503,9 @@ def detect_sample_index(
                 severity_hint=SEVERITY_WARNING,
                 code=DIAGNOSTIC_UNSUPPORTED_SAMPLE_INDEX,
                 message=(
-                    f"{unsupported_count} of {len(non_empty)} sampled value(s) cannot be kept exactly as a sample index "
-                    "(larger than 2**53, or a fraction too fine for a number that large)."
+                    f"{unsupported_count} of {len(non_empty)} sampled value(s) are too large or too precise to keep exactly as a sample index."
                 ),
-                suggested_action="Correct or exclude the affected row(s), or use Row order, which numbers the rows 1, 2, 3 ... instead.",
+                suggested_action="Correct or exclude the affected row(s), or use Row order.",
                 ambiguity=AMBIGUITY_INVALID,
                 details={"unsupported_count": unsupported_count, "sample_size": len(non_empty)},
             )

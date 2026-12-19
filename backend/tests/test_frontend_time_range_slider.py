@@ -106,7 +106,7 @@ class TestFullBoundsComeFromTheGroupItself:
 
     def test_derive_time_group_bounds_unions_every_contributing_source_in_that_group(self):
         source = _source()
-        fn_idx = source.index("function wwDeriveTimeGroupBounds(groupId)")
+        fn_idx = source.index("function wwDeriveTimeGroupBounds(groupId")  # D3-S3 hardening: a second, optional `native` parameter follows
         fn_body = source[fn_idx : source.index("\n        }\n", fn_idx)]
         assert "for (const sourceId of wwTimeExtentContributingSourceIds())" in fn_body
         assert "wwTimeGroupIdForDisplaySourceId(sourceId) !== groupId" in fn_body

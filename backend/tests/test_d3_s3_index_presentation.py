@@ -132,7 +132,7 @@ class TestTheOneFrontendClassification:
             'if (wwGroupIsSampleIndex(groupId)) return "Sample index";',
             "if (wwGroupIsSampleIndex(groupId)) return false;",
             "wwPaintIndexDelta(dEl, aShown && bShown, cursors)",
-            "wwTimingIsSampleIndex(timebase.timing_reference)) return wwNormalizeBounds(timebase.coordinate_start, timebase.coordinate_end)",
+            "wwTimingIsSampleIndex(timebase.timing_reference)) return wwNormalizeNativeBounds(timebase.coordinate_start, timebase.coordinate_end)",       # D3-S3 hardening: native, so one coordinate is valid
         ):
             assert needle in page, needle
 

@@ -32621,14 +32621,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // (DEC-037's own original intent, preserved). Sources fully
         // removed from the workspace already correctly drop out (their
         // ww.sourceBounds entry is deleted), so that path is unaffected.
-        function wwDeriveTimeGroupBounds(groupId) {
-            // D3-S3 hardening: the window the group is drawn in; an index group whose native extent is one coordinate gets its display padding here
-            // (wwDeriveTimeGroupNativeBounds() is the extent itself).
-            const native = wwDeriveTimeGroupNativeBounds(groupId);
-            return native && wwGroupIsSampleIndex(groupId) ? wwPadDegenerateExtent(native) : native;
-        }
-
-        function wwDeriveTimeGroupNativeBounds(groupId) {
+        // D3-S3 hardening: by default the window the group is drawn in; an index group whose native extent is one coordinate gets its display padding.
+        // `native` returns the extent itself (wwDeriveTimeGroupNativeBounds()), which the header, the slider's "Full" and Recording Details report.
+        function wwDeriveTimeGroupBounds(groupId, native = false) {
             let start = null;
             let end = null;
             for (const sourceId of wwTimeExtentContributingSourceIds()) {
@@ -32641,7 +32636,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 start = start === null ? shiftedStart : Math.min(start, shiftedStart);
                 end = end === null ? shiftedEnd : Math.max(end, shiftedEnd);
             }
-            return start === null || end === null ? null : { start, end };
+            if (start === null || end === null) return null;
+            return !native && wwGroupIsSampleIndex(groupId) ? wwPadDegenerateExtent({ start, end }) : { start, end };
+        }
+
+        function wwDeriveTimeGroupNativeBounds(groupId) {
+            return wwDeriveTimeGroupBounds(groupId, true);
         }
 
         // wwClampRangeToWorkspace()'s own per-group generalization.
@@ -36486,16 +36486,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             }
         }
 
-        // Phase 2C-C3, refined by the sub-ms precision fix: x values are
-        // always numeric elapsed seconds. A mode switch is presentation-only:
-        // hover/customdata and tick labels update, but trace geometry does
-        // not. TG-E: this channel's own owning Time Group's t0 (never an
-        // unrelated group's) shifts its own trace's X values.
-        // Shared renderer helper (DEC-127, Option B): the analog line trace
-        // every waveform panel draws. The caller supplies already-mapped
-        // x values and its own name/hover/customdata/identity.
         // D3-S3 hardening: a line needs two different points. A trace whose points all coincide (a single sample, or every index and value equal) would
-        // draw nothing, so it is drawn with markers; any trace that has a segment is drawn exactly as before.
+        // draw nothing. Only Waveform's own wwBuildTrace() asks for the markers, and only for an index recording: the shared wwAnalogLineTrace() (also used
+        // by Event Reconstruction and the Calculated Channels editor) and every physical-time trace are exactly as before.
         function wwTraceDrawsNoSegment(x, y) {
             for (let i = 1; i < x.length; i += 1) {
                 if (x[i] !== x[i - 1] || y[i] !== y[i - 1]) {
@@ -36505,15 +36498,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return true;
         }
 
+        // Phase 2C-C3, refined by the sub-ms precision fix: x values are
+        // always numeric elapsed seconds. A mode switch is presentation-only:
+        // hover/customdata and tick labels update, but trace geometry does
+        // not. TG-E: this channel's own owning Time Group's t0 (never an
+        // unrelated group's) shifts its own trace's X values.
+        // Shared renderer helper (DEC-127, Option B): the analog line trace
+        // every waveform panel draws. The caller supplies already-mapped
+        // x values and its own name/hover/customdata/identity.
         function wwAnalogLineTrace({ x, y, customdata, color, name, hovertemplate, meta }) {
-            const markersOnly = wwTraceDrawsNoSegment(x, y);
             return {
                 x,
                 y,
                 customdata,
                 type: "scattergl",
-                mode: markersOnly ? "lines+markers" : "lines",
-                ...(markersOnly ? { marker: { size: 7, color } } : {}),
+                mode: "lines",
                 // shape: "linear" (Plotly's own default), explicitly NOT
                 // "spline" -- no curve smoothing between real samples,
                 // unchanged from Phase 2B.
@@ -36545,6 +36544,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // share (DEC-035's own source-isolation requirement).
                 meta: wwChannelKey(channel.sourceId, channel.channelName),
             });
+            // D3-S3 hardening: a lone index sample (or every sample coincident) would draw no line at all, so it is drawn as a marker.
+            if (wwSourceIsSampleIndex(channel.sourceId) && wwTraceDrawsNoSegment(trace.x, trace.y)) {
+                trace.mode = "lines+markers";
+                trace.marker = { size: 7, color: channel.color };
+            }
             // Angle-axis enhancement (DEC-078): every other channel keeps
             // Plotly's own implicit default ("y", the primary axis) --
             // never redefined here, per task section D/G's own explicit

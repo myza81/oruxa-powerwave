@@ -320,7 +320,7 @@ def _index_coordinates(
             )
         if reason == SAMPLE_INDEX_NOT_EXACT:
             raise ConversionValidationError(
-                f"Row {sample.row_number}'s sample index cannot be preserved exactly (a number this large cannot hold a fraction); choose Row order instead."
+                f"Row {sample.row_number}'s sample index is too precise to be preserved exactly; choose Row order instead."
             )
         if value is None:
             raise ConversionValidationError(

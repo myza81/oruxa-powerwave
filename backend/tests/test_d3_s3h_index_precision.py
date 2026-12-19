@@ -107,7 +107,7 @@ class TestTheReportedDefect:
     def test_the_conversion_defends_on_its_own_when_readiness_is_bypassed(self):
         rows = lambda *v: [TimeAxisSampleRow(row_number=i + 1, values=(x,)) for i, x in enumerate(v)]
         for bad in (str(TWO53 + 1), TWO53 + 1, "9.007199254740993e15", f"{TWO53}.5", "-" + str(TWO53 + 1), "9007199254740991.5", "4503599627370496.5"):
-            with pytest.raises(ConversionValidationError, match="cannot be preserved exactly|too large"):
+            with pytest.raises(ConversionValidationError, match="too large|too precise"):
                 _index_coordinates(rows("1", bad), row_order=False)
 
 
@@ -194,3 +194,30 @@ class TestOrdinaryRecordingsAreUnaffected:
         prep, ws, sid = _prepare(_csv(TWO53 - 2, TWO53 - 1, TWO53), interval=0.5)
         _, active = _convert(prep, ws, sid)
         assert [float(v) for v in active.record.waveform_data["time"]] == [0.0, 0.5, 1.0]
+
+
+# ------------------------------------------------------------------------- recorded limitations (pinned, not silently different later)
+
+
+class TestRecordedLimitations:
+    """Two precision behaviours the finding-A correction deliberately leaves as they were. They are pinned so a later change is a conscious one."""
+
+    def test_a_known_interval_recording_still_treats_the_index_only_as_an_ordinal(self):
+        # With an interval the index is just an ordinal turned into seconds ((index - first) * interval); the native-coordinate contract does not apply there.
+        # Indices 2**53 and 2**53 + 1 therefore still read as the same ordinal. Established behaviour, unchanged; not a native index recording.
+        prep, ws, sid = _prepare(_csv(TWO53, TWO53 + 1), interval=0.5)
+        _, active = _convert(prep, ws, sid)
+        assert [float(v) for v in active.record.waveform_data["time"]] == [0.0, 0.0]
+
+    def test_a_decimal_beyond_float64_precision_below_2_pow_52_is_still_carried_at_ordinary_float64_precision(self):
+        # "1" and "1.0000000000000001" are different decimals but the same float64: the same precision every other value in the application has.
+        coordinates, qualification = _index_coordinates(
+            [TimeAxisSampleRow(row_number=1, values=("1",)), TimeAxisSampleRow(row_number=2, values=("1.0000000000000001",))], row_order=False)
+        assert coordinates == [1.0, 1.0] and qualification["repeated_coordinates"] == 1
+
+    def test_a_native_nan_or_infinite_index_is_now_stopped_at_readiness_not_only_at_conversion(self):
+        for text in ("nan", "inf", "-inf"):
+            prep, ws, sid = _prepare(_csv(1, text))
+            assert build_issue_summary(workspace_id=WS, source_id=sid, registry=prep).is_ready is False
+            with pytest.raises(ConversionNotReadyError):
+                _convert(prep, ws, sid)
