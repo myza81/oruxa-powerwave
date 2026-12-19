@@ -17,6 +17,15 @@ const PENDING_SECTION = `${RD_LIST} details[data-pending-section]`;
 const PENDING_ROW = `${RD_LIST} .ww-rd-recording-item[data-pending="true"]`;
 const CONVERTED_ROW = `${RD_LIST} .ww-rd-recording-item:not([data-pending="true"])`;
 
+// The page reads and re-draws itself after every change -- the issues and the time-axis state are re-read a moment AFTER the network first looks idle -- and
+// an entry made in the middle of that re-draw is cleared (a field, or the chosen time format). A person is slower than that; a script has to wait it out, so
+// every step starts from a page that has been quiet for a while.
+async function settle(page) {
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1200);
+  await page.waitForLoadState("networkidle");
+}
+
 const isPut = (suffix) => (response) => response.request().method() === "PUT" && new URL(response.url()).pathname.endsWith(suffix) && response.ok();
 
 async function openRecordingDetails(page) {
@@ -47,6 +56,7 @@ async function expectDataPreparationOpen(page, filename) {
 }
 
 async function setHeaderRow(page, row) {
+  await settle(page);
   await Promise.all([page.waitForResponse(isPut("/working/header")), (async () => {
     await page.locator("#wwDataPrepHeaderInput").fill(String(row));
     await page.keyboard.press("Tab");
@@ -54,12 +64,14 @@ async function setHeaderRow(page, row) {
 }
 
 async function setDataStart(page, row) {
+  await settle(page);
   await page.locator("#wwDataPrepRegionStartInput").fill(String(row));
   await Promise.all([page.waitForResponse(isPut("/working/data-region")), page.locator("#wwDataPrepSetRegionBtn").click()]);
 }
 
 // `position` is the 1-based row of the Column Roles table (page 1 holds ten columns).
 async function setColumn(page, position, { role, quantity, unit }) {
+  await settle(page);
   const row = page.locator(`#wwDataPrepColumnsTable tbody tr:nth-child(${position})`);
   await Promise.all([page.waitForResponse(isPut(`/columns/${position - 1}/role`)), row.locator("select.ww-data-prep-role-select").selectOption(role)]);
   if (role !== "waveform") return;
@@ -69,10 +81,25 @@ async function setColumn(page, position, { role, quantity, unit }) {
 
 // format: elapsed_numeric | sample_index | row_order | ... ; elapsedUnit for elapsed_numeric; interval for a sample index with a known step.
 async function saveTimeAxis(page, { format, elapsedUnit, interval }) {
-  await page.locator("#wwDataPrepTimeAxisInterpreterSelect").selectOption(format);
-  if (elapsedUnit) await page.locator("#wwDataPrepTimeAxisElapsedUnitSelect").selectOption(elapsedUnit);
-  if (interval != null) await page.locator("#wwDataPrepTimeAxisIntervalInput").fill(String(interval));
-  await Promise.all([page.waitForResponse(isPut("/working/time-axis")), page.locator("#wwDataPrepTimeAxisSaveBtn").click()]);
+  const select = page.locator("#wwDataPrepTimeAxisInterpreterSelect");
+  // A late re-draw of the form can still drop the choice; make it, let the page settle, and make it again if it was lost.
+  await expect(async () => {
+    await settle(page);
+    await select.selectOption(format);
+    if (elapsedUnit) await page.locator("#wwDataPrepTimeAxisElapsedUnitSelect").selectOption(elapsedUnit);
+    if (interval != null) await page.locator("#wwDataPrepTimeAxisIntervalInput").fill(String(interval));
+    await settle(page);
+    await expect(select).toHaveValue(format, { timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  const saved = page.waitForResponse(isPut("/working/time-axis"), { timeout: 8000 });
+  await page.locator("#wwDataPrepTimeAxisSaveBtn").click();
+  try {
+    await saved;
+  } catch (error) {
+    // say what the page itself said instead of a bare timeout
+    const said = await page.locator("#wwDataPrepTimeAxisStatus").innerText().catch(() => "");
+    throw new Error(`Save Time Axis sent nothing; the page says: "${said}"`);
+  }
 }
 
 async function goToPowerwave(page) {

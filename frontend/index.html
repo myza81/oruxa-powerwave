@@ -1418,6 +1418,8 @@
             height: 14px;
             flex-shrink: 0;
         }
+        /* D3-UAT-001: a file that still needs preparation hides Analyze Waveform and Group Details, which would otherwise win over [hidden]. */
+        :is(#wwRdViewWaveformBtn, #wwRdPrepareDataBtn, #wwRdTabGroupDetails)[hidden] { display: none; }
         /* UX-3: Per-unit Configuration section inside Recording Info */
         .ww-rd-pu-config-section .ww-rd-section-heading {
             margin-bottom: 8px;
@@ -15679,6 +15681,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                                 </svg>
                                 Analyze Waveform
                             </button>
+                            <!-- D3-UAT-001: replaces Analyze Waveform while a file that still needs preparation is selected. -->
+                            <button type="button" class="ww-rd-analyze-btn" id="wwRdPrepareDataBtn" hidden>
+                                <svg class="ww-analyze-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M2 4h12M2 8h12M2 12h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                                </svg>
+                                Prepare Data
+                            </button>
                         </div>
                         <!-- Slice C-1: persistent underline tabs replacing the old back-link navigation -->
                         <div class="ww-rd-tabs" role="tablist" id="wwRdDetailsTabs"
@@ -18011,14 +18020,15 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     return;
                 }
 
+                wwRdUpsertPending(body); // the answer already describes the new file: listed even if the refresh below cannot reach the backend
                 await refreshAllSourceViews();
-                // Same "upload -> list, no auto-open" convention as
-                // COMTRADE -- doubly true here, since a preparation source
-                // cannot be opened as a waveform yet regardless (see
-                // renderRecordingsTable()'s own status-gated row click).
                 document.getElementById("uploadModalOverlay").hidden = true;
                 document.getElementById("uploadModalForm").reset();
                 clearUploadStatus();
+                // D3-UAT-001: a file that needs preparation opens in Data Preparation straight away (the exact file the server just created, never "the
+                // first/last in the list"); COMTRADE and BEN keep their own upload -> list behaviour. If it cannot be opened, the file stays in Recording
+                // Details under "Needs preparation" (wwRdOpenPreparation).
+                if (body && body.source_id) await wwRdOpenPreparation(body.source_id);
             } catch (error) {
                 setUploadStatus("error", "Could not reach the backend. Check your connection and try again.");
             } finally {
@@ -18071,10 +18081,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     return;
                 }
 
+                wwRdUpsertPending(body);
                 await refreshAllSourceViews();
                 document.getElementById("uploadModalOverlay").hidden = true;
                 document.getElementById("uploadModalForm").reset();
                 clearUploadStatus();
+                if (body && body.source_id) await wwRdOpenPreparation(body.source_id); // D3-UAT-001: see submitCsvUpload()
             } catch (error) {
                 setUploadStatus("error", "Could not reach the backend. Check your connection and try again.");
             } finally {
@@ -18188,6 +18200,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // the page is active (upload/remove while open shows immediately).
             // On fetch failure (sources===null), leave cache as-is so
             // wwRdOnPageEntered() retries on the next page entry.
+            // D3-UAT-001: files that still need preparation are listed in Recording Details (their own section); a failed fetch keeps the last known list.
+            if (preparationSources !== null) wwRdSetPending(preparationSources, sources);
             if (sources !== null) {
                 wwRdState.sources = sources;
                 wwRdSideInvalidate(); // D5A-2B2B: the source set changed; never keep a side view of a removed/replaced source
@@ -18202,11 +18216,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     wwRdState.vtEdit = null;
                     wwRdState.ctEdit = null;
                 }
-                if (!document.getElementById("pageRecordingDetails").hidden) {
-                    wwRdRenderBrowser();
-                    wwRdRenderGroups();
-                    wwRdRenderDetails();
-                }
+            }
+            if ((sources !== null || preparationSources !== null) && !document.getElementById("pageRecordingDetails").hidden) {
+                wwRdRenderBrowser();
+                wwRdRenderGroups();
+                wwRdRenderDetails();
             }
             // Event Reconstruction records/stale state depend on the
             // source set; a no-op unless that page is current.
@@ -29236,7 +29250,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         });
 
         document.getElementById("wwDataPrepBackBtn").addEventListener("click", () => {
-            shellSetCurrentPage("recordings");
+            // D3-UAT-001: Cancel leaves for Recording Details with the file that was being prepared selected. (UX-3 renamed that page; "recordings" is no
+            // longer a page, so this did nothing.) Saved preparation stays with the file -- Prepare Data resumes it.
+            shellSetCurrentPage("recording-details");
+            if (wwDataPrep.sourceId) wwRdSelectPending(wwDataPrep.sourceId);
         });
 
         document.getElementById("wwDataPrepConvertBtn").addEventListener("click", () => { wwDataPrepConvert(); });
@@ -29359,7 +29376,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 );
                 if (!response.ok) {
                     status.textContent = "Could not load this preparation source.";
-                    return;
+                    return false;
                 }
                 const summary = await response.json();
                 wwDataPrep.format = summary.file_format;
@@ -29380,11 +29397,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     // any preview (mirrors the backend's own
                     // worksheet_not_selected rejection).
                     status.textContent = "Select a worksheet above to preview its rows.";
-                    return;
+                    return true;
                 }
                 await wwDataPrepFetchPreview();
+                return true;
             } catch (error) {
                 status.textContent = "Could not reach the backend.";
+                return false;
             }
         }
 
@@ -29563,7 +29582,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const sourceKind = pendingRemoveSourceKind;
             if (!sourceId) return;
             closeRemoveConfirm();
-            if (sourceKind === "csv") {
+            if (sourceKind === "csv" || sourceKind === "excel") {
                 await performRemovePreparationSource(sourceId);
             } else {
                 await performRemoveSource(sourceId);
@@ -29677,11 +29696,22 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // never becomes in this slice) -- so there is no equivalent
         // cascade of frontend state to reconcile, only the list refresh.
         async function performRemovePreparationSource(sourceId) {
-            await fetch(
-                apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
-                    "/preparation-sources/" + encodeURIComponent(sourceId),
-                { method: "DELETE" }
-            );
+            hideRdRemoveError();
+            try {
+                const response = await fetch(
+                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
+                        "/preparation-sources/" + encodeURIComponent(sourceId),
+                    { method: "DELETE" }
+                );
+                // 404: already gone (another tab, a reset) -- the refresh below shows the truth.
+                if (!response.ok && response.status !== 404) {
+                    showRdRemoveError("Could not remove the file. Please try again.");
+                    return;
+                }
+            } catch (error) {
+                showRdRemoveError("Could not reach the backend to remove the file. Please try again.");
+                return;
+            }
             await refreshAllSourceViews();
         }
 
@@ -37878,6 +37908,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             selectedGroupId: null,   // string | null
             searchQuery: "",         // string
             sources: null,           // SourceSummaryOut[] | null — in-memory cache
+            // D3-UAT-001: CSV/Excel files that still need preparation (PreparationSessionSummaryOut[]). Kept apart from `sources` so a file that is not yet a
+            // recording can never reach a consumer that expects a converted source; one is selected through selectedPendingId (selectedSourceId stays null).
+            pendingSources: [],
+            selectedPendingId: null, // string | null
             groupsLoading: false,    // bool — prevent double-fetch
             groupKindFilter: "all",  // "all"|"voltage"|"current"
             narrowPanel: "recordings", // "recordings"|"groups"|"details" — narrow-layout only
@@ -37947,11 +37981,157 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwRdRenderBrowser();
         }
 
+        // ------------------------------------------------------------------
+        // D3-UAT-001: files that still need preparation (CSV / Excel uploads) in Recording Details.
+        // UX-3 retired the Recording Events table, which was the only way into Data Preparation. A pending file is listed here in its own collapsible
+        // section, outside the event-date and substation hierarchy (it has no event date or substation, and nothing is made up for it). It lives in
+        // wwRdState.pendingSources, never in wwRdState.sources, and is selected through selectedPendingId (selectedSourceId stays null), so nothing that
+        // expects a converted recording ever sees it. Converting releases the preparation file and creates the recording under a NEW source_id: the file leaves
+        // this list and the recording joins the hierarchy.
+        // ------------------------------------------------------------------
+        const WW_RD_PENDING_EXPAND_KEY = "hcg:pending";
+
+        // Replace the pending list from a fresh GET .../preparation-sources. Anything that is already a recording is dropped (defensive: a file is never
+        // listed twice), and a selection that is no longer pending (converted, removed) is cleared.
+        function wwRdSetPending(preparationSources, sources) {
+            const recordingIds = new Set((sources || wwRdState.sources || []).map((s) => s.source_id));
+            wwRdState.pendingSources = (preparationSources || []).filter((p) => p.status !== "ready" && !recordingIds.has(p.source_id));
+            if (wwRdState.selectedPendingId && !wwRdState.pendingSources.some((p) => p.source_id === wwRdState.selectedPendingId)) {
+                wwRdState.selectedPendingId = null;
+            }
+        }
+
+        function wwRdUpsertPending(summary) {
+            if (!summary || !summary.source_id) return;
+            wwRdState.pendingSources = (wwRdState.pendingSources || []).filter((p) => p.source_id !== summary.source_id).concat([summary]);
+        }
+
+        function wwRdPendingItemHtml(p) {
+            const name = escapeHtml(p.original_filename || "Untitled file");
+            const sel = p.source_id === wwRdState.selectedPendingId ? ' aria-selected="true"' : ' aria-selected="false"';
+            const meta = [formatFileFormatLabel(p.file_format), formatFileSize(p.file_size_bytes), formatImportedAt(p.created_at)]
+                .filter((part) => part && part !== "—").join(" · ");
+            return '<div class="ww-rd-recording-item" role="option" tabindex="0"' + sel +
+                ' data-pending="true" data-source-id="' + escapeHtml(p.source_id) + '"' +
+                ' data-source-name="' + name + '" data-source-kind="' + (p.file_format === "Excel" ? "excel" : "csv") + '"' +
+                ' title="' + name + '">' +
+                '<div class="ww-rd-recording-item-header">' +
+                wwHcgIconHtml("HCG_RECORDING") +
+                '<span class="ww-rd-recording-item-name">' + name + '</span>' +
+                '<button type="button" class="ww-rd-recording-item-remove"' +
+                ' aria-label="Remove ' + name + '" title="Remove">&#x2715;</button>' +
+                '</div>' +
+                (meta ? '<span class="ww-rd-recording-item-meta" title="' + escapeHtml(meta) + '">' + escapeHtml(meta) + '</span>' : '') +
+                '</div>';
+        }
+
+        // A normal <details> group, so Expand all / Collapse all and the engineer's own open/closed choice work as for the date and substation groups.
+        function wwRdPendingSectionHtml(pending, hcg) {
+            if (!pending.length) return "";
+            const open = wwHcgIsOpen(hcg, WW_RD_PENDING_EXPAND_KEY, true);
+            return '<details class="ww-hcg-group ww-hcg-group--date ww-hcg-group--pending" data-hcg-level="pending" data-pending-section' +
+                ' data-expand-key="' + WW_RD_PENDING_EXPAND_KEY + '" data-default-open="true"' + (open ? " open" : "") + '>' +
+                '<summary class="ww-hcg-summary" title="Needs preparation"><span class="chevron">&#9656;</span>' + wwHcgIconHtml("HCG_RECORDING") +
+                '<span class="ww-hcg-label">Needs preparation</span><span class="count-badge ww-hcg-count">(' + pending.length + ')</span></summary>' +
+                '<div class="ww-hcg-body" role="listbox" aria-multiselectable="false" aria-label="Needs preparation">' +
+                pending.map(wwRdPendingItemHtml).join("") + '</div></details>';
+        }
+
+        function wwRdSelectPending(sourceId) {
+            if (!(wwRdState.pendingSources || []).some((p) => p.source_id === sourceId)) return;
+            wwRdSideInvalidate();
+            wwRdNfInvalidate();
+            hideRdRemoveError();
+            wwRdState.selectedPendingId = sourceId;
+            wwRdState.selectedSourceId = null;   // not a recording: no groups, no group, no recording-level action can belong to it
+            wwRdState.selectedGroupId = null;
+            wwRdState.groupsLoading = false;
+            wwRdState.detailsView = "recording";
+            wwRdState.voltageEdit = null;
+            wwRdState.currentEdit = null;
+            wwRdState.vtEdit = null;
+            wwRdState.ctEdit = null;
+            // Narrow layout: the groups panel only says "Complete data preparation", so go straight to the panel that holds Prepare Data.
+            if (window.matchMedia("(max-width: 692px)").matches) {
+                wwRdState.narrowPanel = "details";
+                wwRdApplyNarrowLayout();
+            }
+            wwRdRenderBrowser();
+            wwRdRenderGroups();
+            wwRdRenderDetails();
+        }
+
+        function wwRdSelectListItem(item) {
+            if (item.dataset.pending === "true") wwRdSelectPending(item.dataset.sourceId);
+            else wwRdSelectSource(item.dataset.sourceId);
+        }
+
+        // Open (or resume) Data Preparation for one pending file. When it cannot be opened the person is not left on a half-open page: Recording Details
+        // is shown with that file selected, and Prepare Data tries again.
+        async function wwRdOpenPreparation(sourceId) {
+            let opened = false;
+            try {
+                opened = await openDataPreparationWorkspace(sourceId);
+            } catch (error) {
+                opened = false;
+            }
+            if (!opened) {
+                shellSetCurrentPage("recording-details");
+                wwRdSelectPending(sourceId);
+                showRdRemoveError("Could not open Data Preparation. Select Prepare Data to try again.");
+            }
+            return opened;
+        }
+
+        // A pending file hides Analyze Waveform and Group Details (it has no recording and no groups) and shows Prepare Data instead.
+        function wwRdSetPendingChrome(isPending) {
+            const analyze = document.getElementById("wwRdViewWaveformBtn");
+            const prepare = document.getElementById("wwRdPrepareDataBtn");
+            const groupTab = document.getElementById("wwRdTabGroupDetails");
+            if (analyze) analyze.hidden = isPending;
+            if (prepare) prepare.hidden = !isPending;
+            if (groupTab) groupTab.hidden = isPending;
+        }
+
+        // Right-hand panel for the selected pending file: only facts the file really has. Returns false when no pending file is selected.
+        function wwRdRenderPendingDetails(body) {
+            const p = wwRdState.selectedPendingId
+                ? (wwRdState.pendingSources || []).find((x) => x.source_id === wwRdState.selectedPendingId) || null
+                : null;
+            wwRdSetPendingChrome(!!p);
+            if (!p) return false;
+            const ctxInfo = document.getElementById("wwRdRecordingContextInfo");
+            if (ctxInfo) {
+                ctxInfo.innerHTML = '<span class="ww-rd-recording-context-name">' +
+                    '<span class="ww-rd-recording-context-title">' + escapeHtml(p.original_filename || "Untitled file") + '</span>' +
+                    '<span class="ww-rd-group-badge">' + escapeHtml(formatFileFormatLabel(p.file_format) || "") + '</span></span>';
+            }
+            const tabRec = document.getElementById("wwRdTabRecordingInfo");
+            if (tabRec) tabRec.setAttribute("aria-selected", "true");
+            body.setAttribute("aria-labelledby", "wwRdTabRecordingInfo");
+            body.classList.add("ww-rd-details-body--info");
+            body.classList.remove("ww-rd-details-body--group");
+            const row = (label, value, isCode) => '<span class="ww-rd-config-label">' + escapeHtml(label) + '</span>' +
+                (isCode ? '<code class="ww-rd-info-filename">' + escapeHtml(value) + '</code>'
+                    : '<span class="ww-rd-config-value">' + escapeHtml(value) + '</span>');
+            const rows = [
+                row("File", p.original_filename || "Untitled file", true),
+                row("Format", formatFileFormatLabel(p.file_format) || "Unknown format"),
+                row("Size", formatFileSize(p.file_size_bytes)),
+                row("Uploaded", formatImportedAt(p.created_at)),
+                row("Status", "Needs preparation"),
+            ];
+            body.innerHTML = '<div class="ww-rd-info-card ww-rd-info-meta" data-ww-info="pending"><div class="ww-rd-info-meta-grid">' +
+                '<div class="ww-rd-config-table">' + rows.join("") + '</div></div></div>';
+            return true;
+        }
+
         function wwRdRenderBrowser() {
             const list = document.getElementById("wwRdRecordingList");
             if (!list) return;
 
             let items = wwRdState.sources || [];
+            let pending = wwRdState.pendingSources || [];
 
             const q = wwRdState.searchQuery.trim().toLowerCase();
             if (q) {
@@ -37961,6 +38141,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     return [recordingDisplayName(s), s.station_name || "", (s.original_filenames || []).join(" "), trigger ? trigger.full : ""]
                         .join("\n").toLowerCase().includes(q);
                 });
+                pending = pending.filter((p) => (p.original_filename || "").toLowerCase().includes(q));
             }
 
             // Keep the engineer's open/closed choices across this full re-render; a search has its own set.
@@ -37968,7 +38149,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwHcgCaptureOpenState(hcg, list);
             if (q !== hcg.query) { if (q) hcg.search.clear(); hcg.query = q; }
 
-            if (items.length === 0) {
+            if (items.length === 0 && pending.length === 0) {
                 list.innerHTML = '<p class="ww-rd-placeholder">' +
                     (q ? "No recordings match your search." : "No recordings yet.") + '</p>';
                 return;
@@ -37994,7 +38175,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (!q) hcg.paths = paths;
             else for (const [id, path] of paths) hcg.paths.set(id, path);
 
-            list.innerHTML = hierarchy.map((dateGroup) =>
+            list.innerHTML = wwRdPendingSectionHtml(pending, hcg) + hierarchy.map((dateGroup) =>
                 wwHcgGroupOpenHtml("date", dateGroup, wwHcgIsOpen(hcg, dateGroup.key, dateGroup.defaultOpen), q ? true : dateGroup.defaultOpen) +
                 '<div class="ww-hcg-body">' + dateGroup.stations.map((stationGroup) =>
                     wwHcgGroupOpenHtml("station", stationGroup, wwHcgIsOpen(hcg, stationGroup.key, stationGroup.defaultOpen), q ? true : stationGroup.defaultOpen) +
@@ -38043,6 +38224,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         async function wwRdSelectSource(sourceId) {
             wwRdSideInvalidate(); // D5A-2B2B: a different recording has its own measurement-side state
             wwRdNfInvalidate(); // NF-2: and its own nominal-frequency state
+            wwRdState.selectedPendingId = null; // D3-UAT-001: a recording, not a file that still needs preparation
+            hideRdRemoveError();
             wwRdState.selectedSourceId = sourceId;
             wwRdState.selectedGroupId = null;
             wwRdState.detailsView = "recording"; // Slice C-1: show Recording Info on selection
@@ -38078,6 +38261,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwRdRenderGroups() {
             const body = document.getElementById("wwRdGroupsBody");
             if (!body) return;
+            if (wwRdState.selectedPendingId) {
+                // D3-UAT-001: a file that still needs preparation has no groups -- no discovery, and never the previous recording's groups.
+                body.innerHTML = '<p class="ww-rd-placeholder">Complete data preparation to view groups.</p>';
+                return;
+            }
             if (!wwRdState.selectedSourceId) {
                 body.innerHTML = '<p class="ww-rd-placeholder">Select a recording to view groups.</p>';
                 return;
@@ -38131,6 +38319,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwRdRenderDetails() {
             const body = document.getElementById("wwRdDetailsBody");
             if (!body) return;
+            if (wwRdRenderPendingDetails(body)) return; // D3-UAT-001: a file that still needs preparation has its own, smaller panel
             // Resolve selected source for context header and button state.
             const sources = wwRdState.sources || [];
             const s = wwRdState.selectedSourceId
@@ -64884,12 +65073,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 return;
             }
             const item = e.target.closest(".ww-rd-recording-item[data-source-id]");
-            if (item) wwRdSelectSource(item.dataset.sourceId);
+            if (item) wwRdSelectListItem(item);
         });
         document.getElementById("wwRdRecordingList").addEventListener("keydown", (e) => {
             if (e.key === "Enter" || e.key === " ") {
                 const item = e.target.closest(".ww-rd-recording-item[data-source-id]");
-                if (item) { e.preventDefault(); wwRdSelectSource(item.dataset.sourceId); }
+                if (item) { e.preventDefault(); wwRdSelectListItem(item); }
             }
         });
         document.getElementById("wwRdGroupsBody").addEventListener("click", (e) => {
@@ -64954,6 +65143,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // is selected (enforced in wwRdRenderDetails()).
         document.getElementById("wwRdViewWaveformBtn").addEventListener("click", () => {
             if (wwRdState.selectedSourceId) openRecordingForAnalysis(wwRdState.selectedSourceId);
+        });
+        // D3-UAT-001: Prepare Data opens or resumes Data Preparation for the selected pending file.
+        document.getElementById("wwRdPrepareDataBtn").addEventListener("click", () => {
+            if (wwRdState.selectedPendingId) wwRdOpenPreparation(wwRdState.selectedPendingId);
         });
         // UAT-B-07: back navigation buttons (narrow layout only).
         document.getElementById("rdBackToRecordings").addEventListener("click", () => {

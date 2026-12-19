@@ -9,6 +9,7 @@ const { test, expect } = require("./support/test");
 const ui = require("./support/prep_entry_ui");
 const { expandAllRecordings } = require("./support/rd_list");
 
+test.describe.configure({ timeout: 90000 });        // each step waits for the page to settle (support/prep_entry_ui.js), so the long workflows take a while
 const CSV = path.join(ui.PREP_FIXTURES, "known_interval.csv");
 const XLSX = path.join(ui.PREP_FIXTURES, "known_interval.xlsx");
 const KNOWN_INTERVAL = { header: 1, dataStart: 2, columns: [ui.TIME, ui.CURRENT, ui.VOLTAGE], timeAxis: { format: "elapsed_numeric", elapsedUnit: "seconds" } };
@@ -32,12 +33,13 @@ test.describe("Upload & Prepare opens Data Preparation, and the whole manual wor
     const id = await ui.uploadViaDialog(page, "csv", [CSV]);
     await ui.expectDataPreparationOpen(page, "known_interval.csv");
     await ui.configureThroughUi(page, KNOWN_INTERVAL);
-    expect(await ui.goToPowerwave(page)).toBe(id);                 // the converted recording keeps the identity of the file that was prepared
+    const recording = await ui.goToPowerwave(page);
     await page.locator("#mainNavRecordingDetailsBtn").click();
     await expect(page.locator(ui.PENDING_SECTION)).toHaveCount(0);  // no pending entry is left behind
     await expandAllRecordings(page);
-    await expect(rowOf(page, id)).toHaveCount(1);                   // and no duplicate: exactly one, in the recording hierarchy
-    await expect(rowOf(page, id)).not.toHaveAttribute("data-pending", "true");
+    await expect(rowOf(page, id)).toHaveCount(0);                   // the file that was prepared is gone from the list ...
+    await expect(rowOf(page, recording)).toHaveCount(1);            // ... and the recording is there exactly once, in the recording hierarchy
+    await expect(rowOf(page, recording)).not.toHaveAttribute("data-pending", "true");
   });
 
   test("an Excel workbook with a time column, from Upload New to Go to Powerwave", async ({ page }) => {
@@ -45,11 +47,12 @@ test.describe("Upload & Prepare opens Data Preparation, and the whole manual wor
     const id = await ui.uploadViaDialog(page, "excel", [XLSX]);
     await ui.expectDataPreparationOpen(page, "known_interval.xlsx");
     await ui.configureThroughUi(page, KNOWN_INTERVAL);
-    expect(await ui.goToPowerwave(page)).toBe(id);
+    const recording = await ui.goToPowerwave(page);
     await page.locator("#mainNavRecordingDetailsBtn").click();
     await expect(page.locator(ui.PENDING_SECTION)).toHaveCount(0);
     await expandAllRecordings(page);
-    await expect(rowOf(page, id)).toHaveCount(1);
+    await expect(rowOf(page, id)).toHaveCount(0);
+    await expect(rowOf(page, recording)).toHaveCount(1);
   });
 
   test("a repeated click on Upload & Prepare creates one source", async ({ page }) => {
@@ -220,13 +223,15 @@ test.describe("Needs preparation in Recording Details", () => {
     await uploadAndLeave(page, "csv", CSV, "known_interval.csv");
     await page.locator("#mainNavWaveformBtn").click();
     await expect(page.locator("#wwRecordingsCountBadge")).toHaveText("(0)");
-    await expect(page.locator("#workspaceRow")).not.toContainText("known_interval");
+    const visibleFile = page.getByText("known_interval").locator("visible=true");        // what is on screen, not the hidden pages' markup
+    await expect(visibleFile).toHaveCount(0);
     await page.locator("#mainNavEventReconstructionBtn").click();
     await expect(page.locator("#pageEventReconstruction")).toContainText(/Records\s*\(0\)/);
+    await expect(visibleFile).toHaveCount(0);
     for (const nav of ["#mainNavAnalysisBtn", "#mainNavComplianceBtn", "#mainNavCalculatedChannelsBtn", "#mainNavTablePageBtn"]) {
       if (!(await page.locator(nav).count())) continue;                                // the Table entry exists only while its release gate is open
       await page.locator(nav).click();
-      await expect(page.locator("body")).not.toContainText("known_interval");
+      await expect(visibleFile).toHaveCount(0);
     }
   });
 

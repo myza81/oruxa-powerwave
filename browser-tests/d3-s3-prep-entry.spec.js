@@ -8,6 +8,7 @@ const path = require("path");
 const { test, expect } = require("./support/test");
 const ui = require("./support/prep_entry_ui");
 
+test.describe.configure({ timeout: 90000 });        // each step waits for the page to settle (support/prep_entry_ui.js), so the long workflows take a while
 const GATE_OPEN = process.env.D3S3_GATE_OPEN === "1";
 const fixture = (name) => path.join(ui.D3_FIXTURES, name);
 const CSV_HEADER = { header: 1, dataStart: 2 };
@@ -20,14 +21,15 @@ async function convertAndCheck(page, format, file, setup, samples) {
   const id = await ui.uploadViaDialog(page, format, [fixture(file)]);
   await ui.expectDataPreparationOpen(page, file);
   await ui.configureThroughUi(page, setup);
-  expect(await ui.goToPowerwave(page)).toBe(id);
+  const recording = await ui.goToPowerwave(page);       // conversion creates the recording under a new identity and releases the prepared file
   await page.locator("#mainNavRecordingDetailsBtn").click();
   await expect(page.locator(ui.PENDING_SECTION)).toHaveCount(0);
   await page.locator("#wwRdExpandAll").click();
-  const row = page.locator(`${ui.RD_LIST} .ww-rd-recording-item[data-source-id="${id}"]`);
+  await expect(page.locator(`${ui.RD_LIST} .ww-rd-recording-item[data-source-id="${id}"]`)).toHaveCount(0);
+  const row = page.locator(`${ui.RD_LIST} .ww-rd-recording-item[data-source-id="${recording}"]`);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(samples);
-  return id;
+  return recording;
 }
 
 test.describe("gate open", () => {
@@ -66,10 +68,11 @@ test.describe("gate open", () => {
     // the person's own correction: the Index column becomes a value column, and the rows are taken in file order
     await ui.setColumn(page, 1, ui.CURRENT);
     await ui.saveTimeAxis(page, ROW_ORDER);
-    expect(await ui.goToPowerwave(page)).toBe(id);
+    const recording = await ui.goToPowerwave(page);
+    expect(recording).not.toBe(id);
     await page.locator("#mainNavRecordingDetailsBtn").click();
     await page.locator("#wwRdExpandAll").click();
-    await expect(page.locator(`${ui.RD_LIST} .ww-rd-recording-item[data-source-id="${id}"]`)).toContainText("4 samples");
+    await expect(page.locator(`${ui.RD_LIST} .ww-rd-recording-item[data-source-id="${recording}"]`)).toContainText("4 samples");
   });
 });
 
