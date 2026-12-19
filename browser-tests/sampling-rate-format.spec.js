@@ -45,10 +45,8 @@ test("Recording Events Sampling Rate(s): a genuine 1/60 Hz rate renders cleanly,
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
 
-    const item = page.locator('#wwRdRecordingList .ww-rd-recording-item[data-source-kind="csv"]').first();
-    await expect(item).toBeVisible();
-    const itemSourceId = await item.getAttribute("data-source-id");
-    await page.evaluate(async (sid) => { await openDataPreparationWorkspace(sid); }, itemSourceId);
+    // D3-UAT-001 (setup only): Upload & Prepare now opens Data Preparation itself, so the step that used to click the uploaded file's list row
+    // and open it programmatically is no longer needed. Nothing this test asserts has changed.
     await expect(page.locator("#pageDataPreparation")).toBeVisible();
   });
 
