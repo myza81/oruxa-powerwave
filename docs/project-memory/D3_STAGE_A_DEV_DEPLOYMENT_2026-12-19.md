@@ -45,3 +45,16 @@ PROD health (`environment production`) and its `config.js` are unchanged; `main`
 ## 5. Next and rollback
 
 Stage B (separate push and dispatch of `uat/dev-d3-gate-20261219`, locally prepared at `b978a93b`) awaits the owner. Rollback: redeploy Stage A (already live) closes any gate; full rollback = dispatch Deploy Powerwave, target `dev`, from `uat/dev-ltr23-20261214`. Never from `main`.
+
+## 6. Stage B publication and CI (owner-authorised 2026-12-19; Stage B is NOT deployed)
+
+* The owner approved the DEV-only deployment-file guard and authorised pushing `uat/dev-d3-gate-20261219` only. Pushed at `b978a93b1078973d7bbb33d27bcf9a97baf8249e` = Stage A `a8afe320` plus two files (`compose.dev.yaml`, `backend/tests/test_d3_dev_index_gate_deployment_guard.py`); `backend/app` and `frontend` trees unchanged (`ff54905b…`, `3b562d5b…`); the gate variable is in no PROD, base, example, workflow or script file; scan `a964f1fe..b978a93b` 0 findings, 1 allowance. The push triggered only CI (the sole automatic DEV deployment is `main` via `deploy-dev.yml`).
+* CI run `50467557442` (push), success: Backend tests **20,000 passed, 506 skipped, 0 failed** (the 10 extra tests are the new guard; includes the guard and the unchanged NF/Table-page guards); Validate Compose overlays: DEV overlay, PROD overlay and "DEV and PROD render as isolated projects" passed.
+
+## 7. Stage A live browser smoke (gate closed, `a8afe320`; Chromium, normal TLS verification, synthetic COMTRADE)
+
+All steps passed: the app loads over verified TLS with the Stage A build; upload lists the recording; waveform renders with channel selection (3 analog channels, 2 selected, 2 traces); the group header is a physical-time header (no "Sample index"); Absolute and Elapsed controls enabled and switch; cursor A/B shows a readout with a ΔT; the pane RMS control answered 200 and returned to the instantaneous waveform; the Table, Analysis, Compliance and Event Reconstruction pages open; the interpreter list has no `row_order`. 0 console errors, 0 page errors, 51 of 51 API responses below 400. Two requests ended `ERR_ABORTED` (a channel waveform fetch superseded by the RMS representation switch, and a phasor-diagram request cancelled by page navigation): client-side cancellations, not server failures; they were not compared against a pre-D3 baseline run. This is a proportionate smoke, not the browser regression suite; no Firefox/WebKit and no Linux browser run.
+
+## 8. Readiness
+
+Live DEV is still `a8afe320`; Stage B is not deployed; Stage A is the immediate gate-closed rollback target and `a964f1fe` (`uat/dev-ltr23-20261214`) the full rollback target; nothing running or queued; PROD `/health` unchanged; the IC03 runtime was not touched.
