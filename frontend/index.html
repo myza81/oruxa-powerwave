@@ -31934,6 +31934,11 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return String(Number(value.toFixed(Number.isInteger(maxDecimals) ? maxDecimals : 6)));
         }
 
+        // D3-S3 hardening: a NATIVE index extent as text -- "5000–5300", or just "5000" when the whole recording sits at one coordinate.
+        function wwFormatIndexExtent(native) {
+            return native.start === native.end ? wwFormatIndexValue(native.start) : wwFormatIndexValue(native.start) + "–" + wwFormatIndexValue(native.end);
+        }
+
         // The A/B readout's difference on an index axis: an index difference under a plain Δ (a difference of positions is not a time), drawn over
         // the duration text the readout writes for a time axis.
         function wwPaintIndexDelta(valueEl, shown, cursors) {
@@ -31955,6 +31960,26 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             return { start: s, end: e };
         }
 
+        // D3-S3 hardening: a NATIVE extent is what a recording holds, and it may be a single coordinate (one sample, or every index equal), so start === end
+        // is valid here -- unlike wwNormalizeBounds(), which makes a drawable, strictly increasing window. Only a non-finite or backward pair is refused.
+        function wwNormalizeNativeBounds(start, end) {
+            const s = Number(start);
+            const e = Number(end);
+            if (!Number.isFinite(s) || !Number.isFinite(e) || s > e) return null;
+            return { start: s, end: e };
+        }
+
+        // Display only: the window an index axis is drawn in when the native extent is a single coordinate. It is one index step wide, centred on the
+        // coordinate (never a data value, an interval or a rate, and never sent anywhere as one); at a magnitude where half a step is lost in float64
+        // (beyond 2**52) it is widened just enough to stay a real, increasing window. A native extent that has width is returned as it is.
+        function wwPadDegenerateExtent(bounds) {
+            if (!bounds || bounds.start !== bounds.end) return bounds;
+            const centre = bounds.start;
+            let pad = 0.5;
+            if (!(centre - pad < centre && centre + pad > centre)) pad = Math.abs(centre) * 4 * Number.EPSILON;
+            return { start: centre - pad, end: centre + pad };
+        }
+
         function wwBoundsEqual(a, b) {
             if (!a || !b) return a === b;
             return a.start === b.start && a.end === b.end;
@@ -31963,7 +31988,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwSourceBoundsFromTimebase(timebase) {
             if (!timebase) return null;
             // D3-S3: an index recording's extent is its native coordinate range (the seconds fields are null by design).
-            if (wwTimingIsSampleIndex(timebase.timing_reference)) return wwNormalizeBounds(timebase.coordinate_start, timebase.coordinate_end);
+            if (wwTimingIsSampleIndex(timebase.timing_reference)) return wwNormalizeNativeBounds(timebase.coordinate_start, timebase.coordinate_end);
             const explicit = wwNormalizeBounds(timebase.elapsed_start_seconds, timebase.elapsed_end_seconds);
             if (explicit) return explicit;
             // Legacy additive-schema fallback only. Current backend exposes
@@ -31977,7 +32002,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         }
 
         function wwRememberSourceBounds(sourceId, bounds) {
-            const normalized = bounds && wwNormalizeBounds(bounds.start, bounds.end);
+            const normalized = bounds && wwNormalizeNativeBounds(bounds.start, bounds.end);       // D3-S3 hardening: native, so one coordinate is valid
             if (!sourceId || !normalized) return false;
             const previous = ww.sourceBounds.get(sourceId) || null;
             ww.sourceBounds.set(sourceId, normalized);
@@ -32432,7 +32457,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 start = start === null ? shiftedStart : Math.min(start, shiftedStart);
                 end = end === null ? shiftedEnd : Math.max(end, shiftedEnd);
             }
-            return start === null || end === null ? null : { start, end };
+            if (start === null || end === null) return null;
+            // D3-S3 hardening: the union of native extents may be one coordinate; the workspace's own bounds are the window it is drawn in.
+            return primaryIsIndex ? wwPadDegenerateExtent({ start, end }) : { start, end };
         }
 
         function wwClampRangeToWorkspace(start, end) {
@@ -32595,6 +32622,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // removed from the workspace already correctly drop out (their
         // ww.sourceBounds entry is deleted), so that path is unaffected.
         function wwDeriveTimeGroupBounds(groupId) {
+            // D3-S3 hardening: the window the group is drawn in; an index group whose native extent is one coordinate gets its display padding here
+            // (wwDeriveTimeGroupNativeBounds() is the extent itself).
+            const native = wwDeriveTimeGroupNativeBounds(groupId);
+            return native && wwGroupIsSampleIndex(groupId) ? wwPadDegenerateExtent(native) : native;
+        }
+
+        function wwDeriveTimeGroupNativeBounds(groupId) {
             let start = null;
             let end = null;
             for (const sourceId of wwTimeExtentContributingSourceIds()) {
@@ -33001,8 +33035,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const originMs = wwTimeGroupHeaderUtcOriginMs(groupId);
             let meta;
             if (bounds && wwGroupIsSampleIndex(groupId)) {
-                // D3-S3: the index range, never a duration
-                meta = "Sample index · " + wwFormatIndexValue(bounds.start) + "–" + wwFormatIndexValue(bounds.end) + " · " + sourceCount + " " + sourceWord;
+                // D3-S3: the index range, never a duration. D3-S3 hardening: the NATIVE range (one coordinate reads as that coordinate), not the display window.
+                const native = wwDeriveTimeGroupNativeBounds(groupId) || bounds;
+                meta = "Sample index · " + wwFormatIndexExtent(native) + " · " + sourceCount + " " + sourceWord;
             } else if (originMs !== null && bounds) {
                 const absStartMs = originMs + bounds.start * 1000;
                 const absEndMs = originMs + bounds.end * 1000;
@@ -36459,13 +36494,26 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Shared renderer helper (DEC-127, Option B): the analog line trace
         // every waveform panel draws. The caller supplies already-mapped
         // x values and its own name/hover/customdata/identity.
+        // D3-S3 hardening: a line needs two different points. A trace whose points all coincide (a single sample, or every index and value equal) would
+        // draw nothing, so it is drawn with markers; any trace that has a segment is drawn exactly as before.
+        function wwTraceDrawsNoSegment(x, y) {
+            for (let i = 1; i < x.length; i += 1) {
+                if (x[i] !== x[i - 1] || y[i] !== y[i - 1]) {
+                    if (Number.isFinite(x[i]) && Number.isFinite(y[i]) && Number.isFinite(x[i - 1]) && Number.isFinite(y[i - 1])) return false;
+                }
+            }
+            return true;
+        }
+
         function wwAnalogLineTrace({ x, y, customdata, color, name, hovertemplate, meta }) {
+            const markersOnly = wwTraceDrawsNoSegment(x, y);
             return {
                 x,
                 y,
                 customdata,
                 type: "scattergl",
-                mode: "lines",
+                mode: markersOnly ? "lines+markers" : "lines",
+                ...(markersOnly ? { marker: { size: 7, color } } : {}),
                 // shape: "linear" (Plotly's own default), explicitly NOT
                 // "spline" -- no curve smoothing between real samples,
                 // unchanged from Phase 2B.
@@ -38164,7 +38212,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const irregular = haveRange && Number.isInteger(first) && Number.isInteger(last) && Number.isFinite(count) && (last - first + 1) !== count;
             const samples = row("Samples", Number.isFinite(count) ? count.toLocaleString("en-US") : "—", false, irregular ? "The index has gaps or repeated values." : "");
             const range = !timebase ? row("Index range", "—")
-                : haveRange ? row("Index range", wwFormatIndexValue(first) + " – " + wwFormatIndexValue(last), false, "Difference: " + wwFormatIndexValue(last - first))
+                : haveRange ? row("Index range", first === last ? wwFormatIndexValue(first) : wwFormatIndexValue(first) + " – " + wwFormatIndexValue(last), false, "Difference: " + wwFormatIndexValue(last - first))
                 : row("Index range", "Unknown");
             return samples + range;
         }
@@ -49008,7 +49056,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const rangeLabelEl = rowEl.querySelector(".ww-tg-slider-label-range");
             if (rangeLabelEl) {
                 rangeLabelEl.textContent = wwGroupIsSampleIndex(groupId)
-                    ? "Full: " + wwFormatIndexValue(bounds.start) + "–" + wwFormatIndexValue(bounds.end) + " · Visible: " + wwFormatIndexValue(start, 3) + "–" + wwFormatIndexValue(end, 3)
+                    ? "Full: " + wwFormatIndexExtent(wwDeriveTimeGroupNativeBounds(groupId) || bounds) + " · Visible: " + wwFormatIndexValue(start, 3) + "–" + wwFormatIndexValue(end, 3)
                     : "Full: " + wwFormatCursorDuration(span) + " · Visible: " + wwFormatCursorDuration(end - start);
             }
         }
