@@ -1,6 +1,6 @@
 # D3-S3 Hardening — independent review corrections (2026-12-19)
 
-Status: **implemented and verified locally; unpublished; the ingestion gate is not activated anywhere.** Branch `feature/d3-s0-s1-timing-foundation-20261214`, started from `7dfe89c8`. `ac272216` remains the historical verified production baseline; nothing before this slice was rewritten. Scope was limited by the owner to the three Codex findings and the relevant governance documentation. The preparation-id discovery defect, D3-S4 and Event Reconstruction work were not touched. Independent (Codex) review of these corrections is pending and is not waived.
+Status: **implemented and verified locally; unpublished; the ingestion gate is not activated anywhere.** Branch `feature/d3-s0-s1-timing-foundation-20261214`, started from `7dfe89c8`. `ac272216` remains the historical verified production baseline; nothing before this slice was rewritten. Scope was limited by the owner to the three Codex findings and the relevant governance documentation. The preparation-id discovery defect, D3-S4 and Event Reconstruction work were not touched. Independent (Codex) review of these corrections: **completed 2026-12-19 with all three findings accepted as resolved and no new blocking finding** (owner decision; see `D3_REREVIEW_CLOSURE_AND_DEV_RELEASE_PREPARATION_2026-12-19.md`). The statement originally written here, that the review was pending, is superseded.
 
 The Codex findings were supplied in the owner's authorisation, not as a file in the repository; they are summarised here as they were stated.
 

@@ -1,5 +1,7 @@
 # D3 — DEV candidate, deployment procedure and feature-gate safety assessment
 
+> **Refreshed 2026-12-19** (see `D3_REREVIEW_CLOSURE_AND_DEV_RELEASE_PREPARATION_2026-12-19.md`). The independent review is complete and the accepted target is `69ffb433` (the original text below named `ac272216` and 2026-12-16 branch names). Live DEV was re-read and is still `a964f1fe`; the section 1 values that changed (16 commits ahead, `main` 177 behind, branch names `-20261219`, the Stage A tip) are updated in place. Added since: (i) the gate-guard test (section 6, half (a)) is part of the Stage B commit, pending the owner's approval of Stage B; (ii) the backend loads a server-side `.env` (`env_file`, optional), which the repository guard cannot see: after every deployment to any environment the interpreter list must not include `row_order` unless D3 was released on purpose; (iii) `deploy-dev.yml` deploys `main` to DEV automatically when CI succeeds on `main`: **no push to `main` during the D3 DEV window**; (iv) push exactly one ref per step (`uat/dev-d3-20261219` first).
+
 Prepared 2026-12-16. Status: **preparation only. Nothing is pushed, merged, deployed or activated; every step below needs the owner's separate authorisation.** D3 is an independent track (owner, 2026-12-16): its DEV deployment does not depend on IC03 or any other development line.
 
 ## 1. Verified baseline (read-only checks, 2026-12-16)
@@ -10,9 +12,9 @@ Prepared 2026-12-16. Status: **preparation only. Nothing is pushed, merged, depl
 | Live DEV `/config.js` | `buildVersion` `a964f1fed819fc4d382bcff36feb05dbd11446ef`; `featureFlags`: `nominalFrequencyOverride`, `rmsDisplay`, `tablePageDefault` all true |
 | Live DEV gate state | `GET /api/v1/workspaces/<any>/preparation-sources/<any>/time-axis/interpreters` lists `manual, unsupported, absolute_datetime, split_date_time, time_of_day, elapsed_numeric, sample_index, repeated_timestamp_precision_loss`; **no `row_order`** (the pre-D3 code does not know it) |
 | Rollback target | `origin/uat/dev-ltr23-20261214` = `a964f1fe`: present on `origin`; CI run `49143390917` (push) and Deploy Powerwave run `49144734896` (workflow_dispatch, target dev) both **success** for that SHA |
-| D3 relative to DEV | `a964f1fe` is an ancestor of `ac272216`; 6 commits ahead, 0 behind: a fast-forward; no conflicts |
+| D3 relative to DEV | `a964f1fe` is an ancestor of the accepted target `69ffb433`; **16 commits ahead, 0 behind** (2026-12-19; it was 6 commits to `ac272216` on 2026-12-16): a fast-forward; no conflicts |
 | Trees | DEV `backend/app` `f2c136b9f286965d37664e9f8f07a2afd7dae835`, `frontend` `5a8f458ffbd16202c1d6dfb87353b27f7105a91d` (the owner-accepted LTR-2/LTR-3 trees); D3 `backend/app` `44b55846e1cbb8b79f4046c6c716ce8267c1ceba`, `frontend` `de11f7c21d283540697287256684fbe4f1a9883d` |
-| `origin/main` | `930c7824` is **183 commits behind DEV**. It is never the baseline and never a rollback target for D3 |
+| `origin/main` | `930c7824` is **177 commits behind DEV** (2026-12-19; 183 on 2026-12-16, which counted the six D3 commits of that date). It is never the baseline and never a rollback target for D3 |
 
 The rollback target must be re-checked immediately before step 2 (the branch tip and its last deploy run), because DEV may have been redeployed by another line in the meantime.
 
@@ -22,9 +24,9 @@ The gate and the code are never changed in the same deployment.
 
 | | State A — code, **gate closed** | State B — code, **gate open** |
 |---|---|---|
-| Branch (proposed names) | `uat/dev-d3-20261216` | `uat/dev-d3-gate-20261216` |
-| Commit | `ac272216` exactly (the reviewed SHA; fast-forward of `a964f1fe`) | State A **plus one commit** (see section 3) |
-| `git_sha` on `/health` | `ac2722166674…` | the gate commit's SHA (different) |
+| Branch (proposed names) | `uat/dev-d3-20261219` | `uat/dev-d3-gate-20261219` |
+| Commit | the accepted target `69ffb433` plus the documentation-only record commit (fast-forward of `a964f1fe`; no code, configuration or test difference from `69ffb433`) | State A **plus one commit** (see section 3) |
+| `git_sha` on `/health` | the Stage A tip's SHA | the gate commit's SHA (different) |
 | `INDEX_RECORDING_INGESTION_ENABLED` | not set (closed) | `"1"` on the backend service only |
 | Interpreter list | **no** `row_order` | **includes** `row_order` |
 | Purpose | Smoke: D3 code changes nothing for any existing behaviour | Owner UAT of index recordings |
@@ -42,13 +44,13 @@ No application code changes. Reverting this single commit (or redeploying State 
 
 ## 4. Procedure (each step awaits authorisation)
 
-0. Precondition: the independent (Codex) review of `ac272216` is complete with no unresolved blocking finding. A fix would be a new commit, which changes the State A SHA and re-opens this procedure.
-1. Re-read live DEV `/health`, the rollback branch tip and its last successful deploy run (section 1). Run the DEC-222 scan with the private deny-list over `a964f1fe..<candidate>`; the one known false positive must have been resolved first.
-2. Create `uat/dev-d3-20261216` at `ac272216` (fast-forward; no merge commit, no other change) and push **only that branch**. CI runs on push (Linux; the full backend suite, ~12 min). D3 has only run on Windows, so this is its first Linux run: wait for green before anything else.
-3. Owner dispatches **Deploy Powerwave** (`workflow_dispatch`, target `dev`, "Use workflow from" = `uat/dev-d3-20261216`). The workflow runs the backend suite again as its own gate, then deploys the branch SHA. (`gh` may not be logged in on this machine: then the owner clicks Run workflow.)
-4. **State A smoke (gate closed).** Verify: `/health` `git_sha` = `ac272216…`; `/config.js` `buildVersion` the same and the same three feature flags; the interpreter list has **no** `row_order`; `app` and `frontend` trees match section 1 (identity check); an index-only CSV is still refused with the existing "needs an interval" limitation; a known-interval CSV and a COMTRADE recording upload, display, cursor and export exactly as on `a964f1fe`; Table, RMS, Analysis, Compliance and Event Reconstruction pages load. Record the result; stop if anything differs.
-5. Create `uat/dev-d3-gate-20261216` = State A + the single gate commit (section 3); push that branch only; CI green.
-6. Owner dispatches Deploy Powerwave from `uat/dev-d3-gate-20261216`.
+0. Precondition (met 2026-12-19): the independent (Codex) re-review of the D3-S3 hardening is complete with the three findings resolved and no new blocking finding, and the owner has accepted `69ffb433` technically. A fix would be a new commit, which changes the State A SHA and re-opens this procedure.
+1. Re-read live DEV `/health`, the rollback branch tip and its last successful deploy run (section 1). Run the DEC-222 scan with the private deny-list over `a964f1fe..<candidate>`; the one known false positive is covered by the reviewed historical allowance (`7dfe89c8`): the scan must show 0 findings and exactly one allowance applied.
+2. Create `uat/dev-d3-20261219` at the Stage A tip (`69ffb433` plus the record commit; fast-forward; no merge commit, no other change) and push **only that branch**. CI runs on push (Linux; the full backend suite, ~12 min). D3 has only run on Windows, so this is its first Linux run: wait for green before anything else.
+3. Owner dispatches **Deploy Powerwave** (`workflow_dispatch`, target `dev`, "Use workflow from" = `uat/dev-d3-20261219`). The workflow runs the backend suite again as its own gate, then deploys the branch SHA. (`gh` may not be logged in on this machine: then the owner clicks Run workflow.)
+4. **State A smoke (gate closed).** Verify: `/health` `git_sha` = the Stage A tip; `/config.js` `buildVersion` the same and the same three feature flags; the interpreter list has **no** `row_order`; `app` and `frontend` trees match section 1 (identity check); an index-only CSV is still refused with the existing "needs an interval" limitation; a known-interval CSV and a COMTRADE recording upload, display, cursor and export exactly as on `a964f1fe`; Table, RMS, Analysis, Compliance and Event Reconstruction pages load. Record the result; stop if anything differs.
+5. Create `uat/dev-d3-gate-20261219` = State A + the single gate commit (section 3); push that branch only; CI green.
+6. Owner dispatches Deploy Powerwave from `uat/dev-d3-gate-20261219`.
 7. **State B check (gate open).** `/health` `git_sha` = the gate commit; the interpreter list **includes** `row_order`; the same non-index smoke as step 4 still passes (the gate must not change any seconds recording); then the owner UAT checklist (section 7).
 8. Record the deployment (run ids, SHAs, trees, smoke and identity results) in a local documentation commit; publish only on the owner's instruction.
 
@@ -56,10 +58,10 @@ No application code changes. Reverting this single commit (or redeploying State 
 
 | Level | Action | Effect |
 |---|---|---|
-| 1 — close the gate | Redeploy State A (dispatch from `uat/dev-d3-20261216`), or revert the gate commit and redeploy | `row_order` disappears; new index conversions are refused as before; code stays D3 |
+| 1 — close the gate | Redeploy State A (dispatch from `uat/dev-d3-20261219`), or revert the gate commit and redeploy | `row_order` disappears; new index conversions are refused as before; code stays D3 |
 | 2 — full code rollback | Dispatch Deploy Powerwave (target dev) from `uat/dev-ltr23-20261214` (`a964f1fe`) | DEV returns to the owner-accepted LTR-2/LTR-3 build |
 
-Never dispatch a rollback from `main` (183 commits behind DEV). Recordings live only in the backend process memory (`workspace_registry`: in-memory and ephemeral by design); a redeploy restarts the container, so no index recording, calibration or workspace state survives either rollback and nothing on disk needs cleaning. Owner UAT sessions in progress are lost on any redeploy.
+Never dispatch a rollback from `main` (177 commits behind DEV). Recordings live only in the backend process memory (`workspace_registry`: in-memory and ephemeral by design); a redeploy restarts the container, so no index recording, calibration or workspace state survives either rollback and nothing on disk needs cleaning. Owner UAT sessions in progress are lost on any redeploy.
 
 ## 6. Feature-gate safety assessment (recommendation; nothing implemented)
 

@@ -1,6 +1,6 @@
 # D3-S0 to D3-S3 — independent (Codex) review package
 
-Prepared 2026-12-16; **updated 2026-12-19 (section 8)**. Status: **review of the corrections pending; not waived. DEV deployment of D3 waits for its completion (owner instruction 2026-12-16).** Documentation only; nothing is published, merged or deployed.
+Prepared 2026-12-16; **updated 2026-12-19 (section 8)**. Status: **review cycle closed 2026-12-19: the independent re-review found the three original findings resolved and no new blocking finding; the owner accepted D3 technically at `69ffb433` to proceed towards standalone DEV UAT, subject to Linux CI and deployment safety checks (see `D3_REREVIEW_CLOSURE_AND_DEV_RELEASE_PREPARATION_2026-12-19.md`).** Documentation only; nothing is published, merged or deployed. The wording below is the review request as issued and is kept as written.
 
 > **2026-12-19.** Codex reviewed D3-S0 to D3-S3 at `7dfe89c8` and reported three findings. They are corrected in the commits listed in section 8, and the review target is now the branch tip (range `7dfe89c8..tip`) together with the baseline in section 1. Read `D3_S3_HARDENING_2026-12-19.md` first.
 
