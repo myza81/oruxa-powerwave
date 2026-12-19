@@ -1,6 +1,8 @@
 # D3-S0 to D3-S3 — independent (Codex) review package
 
-Prepared 2026-12-16. Status: **review pending; not waived. DEV deployment of D3 waits for its completion (owner instruction 2026-12-16).** Documentation only; nothing is published, merged or deployed.
+Prepared 2026-12-16; **updated 2026-12-19 (section 8)**. Status: **review of the corrections pending; not waived. DEV deployment of D3 waits for its completion (owner instruction 2026-12-16).** Documentation only; nothing is published, merged or deployed.
+
+> **2026-12-19.** Codex reviewed D3-S0 to D3-S3 at `7dfe89c8` and reported three findings. They are corrected in the commits listed in section 8, and the review target is now the branch tip (range `7dfe89c8..tip`) together with the baseline in section 1. Read `D3_S3_HARDENING_2026-12-19.md` first.
 
 ## 1. Pinned baseline
 
@@ -40,7 +42,7 @@ Slice records (read first): `D3_S0_S1_TIMING_FOUNDATION_2026-12-14.md`, `D3_S2_I
 3. **Gate.** With the gate closed, conversion of an index-only file is refused exactly as before and `row_order` is neither listed nor accepted (it answers like an unregistered interpreter). The gate is accepted in **every** environment by design (no environment-specific behaviour, tested), read in one place and passed to the services as `index_recordings_enabled`.
 4. **One meaning of `time`.** `coordinate_basis` on the source metadata and on the record must agree (`workspace_registry._require_consistent_coordinate_basis`); an index axis must never pass a seconds check; index values are never exposed through a field that contractually carries seconds (`TimebaseOut.coordinate_start/end` are additive; the seconds fields stay `None`).
 5. **Only mathematically necessary restrictions.** Each restriction (RMS, ROCOF, Analysis, Compliance, t=0, Detect Event, Table) follows the operation's prerequisite for a physical time scale, not the label "index"; the backend remains the authority and the frontend pre-filters only mirror it.
-6. **Frontend classification.** `wwTimingIsSampleIndex` is the single comparison of `"sample_index"`; the mixed-workspace bounds (a seconds recording beside an index one) never share an extent; the Elapsed/Absolute controls are idle only when every displayed channel is an index channel.
+6. **Frontend classification.** `wwTimingIsSampleIndex` is the single comparison of `"sample_index"`; the mixed-workspace bounds (a seconds recording beside an index one) never share an extent; the Elapsed/Absolute controls are idle only when every displayed channel, analog and digital, is an index channel (corrected 2026-12-19); a native index extent may be one coordinate and is kept apart from the display window.
 7. **Index data semantics.** Gaps and repeated indices: deterministic A/B channel resolution, no interpolation in data; fractional indices kept exactly on every extent.
 8. **Test integrity.** Tests that pin exact `index.html` lines were corrected by *keeping each pinned line* and layering index behaviour beside it, not by loosening the pin. The declared-RMS test sets one attribute outside the workflow (no importer declares RMS today) — confirm that is acceptable.
 9. **Wording (DEC-226).** Plain, compact, no internal terms; final wording is decided in owner UAT, so wording is reported, not blocked.
@@ -82,3 +84,18 @@ IC03 / Calculated Channels UI, the preparation-ID defect fix, D3-S4 (timing esta
 ## 7. Requested output
 
 A findings list ordered by severity with `file:line`, each marked **blocking** (must be fixed before DEV), **non-blocking** (recorded, may follow) or **question**; a statement of which invariants in section 3 were independently checked; and an explicit verdict (no blocking findings / blocking findings). The owner decides what is fixed; any fix is a new commit and re-opens the DEV candidate SHA (see `D3_DEV_DEPLOYMENT_PROCEDURE_2026-12-16.md`).
+
+## 8. Corrections after the review (2026-12-19)
+
+| Finding | Correction | Commit |
+|---|---|---|
+| A. Silent rounding of large sample indices (`preparation_conversion_service.py`, `time_axis_interpreters.py`) | An index is judged as recorded, before float64 rounding; unsupported values block the column, Row order stays the explicit alternative | `e9186dba`, wording and pins `9384532f` |
+| B. Time-mode control ignored digital channels | Idle state reads every displayed channel; digital show/hide repaint it | `dc3170ba` |
+| C. Zero-width index extent not displayable | Native extent and display window are separate; lone sample drawn as a marker (Waveform only) | `9ae7d1ef`, `9384532f` |
+| Test integrity | Requirement-level pins; cursor overlay on a single sample (three engines) | `b8b12495`, `99c2feb3` |
+| Governance | DEC-224, DEC-225, DEC-226 integrated verbatim from the reviewed documentation branch (docs only, `DECISIONS.md` has 0 deletions) | `4d87c8ed` |
+| Record | `D3_S3_HARDENING_2026-12-19.md` and this section | the branch tip |
+
+Verification, reproduction evidence, the three recorded limitations and the **deferred engineering assessment** (known-interval recordings with very large indices; not resolved, not in scope) are in `D3_S3_HARDENING_2026-12-19.md`. Backend 20,496 tests, 0 failed; D3 browser specs 96 passed on three engines; widened regression has no failure beyond the six known pre-D3 ones. Out of scope and untouched: the preparation-id discovery defect, D3-S4, further Event Reconstruction work, push, deployment, the feature gate.
+
+Parallel work: the IC03 branch (final tip `c24831d8`) was compared read-only (git merge-tree); the hardening adds no new merge conflict and IC03 calls only `wwAnalogLineTrace` (unchanged) and `wwBuildTrace` (one index-only block added). The pre-existing IC03 conflict baseline is deliberately left as it is.

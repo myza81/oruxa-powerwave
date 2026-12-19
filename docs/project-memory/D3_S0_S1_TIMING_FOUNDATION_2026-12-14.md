@@ -37,3 +37,5 @@ Consumers gated (every reader of the native time column is classified, section 4
 ## 4. Verification
 
 Results are recorded in the completion report; the tests are `test_d3_s0_timing_baseline.py` (golden vectors and independent closed-form checks, passing on the unchanged code and after D3-S1) and `test_d3_s1_timing_capability.py` (resolver matrix, model, accessor, per-consumer gates, an API-wide sweep with an injected sample-index recording, and the reader inventory). Every gate was mutation-checked: removing it makes a test fail.
+
+> **Update 2026-12-19.** The governance entries (DEC-224, DEC-225, DEC-226) are now integrated on this branch (docs-only commit `4d87c8ed`), superseding the statement above that this branch carries no `DECISIONS.md` change. DEC-223 is still recorded on its own branch.
