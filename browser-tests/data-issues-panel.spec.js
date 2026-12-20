@@ -46,10 +46,8 @@ test("Data Preparation: Data Quality summary + Data Issues panel", async ({ page
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
 
-    const item = page.locator('#wwRdRecordingList .ww-rd-recording-item[data-source-kind="csv"]').first();
-    await expect(item).toBeVisible();
-    const itemSourceId = await item.getAttribute("data-source-id");
-    await page.evaluate(async (sid) => { await openDataPreparationWorkspace(sid); }, itemSourceId);
+    // D3-UAT-001 (setup only): Upload & Prepare now opens Data Preparation itself, so the step that used to click the uploaded file's list row
+    // and open it programmatically is no longer needed. Nothing this test asserts has changed.
     await expect(page.locator("#pageDataPreparation")).toBeVisible();
   });
 
@@ -220,10 +218,8 @@ test("Data Preparation: bulk explicit-null resolution (DEC-084 Slice 5)", async 
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
 
-    const item2 = page.locator('#wwRdRecordingList .ww-rd-recording-item[data-source-kind="csv"]').first();
-    await expect(item2).toBeVisible();
-    const item2SourceId = await item2.getAttribute("data-source-id");
-    await page.evaluate(async (sid) => { await openDataPreparationWorkspace(sid); }, item2SourceId);
+    // D3-UAT-001 (setup only): Upload & Prepare now opens Data Preparation itself, so the step that used to click the uploaded file's list row
+    // and open it programmatically is no longer needed. Nothing this test asserts has changed.
     await expect(page.locator("#pageDataPreparation")).toBeVisible();
 
     await page.evaluate(async () => {
