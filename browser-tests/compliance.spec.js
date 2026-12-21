@@ -5,6 +5,7 @@
 // test here starts from a plain, empty workspace.
 
 const { test, expect } = require("./support/test");
+const { BACKEND_PORT } = require("./support/relay_import_helpers");
 
 async function openCompliance(page) {
   await page.goto("/index.html");
@@ -14,13 +15,17 @@ async function openCompliance(page) {
 
 test.describe("Compliance & Capability -- Slice 1 workspace shell", () => {
   test("Compliance appears after Analysis in the main sidebar", async ({ page }) => {
+    await page.route("**/config.js", (route) => route.fulfill({
+      contentType: "application/javascript",
+      body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true } };`,
+    }));
     await page.goto("/index.html");
     const labels = page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label");
     await expect(labels).toHaveText([
       "Recording Details",
+      "Table",
       "Waveform",
       "Event Reconstruction",
-      "Table",
       "Calculated Channels",
       "Analysis",
       "Compliance",

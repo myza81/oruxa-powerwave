@@ -91,12 +91,12 @@ def test_legacy_table_entry_and_sub_view_are_retired() -> None:
     assert 'if (view !== "waveform" && view !== "split") return;' in html
     assert '"waveform" | "split"' in html
     # the redesigned Table entry is NOT in the static markup: the Main Sidebar Menu's DOM (and every other page's nav-order contract) has no Table entry unless the
-    # gate is open. table-page.js creates it, right after Event Reconstruction, only inside the release-gate branch.
+    # gate is open. table-page.js creates it, right after Recording Details, only inside the release-gate branch.
     assert 'id="mainNavTablePageBtn"' not in html
     assert html.count('shellSetCurrentPage("table-page")') == 0   # the entry's click is wired in table-page.js, not in index.html
     js = TABLE_JS.read_text(encoding="utf-8")
     assert 'shellSetCurrentPage("table-page")' in js
-    assert 'document.getElementById("mainNavEventReconstructionBtn")' in js and "anchor.after(button)" in js
+    assert 'document.getElementById("mainNavRecordingDetailsBtn")' in js and "anchor.after(button)" in js
     assert "mainNavTableBtn" not in js and "legacy" not in _code(js)
     gate = js[js.index("wwTp.exposed = wwTpPageExposed();") :]
     assert gate.index("if (wwTp.exposed)") < gate.index("wwTpCreateNavEntry()")
@@ -124,9 +124,9 @@ def test_s1_does_no_data_retrieval_and_never_touches_waveform_state() -> None:
     assert code.count("localStorage") == 0
     keys = re.findall(r'"(powerwave\.shell\.[A-Za-z]+)"', code)
     assert keys == ["powerwave.shell.tableSidebarWidth"]
-    # the only DOM it reaches into is its own page, its nav entry, and the Event Reconstruction entry the nav entry is placed after (never altered)
+    # the only DOM it reaches into is its own page, its nav entry, and the Recording Details entry the nav entry is placed after (never altered)
     ids = set(re.findall(r'getElementById\("([^"]+)"\)', code))
-    assert ids <= {"mainNavTablePageBtn", "mainNavEventReconstructionBtn", "wwTpWorkspace", "wwTpSplitHandle", "wwTpSidebar"}
+    assert ids <= {"mainNavTablePageBtn", "mainNavRecordingDetailsBtn", "wwTpWorkspace", "wwTpSplitHandle", "wwTpSidebar"}
 
 
 def test_table_stylesheet_is_scoped_and_height_is_css_driven() -> None:

@@ -8,9 +8,17 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-12** — Table Page Redesign S7-1 to S7-5 implemented and validated locally (first section below); earlier, **2026-12-12** — S7 baseline reconciliation and plan; earlier, **2026-12-12** — Table Page Redesign S6 final acceptance and conditional DEV publication; earlier, **2026-12-11** — Table Page Redesign S6 closure: ticket security review, workspace reset, finalising status, storage accounting (first section below); earlier the same day: S6 per-table export implemented locally; earlier the same day: S5 owner UAT acceptance and S6-0 readiness; earlier the same day: S5 final acceptance, DEV publication and deployment record; previously **2026-12-10** — Table Page Redesign S5c-6 final optimisation and closure (first section below); earlier the same day: S5c hardening; previously **2026-12-06** — Table Page Redesign Slice S4 implemented locally (first section below); earlier the same day: publication-safe Table S0–S3 candidate prepared locally (first section below); earlier, 2026-12-05: Table Page Redesign Slice S3 implemented locally, awaiting owner review and the first interactive UAT (first section below); earlier: Table Page Redesign Slice S2b implemented locally, accepted with conditions; Table Page Redesign Slice S2a implemented locally, awaiting owner review (first section below); earlier: Table Page Redesign Slice S1 implemented locally, awaiting owner UAT (first section below); Slice S0 complete with conditions; earlier the same day: HCG Slice 1 closed and the DEC-220 Amendment 1 timestamp-display slice implemented.
+Last updated: **2026-12-21** - sidebar redesign final local verification; earlier records are retained below.
 
 ---
+
+## Main navigation sidebar redesign - owner UAT passed (2026-12-20, local)
+
+[ACCEPTED] The owner passed visual UAT and authorised a local commit of the isolated sidebar redesign on `feature/sidebar-navigation-redesign-20261219` from `b978a93b`. The updated navigation order, 60/236 px widths, expanded wordmark, directional toggle, active and hover styling, and responsive behaviour are recorded in [SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md](SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md). The existing global header and Table release gate remain.
+
+[VALIDATION] 630 selected backend/frontend static checks and 50 Chromium browser tests passed; the focused WebKit sidebar check passed. Firefox failed twice in Playwright page creation before loading the app, so Firefox is unverified. The exact matrix and local test setup are in the sidebar record.
+
+[NEXT] Hold this branch for subsequent integration with Claude's WUI changes. Both edit `frontend/index.html`, so inspect the combined file during integration. No push, merge or deployment is authorised by this UAT acceptance.
 
 ## LTR-2 / LTR-3 implemented; combined DEV candidate for the final legacy-retirement owner UAT (2026-12-14)
 

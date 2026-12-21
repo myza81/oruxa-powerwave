@@ -230,12 +230,12 @@ test.describe("the release gate and the Table navigation entry", () => {
     await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(0);
   });
 
-  test("open (DEV): exactly one 'Table' entry, immediately after Event Reconstruction, opens the standalone page", async ({ page }) => {
+  test("open (DEV): exactly one 'Table' entry, immediately after Recording Details, opens the standalone page", async ({ page }) => {
     await openApp(page, { gate: true });
     await expect(page.locator("#mainNavTablePageBtn")).toHaveCount(1);
-    expect(await entries(page)).toEqual(["Recording Details", "Waveform", "Event Reconstruction", "Table", "Calculated Channels", "Analysis", "Compliance", "Calculator"]);
+    expect(await entries(page)).toEqual(["Recording Details", "Table", "Waveform", "Event Reconstruction", "Calculated Channels", "Analysis", "Compliance", "Calculator"]);
     await expect(page.locator("#mainNavTablePageBtn")).toHaveAttribute("title", "Table");
-    await expect(page.locator("#mainNavEventReconstructionBtn + #mainNavTablePageBtn")).toHaveCount(1);
+    await expect(page.locator("#mainNavRecordingDetailsBtn + #mainNavTablePageBtn")).toHaveCount(1);
     await expect(page.locator("#mainNavTableBtn")).toHaveCount(0);
 
     await page.locator("#mainNavTablePageBtn").click();
@@ -246,6 +246,115 @@ test.describe("the release gate and the Table navigation entry", () => {
     await page.locator("#mainNavWaveformBtn").click();
     await expect(page.locator("#pageTable")).toBeHidden();
     await expect(page.locator("#mainNavTablePageBtn")).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test("main navigation sizes, states, tooltips and workspace width", async ({ page }) => {
+    await openApp(page, { gate: true, viewport: { width: 1366, height: 768 } });
+    const sidebar = page.locator("#mainSidebarMenu");
+    const toggle = page.locator("#mainSidebarToggleBtn");
+    const wordmark = page.locator("#mainSidebarMenu .shell-nav-wordmark");
+    const waveform = page.locator("#mainNavWaveformBtn");
+    const settings = page.locator("#mainNavSettingsBtn");
+    const toggleGeometry = () => toggle.evaluate((el) => {
+      const icon = [...el.querySelectorAll("svg")].find((svg) => getComputedStyle(svg).display !== "none");
+      const buttonRect = el.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      return {
+        button: [buttonRect.width, buttonRect.height],
+        icon: [iconRect.width, iconRect.height],
+        strokes: [...icon.querySelectorAll("[stroke-width]")].map((part) => parseFloat(getComputedStyle(part).strokeWidth)),
+        iconColor: getComputedStyle(icon).stroke,
+        buttonColor: getComputedStyle(el).color,
+      };
+    });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await expect(wordmark).toBeHidden();
+    await expect(page.locator("#globalHeader h1")).toHaveText("Powerwave");
+    await expect(toggle).toHaveAttribute("aria-label", "Expand navigation menu");
+    const collapsedToggle = await toggleGeometry();
+    expect(collapsedToggle.button).toEqual([32, 32]);
+    expect(collapsedToggle.icon).toEqual([20, 20]);
+    expect(collapsedToggle.strokes).toEqual([1.8, 1.8, 1.8]);
+    expect(collapsedToggle.iconColor).toBe(collapsedToggle.buttonColor);
+    expect(collapsedToggle.buttonColor).toBe(await waveform.evaluate((el) => getComputedStyle(el).color));
+    const toggleHoverBefore = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await toggle.hover();
+    const toggleHoverAfter = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(toggleHoverAfter).not.toBe(toggleHoverBefore);
+    await page.mouse.move(1000, 100);
+    await expect(waveform).toHaveAttribute("title", "Waveform");
+    await expect(page.locator("#mainSidebarMenu .shell-nav-label").first()).toHaveCSS("opacity", "0");
+
+    await waveform.click();
+    await expect(waveform).toHaveAttribute("aria-current", "page");
+    await page.mouse.move(1000, 100);
+    await expect(page.locator("#mainSidebarMenu .shell-nav-icon").first()).toHaveCSS("width", "20px");
+    await expect(sidebar).toHaveCSS("transition-duration", "0.18s");
+    const activeStyle = await waveform.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, indicator: style.borderLeftColor, text: style.color };
+    });
+    expect(activeStyle.background).not.toBe("rgba(0, 0, 0, 0)");
+    expect(activeStyle.indicator).toBe(activeStyle.text);
+    const collapsed = await page.evaluate(() => ({
+      sidebar: document.getElementById("mainSidebarMenu").getBoundingClientRect().width,
+      workAreaLeft: document.getElementById("workArea").getBoundingClientRect().left,
+    }));
+    expect(collapsed.workAreaLeft).toBe(collapsed.sidebar);
+
+    await toggle.click();
+    await expect(sidebar).toHaveCSS("width", "236px");
+    await expect(wordmark).toBeVisible();
+    await expect(wordmark).toHaveText("Powerwave");
+    await expect(toggle).toHaveAttribute("aria-label", "Collapse navigation menu");
+    const expandedToggle = await toggleGeometry();
+    expect(expandedToggle.button).toEqual([32, 32]);
+    expect(expandedToggle.icon).toEqual([20, 20]);
+    expect(expandedToggle.strokes).toEqual([1.8, 1.8, 1.8]);
+    expect(expandedToggle.iconColor).toBe(expandedToggle.buttonColor);
+    expect(expandedToggle.buttonColor).toBe(await page.locator("#mainNavTablePageBtn").evaluate((el) => getComputedStyle(el).color));
+    await expect(page.locator("#mainSidebarMenu .shell-nav-label").first()).toHaveCSS("opacity", "1");
+    await expect(waveform).toHaveCSS("height", "40px");
+    await expect(waveform).toHaveCSS("border-radius", "6px");
+    const expanded = await page.evaluate(() => ({
+      sidebar: document.getElementById("mainSidebarMenu").getBoundingClientRect().width,
+      workAreaLeft: document.getElementById("workArea").getBoundingClientRect().left,
+      settingsBottom: document.getElementById("mainNavSettingsBtn").getBoundingClientRect().bottom,
+      sidebarBottom: document.getElementById("mainSidebarMenu").getBoundingClientRect().bottom,
+    }));
+    expect(expanded.workAreaLeft).toBe(expanded.sidebar);
+    expect(expanded.settingsBottom).toBeLessThanOrEqual(expanded.sidebarBottom);
+    expect(expanded.sidebarBottom - expanded.settingsBottom).toBeLessThan(20);
+
+    const hoverBefore = await page.locator("#mainNavTablePageBtn").evaluate((el) => getComputedStyle(el).backgroundColor);
+    await page.locator("#mainNavTablePageBtn").hover();
+    const hoverAfter = await page.locator("#mainNavTablePageBtn").evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(hoverAfter).not.toBe(hoverBefore);
+    await page.locator("#mainNavTablePageBtn").click();
+    await expect(page.locator("#mainNavTablePageBtn")).toHaveAttribute("aria-current", "page");
+    for (const [navId, pageId] of [
+      ["mainNavRecordingDetailsBtn", "pageRecordingDetails"],
+      ["mainNavEventReconstructionBtn", "pageEventReconstruction"],
+      ["mainNavCalculatedChannelsBtn", "pageCalculatedChannels"],
+      ["mainNavAnalysisBtn", "pageAnalysis"],
+      ["mainNavComplianceBtn", "pageCompliance"],
+      ["mainNavCalculatorBtn", "pageCalculator"],
+    ]) {
+      await page.locator(`#${navId}`).click();
+      await expect(page.locator(`#${navId}`)).toHaveAttribute("aria-current", "page");
+      await expect(page.locator(`#${pageId}`)).toBeVisible();
+    }
+
+    await page.reload();
+    await expect(sidebar).toHaveCSS("width", "236px");
+    await page.setViewportSize({ width: 800, height: 768 });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await expect(wordmark).toBeHidden();
+    await expect(toggle).toBeHidden();
+    await expect(page.locator("#mainSidebarMenu .shell-nav-label").first()).toHaveCSS("opacity", "0");
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await expect(sidebar).toHaveCSS("width", "236px");
+    await expect(wordmark).toBeVisible();
   });
 });
 

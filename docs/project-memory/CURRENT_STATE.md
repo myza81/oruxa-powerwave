@@ -9,6 +9,10 @@
 > Do not let this file accumulate into a diary — when updating it, replace
 > superseded claims, don't append to them.
 
+## Main navigation sidebar redesign — local owner UAT passed (2026-12-20)
+
+[ACCEPTED] The owner passed visual UAT of the main navigation sidebar redesign and authorised a local commit on `feature/sidebar-navigation-redesign-20261219`, based on DEV candidate `b978a93b`. The isolated worktree holds the approved menu order, 60/236 px widths, expanded Powerwave wordmark and directional 20 px toggle icon. The Table entry remains conditional on its existing DEV release gate; the global header is unchanged. DEC-031 shell geometry, independent sidebar state, responsive collapse and Plotly resize remain intact. This branch is held for subsequent integration with Claude's parallel WUI work; no push, merge or deployment is authorised. Details and verification: [SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md](SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md).
+
 ## Event Reconstruction enhancement — direction consolidated; shared timing foundation proposed, not authorised (2026-12-14)
 
 [DECISION] ([DEC-226](DECISIONS.md)) Standing UI/UX philosophy (compact, plain-language, no internal terminology, progressive disclosure, enhanced components preserved) applies to D3-S3 and every later enhancement; wording is confirmed in owner UAT.

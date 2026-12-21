@@ -138,48 +138,68 @@
            careful pixel matching). ---- */
         #mainSidebarMenu {
             flex: 0 0 auto;
-            width: 52px;
+            box-sizing: border-box;
+            width: 60px;
             display: flex;
             flex-direction: column;
             border-right: 1px solid var(--panel-border);
             background: var(--panel);
             overflow-y: auto;
             overflow-x: hidden;
-            transition: width 0.15s ease;
+            transition: width 0.18s ease;
         }
-        #mainSidebarMenu.expanded { width: 184px; }
-        .shell-nav-toggle {
-            flex: 0 0 auto;
+        #mainSidebarMenu.expanded { width: 236px; }
+        .shell-nav-header {
+            flex: 0 0 54px;
             display: flex;
             align-items: center;
             justify-content: center;
-            height: 40px;
+            border-bottom: 1px solid var(--panel-border);
+        }
+        #mainSidebarMenu.expanded .shell-nav-header { justify-content: space-between; padding: 0 12px 0 18px; }
+        .shell-nav-wordmark { display: none; color: var(--text); font-size: 1rem; font-weight: 700; white-space: nowrap; }
+        #mainSidebarMenu.expanded .shell-nav-wordmark { display: block; }
+        .shell-nav-toggle {
+            flex: 0 0 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
             border: none;
+            border-radius: 6px;
             background: transparent;
             color: var(--text-dim);
             cursor: pointer;
-            border-bottom: 1px solid var(--panel-border);
         }
         .shell-nav-toggle:hover { color: var(--text); background: var(--hover-tint); }
+        .shell-nav-toggle svg { flex: 0 0 20px; width: 20px; height: 20px; stroke: currentColor; fill: none; }
+        .shell-nav-toggle .shell-nav-collapse-icon { display: none; }
+        #mainSidebarMenu.expanded .shell-nav-toggle .shell-nav-expand-icon { display: none; }
+        #mainSidebarMenu.expanded .shell-nav-toggle .shell-nav-collapse-icon { display: block; }
         .shell-nav-list {
             flex: 1 1 auto;
             display: flex;
             flex-direction: column;
-            padding: 6px 0;
-            gap: 2px;
+            padding: 8px 0;
+            gap: 3px;
         }
         .shell-nav-item {
             display: flex;
             align-items: center;
             gap: 10px;
-            height: 38px;
+            flex: 0 0 40px;
+            box-sizing: border-box;
+            height: 40px;
+            margin: 0 7px;
             /* Phase 3B-UAT8: a 3px left border reserves the accent-bar
                space on EVERY item (transparent when inactive), not just
                the active one -- so gaining/losing the bar on navigation
                never shifts the icon/label horizontally. */
-            padding: 0 14px 0 11px;
+            padding: 0 11px;
             border: none;
             border-left: 3px solid transparent;
+            border-radius: 6px;
             background: transparent;
             color: var(--text-dim);
             cursor: pointer;
@@ -201,25 +221,26 @@
             background: var(--accent-wash-soft);
             border-left-color: var(--accent);
         }
+        .shell-nav-item[aria-current="page"]:hover { color: var(--accent); background: var(--accent-wash-soft); }
         .shell-nav-item:disabled { color: var(--text-dim); opacity: 0.45; cursor: default; }
         .shell-nav-icon {
             flex: 0 0 auto;
-            width: 18px;
-            height: 18px;
+            width: 20px;
+            height: 20px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
-        .shell-nav-icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; }
+        .shell-nav-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; }
         .shell-nav-label {
             opacity: 0;
-            transition: opacity 0.1s ease;
+            transition: opacity 0.18s ease;
         }
         #mainSidebarMenu.expanded .shell-nav-label { opacity: 1; }
         .shell-nav-bottom {
             flex: 0 0 auto;
             border-top: 1px solid var(--panel-border);
-            padding: 6px 0;
+            padding: 8px 0;
         }
 
         /* ---- Work Area: everything right of Main Sidebar Menu, split
@@ -1892,8 +1913,11 @@
            query matches. */
         #shellSidebarToggleBtn { display: none; } /* only meaningful once the sidebar can be a drawer */
         @media (max-width: 900px) {
-            #mainSidebarMenu.expanded { width: 52px; } /* forced collapsed rail regardless of JS state */
+            #mainSidebarMenu.expanded { width: 60px; } /* forced collapsed rail regardless of JS state */
             #mainSidebarMenu.expanded .shell-nav-label { opacity: 0; }
+            #mainSidebarMenu.expanded .shell-nav-header { justify-content: center; padding: 0; }
+            #mainSidebarMenu.expanded .shell-nav-wordmark { display: none; }
+            #mainSidebarMenu .shell-nav-toggle { display: none; } /* expansion has no effect at this width */
             /* Workspace Sidebar becomes a reopenable overlay drawer,
                rather than a permanent column, so Main Workspace can use
                the freed width -- section 8/9 of the responsive addendum.
@@ -11188,49 +11212,22 @@
     </header>
 
     <div id="appBody">
-        <!-- Main Sidebar Menu (section 5): the application's narrow
-             primary navigation rail -- full Body height by construction
-             (a flex-row sibling of Work Area, both inside #appBody), not
-             interrupted by the Status Bar. Collapsed by default, toggled
-             (never freely drag-resized -- that model is reserved for the
-             Workspace Sidebar only, section 21). "Waveform" and
-             "Recordings" (Phase 3B) are the two real destinations;
-             Table/Tools/Reports remain visibly present but `disabled` --
-             proving the rail holds multiple icon+label items without
-             inventing unfinished pages for them (section 5's own
-             instruction). "Settings" is real (flips the existing
-             Light/Dark preference). -->
+        <!-- Main Sidebar Menu: full Body height beside Work Area, with
+             Settings anchored below the page destinations. The Table
+             destination is inserted only while its release gate is open.
+             This toggle is independent of the resizable Workspace Sidebar. -->
         <nav id="mainSidebarMenu" aria-label="Main navigation">
-            <button type="button" class="shell-nav-toggle" id="mainSidebarToggleBtn" aria-expanded="false" aria-label="Expand navigation menu">
-                <svg viewBox="0 0 18 18" width="16" height="16"><line x1="2" y1="5" x2="16" y2="5" stroke="currentColor" stroke-width="1.5"/><line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="1.5"/><line x1="2" y1="13" x2="16" y2="13" stroke="currentColor" stroke-width="1.5"/></svg>
-            </button>
+            <div class="shell-nav-header">
+                <span class="shell-nav-wordmark">Powerwave</span>
+                <button type="button" class="shell-nav-toggle" id="mainSidebarToggleBtn" aria-expanded="false" aria-label="Expand navigation menu" title="Expand navigation menu">
+                    <svg class="shell-nav-expand-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2" stroke-width="1.8"/><line x1="7" y1="3" x2="7" y2="17" stroke-width="1.8"/><path d="m10 8 2 2-2 2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <svg class="shell-nav-collapse-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2" stroke-width="1.8"/><line x1="7" y1="3" x2="7" y2="17" stroke-width="1.8"/><path d="m12 8-2 2 2 2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
             <div class="shell-nav-list">
-                <!-- Phase 3B: renamed from "Workspace" -- "Waveform" and
-                     "Recordings" are now the two first-class application
-                     pages (shell.currentPage), distinct from
-                     shell.activeView (Waveform/Table/Split, only
-                     meaningful while ON the Waveform page). Phase
-                     3B-UAT8: reordered so Recordings comes FIRST,
-                     Waveform second -- fresh entry is Recordings
-                     (Phase 3B-UAT4), and the normal product flow is
-                     Recordings -> choose/open event -> Waveform, so
-                     navigation order now follows that flow instead of
-                     contradicting it. Static aria-current defaults below
-                     match shell's own default currentPage ("recordings")
-                     -- kept in sync by hand here specifically to avoid a
-                     visible flash to the (previously default) Waveform
-                     page before Init's shellSetCurrentPage("recordings")
-                     call runs; that call is still what makes this the
-                     actual source of truth at runtime. Only the active
-                     item ever carries aria-current (value "page", the
-                     ARIA APG convention for a current-page nav item --
-                     see shellSetCurrentPage()'s own comment for the
-                     Phase 3B-UAT8 fix this replaces: the CSS active-state
-                     rule always expected "page" but the JS had been
-                     writing the STRING "true"/"false" instead, so the
-                     accent tint/background never actually applied). The
-                     inactive item has NO aria-current attribute at all
-                     (not "false") -- also the ARIA APG convention. -->
+                <!-- Recording Details is the default page. The static
+                     aria-current matches that default before Init runs;
+                     shellSetCurrentPage() owns the active item afterward. -->
                 <!-- UX-3: Recording Events nav entry retired; Recording Details
                      is now the single recording-management page and the
                      application's default starting page (aria-current="page"
@@ -11239,14 +11236,15 @@
                     <span class="shell-nav-icon" data-ww-icon="PAGE_RECORDING_DETAILS"></span>
                     <span class="shell-nav-label">Recording Details</span>
                 </button>
+                <!-- Table is inserted after Recording Details by
+                     table-page.js only when its release gate is open. -->
                 <button type="button" class="shell-nav-item" id="mainNavWaveformBtn" title="Waveform">
                     <span class="shell-nav-icon" data-ww-icon="PAGE_WAVEFORM"></span>
                     <span class="shell-nav-label">Waveform</span>
                 </button>
                 <!-- Event Reconstruction (Slice 0, frontend shell only):
                      combines independent Time Groups onto one common
-                     timeline in later slices. Placed immediately after
-                     Waveform per owner direction. Its own page
+                     timeline in later slices. Its own page
                      (#pageEventReconstruction), same shellSetCurrentPage()
                      "hide, don't destroy" lifecycle as every other page. -->
                 <button type="button" class="shell-nav-item" id="mainNavEventReconstructionBtn" title="Event Reconstruction">
@@ -11255,8 +11253,7 @@
                 </button>
                 <!-- Phase 5A (DEC-047): Calculated Channels -- a
                      mathematical signal-derivation system, NOT an
-                     annotation tool, placed immediately below Table per
-                     the owner's explicit direction. Same
+                     annotation tool. Same
                      shellSetCurrentPage() "hide, don't destroy" mechanism
                      Waveform/Recordings already use, so navigating away
                      and back never loses builder state or refetches the
@@ -17152,7 +17149,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function shellSetMainSidebarExpanded(expanded) {
             shell.mainSidebarExpanded = expanded;
             document.getElementById("mainSidebarMenu").classList.toggle("expanded", expanded);
-            document.getElementById("mainSidebarToggleBtn").setAttribute("aria-expanded", String(expanded));
+            const toggle = document.getElementById("mainSidebarToggleBtn");
+            toggle.setAttribute("aria-expanded", String(expanded));
+            toggle.setAttribute("aria-label", expanded ? "Collapse navigation menu" : "Expand navigation menu");
+            toggle.title = expanded ? "Collapse navigation menu" : "Expand navigation menu";
             try { localStorage.setItem(SHELL_MAIN_SIDEBAR_STORAGE_KEY, expanded ? "1" : "0"); } catch (error) { /* ignore */ }
         }
 
@@ -64709,7 +64709,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // expanded width change also affects Main Workspace's available
         // width, exactly like the Workspace Sidebar drag does -- so
         // waveform panels must reflow here too. `#mainSidebarMenu` has its
-        // own CSS `transition: width 0.15s ease` (unchanged), so resizing
+        // own CSS `transition: width 0.18s ease`, so resizing
         // Plotly IMMEDIATELY after toggling the class would redraw against
         // the pre-transition (stale) width; `transitionend` is the
         // standard, correct signal that the width has actually finished
