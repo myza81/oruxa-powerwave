@@ -38039,8 +38039,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
         function wwRdSelectPending(sourceId) {
             if (!(wwRdState.pendingSources || []).some((p) => p.source_id === sourceId)) return;
-            wwRdSideInvalidate();
-            wwRdNfInvalidate();
+            // No side/nominal-frequency invalidation here: neither section exists for a pending file, and selecting a recording again always invalidates.
             hideRdRemoveError();
             wwRdState.selectedPendingId = sourceId;
             wwRdState.selectedSourceId = null;   // not a recording: no groups, no group, no recording-level action can belong to it
