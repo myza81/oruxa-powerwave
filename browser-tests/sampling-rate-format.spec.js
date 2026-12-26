@@ -12,6 +12,7 @@
 // actual subject).
 
 const { test, expect } = require("./support/test");
+const { newestRecordingRow } = require("./support/rd_list");
 
 const CSV_CONTENT = [
   "2026-08-31 13:00:00,0",
@@ -111,19 +112,26 @@ test("Recording Events Sampling Rate(s): a genuine 1/60 Hz rate renders cleanly,
     expect(text).not.toContain("0 Hz");
   });
 
-  await test.step("Back on Recordings: the Sampling Rate(s) cell shows a clean value, no floating-point tail", async () => {
+  await test.step("Back on Recordings: the Sampling Rate(s) shown for the recording is a clean value, no floating-point tail", async () => {
     await page.locator("#mainNavRecordingDetailsBtn").click();
     await expect(page.locator("#pageRecordingDetails")).toBeVisible();
+    // D3-UAT-001 (assertion migrated to the current UI, intent unchanged): the retired Recording Events table cell `td.recording-sampling-rates-cell`
+    // no longer exists. The same shared formatter's value is shown in the Recording Details row's compact line ("FORMAT · duration · rate"), which is what
+    // the COMTRADE step below also reads. The rate must still be exactly this clean value, with no raw floating-point tail.
+    const expandAll = page.locator("#wwRdExpandAll");
+    if (await expandAll.isVisible()) await expandAll.click();
 
     const row = page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${sourceId}"]`);
     await expect(row).toBeVisible();
 
-    const cell = row.locator("td.recording-sampling-rates-cell");
-    await expect(cell).toHaveText("0.01667 Hz");
-    const text = await cell.textContent();
+    const meta = row.locator(".ww-rd-recording-item-meta");
+    await expect(meta).toContainText("0.01667 Hz");
+    const text = await meta.textContent();
+    const rate = text.split(" · ").map((part) => part.trim()).find((part) => / Hz$/.test(part));   // the Sampling Rate(s) part of the line
+    expect(rate).toBe("0.01667 Hz");
     // The actual reported bug: a raw floating-point tail this long.
     expect(text).not.toContain("0.0166666666667");
-    expect(text.replace(" Hz", "").replace(/^\d*\.?/, "").length).toBeLessThanOrEqual(5);
+    expect(rate.replace(" Hz", "").replace(/^\d*\.?/, "").length).toBeLessThanOrEqual(5);
   });
 
   await test.step("An integer-like COMTRADE rate still renders cleanly alongside it", async () => {
@@ -138,12 +146,9 @@ test("Recording Events Sampling Rate(s): a genuine 1/60 Hz rate renders cleanly,
     await page.locator("#uploadModalSubmitBtn").click();
     await page.locator("#uploadModalOverlay").waitFor({ state: "hidden" });
 
-    // .last() -- newly uploaded/converted rows are appended, and our
-    // already-converted CSV source now ALSO carries
-    // data-recording-kind="comtrade" (every real registered source does,
-    // regardless of original format; only a not-yet-converted
-    // "Needs Preparation" row keeps its own csv/excel kind).
-    const row = page.locator('#wwRdRecordingList .ww-rd-recording-item[data-source-kind="comtrade"]').last();
+    // The newest recording -- the one just uploaded. (`.last()` on the rows is no longer upload order: Recording Details groups by event date and
+    // substation, and the already-converted CSV source also carries data-source-kind="comtrade", so the helper that reads upload order is used.)
+    const row = await newestRecordingRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(".ww-rd-recording-item-meta")).toContainText("4000 Hz");
   });
