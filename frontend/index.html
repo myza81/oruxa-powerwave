@@ -17582,6 +17582,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwClearImportPuStatus();
             wwResetWorkspaceRecordingsPanel();
             wwClearWorkspace({ resetSourceBounds: true });
+            // D3-UAT-001: the previous workspace's pending files are not this workspace's, even if the first read of the new one fails.
+            wwRdState.pendingSources = [];
+            wwRdState.selectedPendingId = null;
+            wwRdState.pendingLoaded = false;
             document.getElementById("statusBarWorkspaceId").textContent = currentWorkspaceId();
             await refreshAllSourceViews();
         }
@@ -18193,7 +18197,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         async function refreshAllSourceViews() {
             const sources = await fetchSourcesList();
             const preparationSources = await fetchPreparationSourcesList();
-            latestSourcesCount = (sources || []).length + (preparationSources || []).length;
+            latestSourcesCount = (sources || []).length + (preparationSources || wwRdState.pendingSources || []).length;
             await wwRenderWorkspaceRecordings(sources || []);
             // UX-3: renderRecordingsTable() removed — Recording Events page retired.
             // RD-1: on success, populate the RD browser cache and re-render if
@@ -37912,6 +37916,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // recording can never reach a consumer that expects a converted source; one is selected through selectedPendingId (selectedSourceId stays null).
             pendingSources: [],
             selectedPendingId: null, // string | null
+            // Whether the pending list has been read SUCCESSFULLY for this workspace (a failed read is not "no pending files": it is retried on the next visit
+            // to Recording Details), and the retry in flight (at most one at a time).
+            pendingLoaded: false,
+            pendingRetry: null,      // Promise | null
             groupsLoading: false,    // bool — prevent double-fetch
             groupKindFilter: "all",  // "all"|"voltage"|"current"
             narrowPanel: "recordings", // "recordings"|"groups"|"details" — narrow-layout only
@@ -37949,6 +37957,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 await refreshAllSourceViews();
             } else {
                 wwRdRenderBrowser(); // re-render from cache (search/sort preserved)
+                if (!wwRdState.pendingLoaded) wwRdRetryPending(); // D3-UAT-001: the pending list never loaded (a failed read): ask again, once for this visit
             }
             // PU-UI-001 Slice C: when navigating here from the WA PU-config
             // banner, a source is pre-selected.  Load its groups if not cached,
@@ -37996,9 +38005,36 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         function wwRdSetPending(preparationSources, sources) {
             const recordingIds = new Set((sources || wwRdState.sources || []).map((s) => s.source_id));
             wwRdState.pendingSources = (preparationSources || []).filter((p) => p.status !== "ready" && !recordingIds.has(p.source_id));
+            wwRdState.pendingLoaded = true;   // only ever called with a list that was read successfully
             if (wwRdState.selectedPendingId && !wwRdState.pendingSources.some((p) => p.source_id === wwRdState.selectedPendingId)) {
                 wwRdState.selectedPendingId = null;
             }
+        }
+
+        // A failed GET .../preparation-sources leaves the last good list in place (never an empty one). When no good list exists yet (the failure was the first
+        // read after a page load) it is asked for again on the next visit to Recording Details: once per visit, never on a timer, one request at a time (a second
+        // visit while one is in flight joins it), and never again once a list has loaded.
+        function wwRdRetryPending() {
+            if (wwRdState.pendingLoaded) return Promise.resolve();
+            if (wwRdState.pendingRetry) return wwRdState.pendingRetry;
+            const workspaceId = currentWorkspaceId();
+            wwRdState.pendingRetry = (async () => {
+                try {
+                    const list = await fetchPreparationSourcesList();
+                    // still failing (the next visit asks again), another workspace by now, or a refresh loaded a list meanwhile (it is newer than this answer)
+                    if (list === null || workspaceId !== currentWorkspaceId() || wwRdState.pendingLoaded) return;
+                    wwRdSetPending(list, null);
+                    latestSourcesCount = (wwRdState.sources || []).length + list.length;
+                    if (!document.getElementById("pageRecordingDetails").hidden) {
+                        wwRdRenderBrowser();
+                        wwRdRenderGroups();
+                        wwRdRenderDetails();
+                    }
+                } finally {
+                    wwRdState.pendingRetry = null;
+                }
+            })();
+            return wwRdState.pendingRetry;
         }
 
         function wwRdUpsertPending(summary) {

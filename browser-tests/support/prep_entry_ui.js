@@ -137,6 +137,6 @@ async function selectPendingRow(page, sourceId) {
 
 module.exports = {
   D3_FIXTURES, PREP_FIXTURES, COMTRADE_FIXTURES, RD_LIST, PENDING_SECTION, PENDING_ROW, CONVERTED_ROW,
-  openRecordingDetails, uploadViaDialog, expectDataPreparationOpen, setHeaderRow, setDataStart, setColumn, saveTimeAxis, goToPowerwave,
+  settle, openRecordingDetails, uploadViaDialog, expectDataPreparationOpen, setHeaderRow, setDataStart, setColumn, saveTimeAxis, goToPowerwave,
   configureThroughUi, selectPendingRow, TIME, CURRENT, VOLTAGE,
 };
