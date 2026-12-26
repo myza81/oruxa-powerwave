@@ -2,13 +2,15 @@
 
 Written for the project owner. Build under test: **`b978a93b`** (Stage B, native index ingestion enabled on DEV only). Deployment record: `D3_STAGE_B_DEV_DEPLOYMENT_2026-12-19.md`.
 
+> **Correction, 2026-12-19 (owner finding D3-UAT-001).** The first version of this guide said that after **Upload New** "the Data Preparation page opens". **That was wrong for build `b978a93b`:** the application had no way into Data Preparation for a CSV or Excel file (UX-3 removed the Recording Events table, 2026-11-20, which was the only entry point; the problem is older than D3). The corrected behaviour is **not in `b978a93b`**: it is implemented locally on `fix/d3-uat-001-prep-entry-20261219` (record `D3_UAT_001_PREPARATION_ENTRY_2026-12-19.md`), unpublished and not deployed. The steps below describe **the corrected behaviour**; on the live build use the stop-gap in step 1. The Stage B smoke test did not catch this because it opened the page by calling an application function (stated in the corrected Stage B record).
+
 * **App:** https://dev.powerwave.oruxa.uk  (API: https://api.dev.powerwave.oruxa.uk). Confirm the build: the page's `config.js` `buildVersion` and `/health` `git_sha` both start `b978a93b`.
 * **Workspaces and recordings live in backend memory only.** Any redeploy ends the session; keep a note of results as you go.
 * **Fixtures:** `docs/project-memory/d3-uat-fixtures/` (synthetic data only; values below are by construction, not read back from the app). For the mixed-workspace test use any COMTRADE recording you are happy to load on DEV, or the synthetic pair `backend/tests/fixtures/comtrade/compliance_smoke_three_phase.cfg` and `.dat`.
 
 ## 1. How to import a native index recording
 
-1. Recording Details → **Upload New** → choose the CSV or Excel file → the Data Preparation page opens.
+1. Recording Details → **Upload New** → choose **CSV** or **Excel** → choose the file → **Upload & Prepare**. With the correction, the Data Preparation page opens for that file straight away. If you leave it (**Cancel**), the file waits under **Needs preparation** in Recording Details; select it and choose **Prepare Data** to resume where you stopped. *Stop-gap on the live build `b978a93b` only (no list entry, no way in): in the browser console of the same tab run `fetchPreparationSourcesList().then(l => openDataPreparationWorkspace(l[0].source_id))` (use the right list position if several files were uploaded). It is a workaround, not a fix.*
 2. Header and data rows: for the CSV fixtures the header is row 1 and data starts at row 2; the Excel fixtures have **no** header row.
 3. Columns: mark the index column **Time Axis** (when the file has one); mark each value column **Waveform** and give it a quantity (Current / Voltage) and a unit (A / V).
 4. **Time format** (Time Axis setup):
@@ -63,7 +65,8 @@ Load a COMTRADE recording and an index recording together; show a channel from e
 * Manual Phasor may show "Could not reach the backend." in an empty workspace (pre-existing).
 * Large-index precision for known-interval recordings is an open assessment; index-gap drawing behaviour awaits your decision.
 * A host-side `.env` could in principle open the gate without a repository change, which is why the interpreter list (is `row_order` present?) is the check after any deployment.
-* My smoke was Chromium only and drove the column-role steps through the supported API rather than by clicking; the time-format selection, save and **Go to Powerwave** were clicked in the real page. Please walk the column-role clicks yourself.
+* My smoke was Chromium only and drove the column-role steps through the supported API rather than by clicking, **and opened the Data Preparation page by calling an application function** (there was no way in by clicking: D3-UAT-001); the time-format selection, save and **Go to Powerwave** were clicked in the real page. The corrected build is covered by UI-only tests that click every step (`browser-tests/prep-entry-ui.spec.js`, `d3-s3-prep-entry.spec.js`), but you are still the first person to walk it by hand on DEV.
+* Unrelated and unchanged by the correction: after **Go to Powerwave** the Measurement Groups of the new recording can be empty (the preparation-ID discovery defect above).
 
 ## 8. Suggested acceptance scenarios (about 20 minutes)
 

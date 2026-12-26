@@ -4,6 +4,8 @@ Status: **Stage B (native index ingestion gate OPEN, DEV only) is live on DEV an
 
 Read with `D3_STAGE_A_DEV_DEPLOYMENT_2026-12-19.md` (code deployed, gate closed), `D3_REREVIEW_CLOSURE_AND_DEV_RELEASE_PREPARATION_2026-12-19.md` (candidate, procedure, rollback) and `D3_OWNER_UAT_GUIDE_2026-12-19.md` (what to try).
 
+> **Correction, 2026-12-19 (owner finding D3-UAT-001) — the browser smoke in section 4 was described inaccurately.** It said the D3 browser smoke was "driven through the real Preparation page" and that the Excel/CSV files were "converted through the Preparation page". What was true: in `b978a93b` there is **no way into the Preparation page for a CSV or Excel file** (UX-3 removed the Recording Events table on 2026-11-20; pre-existing, not a D3 regression), so the smoke script **opened that page by calling an application function** (`openDataPreparationWorkspace`), set header, data region, column roles, quantities and units through the API, and only the time-format choice, **Save Time Axis** and **Go to Powerwave** were clicked. The smoke therefore proved the preparation page and conversion, **not** that a person can reach them, and the statement in the first version of this record and in the owner guide that Upload opens the page was wrong. The original wording below is kept unchanged for the audit trail. Root cause, the owner-approved correction and its UI-only tests: `D3_UAT_001_PREPARATION_ENTRY_2026-12-19.md` (local, not deployed; `b978a93b` is still what runs on DEV).
+
 ## 1. What was deployed
 
 | Item | Value |
@@ -64,7 +66,7 @@ Observed and not defects of this deployment: the refused requests above are the 
 ## 5. Not exercised, stated plainly
 
 * Chromium only; no Firefox/WebKit run. No full regression suite was repeated (instructed).
-* Excel own-index and Excel Row order were converted through the Preparation page (own-index also displayed in the Waveform); the single-row Excel was converted through the API only. In all browser flows the column-role steps (header, data region, roles, quantity, unit) were set through the supported API; the time-format choice, Save Time Axis and Go to Powerwave were clicked in the real page.
+* *(See the correction at the top: the Preparation page was opened by an application call, not by clicking, because no way in existed.)* Excel own-index and Excel Row order were converted through the Preparation page (own-index also displayed in the Waveform); the single-row Excel was converted through the API only. In all browser flows the column-role steps (header, data region, roles, quantity, unit) were set through the supported API; the time-format choice, Save Time Axis and Go to Powerwave were clicked in the real page.
 * Annotations on an index recording, export, and the Table were not exercised beyond the refusals above (the Table is documented as not yet available for index recordings).
 * Backend container logs are not readable from this machine; "no new startup errors" is evidenced by the successful health check, the gate probe and clean API behaviour.
 * Linux CI ran the full backend suite for this commit (run `50467557442`); the deploy workflow ran it again as its own gate.
