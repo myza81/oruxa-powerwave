@@ -17582,10 +17582,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             wwClearImportPuStatus();
             wwResetWorkspaceRecordingsPanel();
             wwClearWorkspace({ resetSourceBounds: true });
-            // D3-UAT-001: the previous workspace's pending files are not this workspace's, even if the first read of the new one fails.
+            // D3-UAT-001: the previous workspace's pending files are not this workspace's, even if the first read of the new one fails. The workspace
+            // isolation guard (refreshAllSourceViews, wwRdRetryPending) already keeps the OLD workspace's stale answers out, but the OLD pendingRetry's
+            // promise must also be cleared so the first visit to the NEW workspace is not merged into it (a stale fetch's "another workspace by now"
+            // guard then drops the answer and no read happens for the new workspace until some other trigger).
             wwRdState.pendingSources = [];
             wwRdState.selectedPendingId = null;
             wwRdState.pendingLoaded = false;
+            wwRdState.pendingRetry = null;
             document.getElementById("statusBarWorkspaceId").textContent = currentWorkspaceId();
             await refreshAllSourceViews();
         }
@@ -17635,6 +17639,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // refreshAllSourceViews() -- the one place that actually
         // refetches the source set.
         let latestSourcesCount = 0;
+
+        // D3-UAT-001 workspace isolation: asynchronous responses from
+        // refreshAllSourceViews() must not update the workspace that is
+        // current when they ARRIVE - only the workspace that was current when
+        // their requests were ISSUED. Each call captures a (workspaceId, epoch)
+        // identity at the start and re-checks after every await; a stale
+        // answer (reset to a different workspace, or workspace cleared in
+        // place) is dropped without touching list state, latestSourcesCount,
+        // pendingLoaded or the sidebar. For concurrent calls against the same
+        // workspace, a last-applied generation prevents an older success from
+        // overwriting a newer one; a newer FAILED call does not bump the
+        // applied generation, so the older success still lands (preserves the
+        // last-known-good list behaviour).
+        let wwRefreshGen = 0;
+        let wwRefreshAppliedGen = 0;
 
         // Tracks which source the current success/import banner describes,
         // so removing that specific source clears it -- but removing a
@@ -18010,13 +18029,20 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const formData = new FormData();
             formData.append("csv_file", csvFile, csvFile.name);
 
+            // D3-UAT-001 workspace isolation: the POST targets THIS workspace;
+            // if a workspace reset happens while the upload is in flight, the
+            // answer still describes a file that belongs to the gone workspace
+            // and must not be added to, or opened in, the new workspace.
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
             try {
                 const response = await fetch(
-                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
+                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         "/preparation-sources",
                     { method: "POST", body: formData }
                 );
                 const body = await response.json().catch(() => null);
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
 
                 if (!response.ok) {
                     const detail = (body && body.detail) || {};
@@ -18026,6 +18052,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
                 wwRdUpsertPending(body); // the answer already describes the new file: listed even if the refresh below cannot reach the backend
                 await refreshAllSourceViews();
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 document.getElementById("uploadModalOverlay").hidden = true;
                 document.getElementById("uploadModalForm").reset();
                 clearUploadStatus();
@@ -18034,6 +18061,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                 // Details under "Needs preparation" (wwRdOpenPreparation).
                 if (body && body.source_id) await wwRdOpenPreparation(body.source_id);
             } catch (error) {
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 setUploadStatus("error", "Could not reach the backend. Check your connection and try again.");
             } finally {
                 uploadModalSubmitting = false;
@@ -18071,13 +18099,17 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             const formData = new FormData();
             formData.append("excel_file", excelFile, excelFile.name);
 
+            // D3-UAT-001 workspace isolation: see submitCsvUpload().
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
             try {
                 const response = await fetch(
-                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
+                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         "/preparation-sources",
                     { method: "POST", body: formData }
                 );
                 const body = await response.json().catch(() => null);
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
 
                 if (!response.ok) {
                     const detail = (body && body.detail) || {};
@@ -18087,11 +18119,13 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
                 wwRdUpsertPending(body);
                 await refreshAllSourceViews();
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 document.getElementById("uploadModalOverlay").hidden = true;
                 document.getElementById("uploadModalForm").reset();
                 clearUploadStatus();
                 if (body && body.source_id) await wwRdOpenPreparation(body.source_id); // D3-UAT-001: see submitCsvUpload()
             } catch (error) {
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 setUploadStatus("error", "Could not reach the backend. Check your connection and try again.");
             } finally {
                 uploadModalSubmitting = false;
@@ -18195,10 +18229,25 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // only the Recordings Events table (not channel selection) needs
         // to show a "Needs Preparation" row.
         async function refreshAllSourceViews() {
+            // D3-UAT-001 workspace isolation: capture identity at the start;
+            // every write below is guarded so a stale answer never touches
+            // another workspace's state. See wwRefreshGen declaration above.
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
+            const myGen = ++wwRefreshGen;
             const sources = await fetchSourcesList();
+            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
             const preparationSources = await fetchPreparationSourcesList();
+            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
+            // Last-applied generation: only apply if newer than what has already
+            // landed. A newer FAILED call does NOT bump the applied generation
+            // (only this line does), so an older success can still land and
+            // preserve the last-known-good list.
+            if (myGen <= wwRefreshAppliedGen) return;
+            wwRefreshAppliedGen = myGen;
             latestSourcesCount = (sources || []).length + (preparationSources || wwRdState.pendingSources || []).length;
             await wwRenderWorkspaceRecordings(sources || []);
+            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
             // UX-3: renderRecordingsTable() removed — Recording Events page retired.
             // RD-1: on success, populate the RD browser cache and re-render if
             // the page is active (upload/remove while open shows immediately).
@@ -29700,19 +29749,26 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // never becomes in this slice) -- so there is no equivalent
         // cascade of frontend state to reconcile, only the list refresh.
         async function performRemovePreparationSource(sourceId) {
+            // D3-UAT-001 workspace isolation: a reset between the DELETE and the
+            // refresh/error UI below must not show an error against the new
+            // workspace, nor re-apply a stale refresh to it.
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
             hideRdRemoveError();
             try {
                 const response = await fetch(
-                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
+                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         "/preparation-sources/" + encodeURIComponent(sourceId),
                     { method: "DELETE" }
                 );
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 // 404: already gone (another tab, a reset) -- the refresh below shows the truth.
                 if (!response.ok && response.status !== 404) {
                     showRdRemoveError("Could not remove the file. Please try again.");
                     return;
                 }
             } catch (error) {
+                if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
                 showRdRemoveError("Could not reach the backend to remove the file. Please try again.");
                 return;
             }
@@ -38018,11 +38074,12 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (wwRdState.pendingLoaded) return Promise.resolve();
             if (wwRdState.pendingRetry) return wwRdState.pendingRetry;
             const workspaceId = currentWorkspaceId();
-            wwRdState.pendingRetry = (async () => {
+            const epoch = ww.epoch;
+            const retryPromise = (async () => {
                 try {
                     const list = await fetchPreparationSourcesList();
-                    // still failing (the next visit asks again), another workspace by now, or a refresh loaded a list meanwhile (it is newer than this answer)
-                    if (list === null || workspaceId !== currentWorkspaceId() || wwRdState.pendingLoaded) return;
+                    // still failing (the next visit asks again), another workspace by now, workspace cleared in place, or a refresh loaded a list meanwhile (it is newer than this answer)
+                    if (list === null || workspaceId !== currentWorkspaceId() || epoch !== ww.epoch || wwRdState.pendingLoaded) return;
                     wwRdSetPending(list, null);
                     latestSourcesCount = (wwRdState.sources || []).length + list.length;
                     if (!document.getElementById("pageRecordingDetails").hidden) {
@@ -38031,10 +38088,14 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                         wwRdRenderDetails();
                     }
                 } finally {
-                    wwRdState.pendingRetry = null;
+                    // Clear only if THIS promise is still the current retry; a reset
+                    // (resetToNewWorkspace) may have detached it so the next visit can
+                    // start a fresh one, and we must not overwrite that fresh promise.
+                    if (wwRdState.pendingRetry === retryPromise) wwRdState.pendingRetry = null;
                 }
             })();
-            return wwRdState.pendingRetry;
+            wwRdState.pendingRetry = retryPromise;
+            return retryPromise;
         }
 
         function wwRdUpsertPending(summary) {
@@ -38104,12 +38165,18 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Open (or resume) Data Preparation for one pending file. When it cannot be opened the person is not left on a half-open page: Recording Details
         // is shown with that file selected, and Prepare Data tries again.
         async function wwRdOpenPreparation(sourceId) {
+            // D3-UAT-001 workspace isolation: a reset while opening Data
+            // Preparation (or a failure after one) must not navigate the NEW
+            // workspace to Recording Details or show its error there.
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
             let opened = false;
             try {
                 opened = await openDataPreparationWorkspace(sourceId);
             } catch (error) {
                 opened = false;
             }
+            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return opened;
             if (!opened) {
                 shellSetCurrentPage("recording-details");
                 wwRdSelectPending(sourceId);
