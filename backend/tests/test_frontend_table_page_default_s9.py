@@ -109,10 +109,10 @@ class TestStaticWiring:
         for retired in ("Table (preview)", "Table (legacy)", "legacy.before", "legacy.after"):
             assert retired not in self.JS, retired
 
-    def test_the_single_entry_is_created_right_after_event_reconstruction_only_while_the_gate_is_open(self):
+    def test_the_single_entry_is_created_right_after_recording_details_only_while_the_gate_is_open(self):
         create = self.JS[self.JS.index("function wwTpCreateNavEntry()"):]
         create = create[: create.index("\n}\n")]
-        assert 'document.getElementById("mainNavEventReconstructionBtn")' in create and "anchor.after(button)" in create
+        assert 'document.getElementById("mainNavRecordingDetailsBtn")' in create and "anchor.after(button)" in create
         assert 'button.title = "Table"' in create and 'label.textContent = "Table"' in create
         init = self.JS[self.JS.index("(function wwTpInit()"):]
         assert init.index("wwTpPageExposed()") < init.index("wwTpCreateNavEntry()")

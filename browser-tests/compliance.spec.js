@@ -36,9 +36,9 @@ test.describe("Compliance & Capability -- Slice 1 workspace shell", () => {
     const labels = page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label");
     await expect(labels).toHaveText([
       "Recording Details",
+      "Table",
       "Waveform",
       "Event Reconstruction",
-      "Table",
       "Calculated Channels",
       "Analysis",
       "Compliance",

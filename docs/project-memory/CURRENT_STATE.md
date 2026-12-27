@@ -22,6 +22,11 @@
 ## Calculated Channels — Slice 2G final checkpoint: UX accepted, legacy builder retired, redesigned editor active by default, hardening (2026-12-19)
 
 [DECISION] (owner, 2026-12-19, later) Final local owner UAT of Slice 2G **PASSED**; the redesign, guided configuration, default activation, legacy retirement and hardening are accepted. Accepted source `16702961` (tree `20c3ec55dd16`); combined backend + static run 17,972 passed / 411 skipped / 0 unexplained failures (section 11 of the 2G record). Controlled local integration into `origin/uat/dev-d3-gate-20261219 @ b978a93b` authorized; no push, merge to main or deployment.
+
+## Main navigation sidebar redesign — local owner UAT passed (2026-12-20)
+
+[ACCEPTED] The owner passed visual UAT of the main navigation sidebar redesign and authorised a local commit on `feature/sidebar-navigation-redesign-20261219`, based on DEV candidate `b978a93b`. The isolated worktree holds the approved menu order, 60/236 px widths, expanded Powerwave wordmark and directional 20 px toggle icon. The Table entry remains conditional on its existing DEV release gate; the global header is unchanged. DEC-031 shell geometry, independent sidebar state, responsive collapse and Plotly resize remain intact. This branch is held for subsequent integration with Claude's parallel WUI work; no push, merge or deployment is authorised. Details and verification: [SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md](SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md).
+
 ## Event Reconstruction enhancement — direction consolidated; shared timing foundation proposed, not authorised (2026-12-14)
 
 [DECISION] ([DEC-226](DECISIONS.md)) Standing UI/UX philosophy (compact, plain-language, no internal terminology, progressive disclosure, enhanced components preserved) applies to D3-S3 and every later enhancement; wording is confirmed in owner UAT.

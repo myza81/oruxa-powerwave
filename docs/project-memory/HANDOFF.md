@@ -8,9 +8,17 @@ Agent governance (2026-11-26, [DEC-218](DECISIONS.md#dec-218--approved-decisions
 approved decisions are binding until the owner supersedes them, and agents consult the applicable ones before acting; see
 [AGENTS.md](../../AGENTS.md#decision-preservation-and-engineering-governance--mandatory).
 
-Last updated: **2026-12-27** — Calculated Channels Slice 2G integrated on the DEV line `b978a93b` (the D3 gate); integrated owner acceptance RECORDED 2026-12-27 at `c1a7c0f7` (local annotated tag `calculated-channels-2g-owner-accepted-integrated-20261227`, IMMUTABLE); the independent Codex review's H1 and L1 findings are independently CLOSED after the owner-authorised corrections on `fix/cc-h1-creation-attempt-identity-20261227`; the final-review record reconciliation (M1 historical-finding counts 54→57, L2 handoff wording, verification-evidence dual-run record) is DONE locally. STOP for owner review before the publication-history sanitisation (Option A, separately authorised); nothing is pushed, merged to main or deployed. Earlier on the DEV line: **2026-12-14** LTR-2/LTR-3 (the legacy Table retired) and Table S1-S9. Earlier handoffs below retain their historical qualifications.
+Last updated: **2026-12-27** — Calculated Channels Slice 2G integrated on the DEV line `b978a93b` (the D3 gate); integrated owner acceptance RECORDED 2026-12-27 at `c1a7c0f7` (local annotated tag `calculated-channels-2g-owner-accepted-integrated-20261227`, IMMUTABLE); the independent Codex review's H1 and L1 findings are independently CLOSED after the owner-authorised corrections on `fix/cc-h1-creation-attempt-identity-20261227`; the final-review record reconciliation (M1 historical-finding counts 54→57, L2 handoff wording, verification-evidence dual-run record) is DONE locally. The main navigation sidebar redesign was owner-accepted locally on 2026-12-20 and is now merged into this consolidated DEV candidate. Earlier on the DEV line: **2026-12-14** LTR-2/LTR-3 (the legacy Table retired) and Table S1-S9. Earlier handoffs below retain their historical qualifications.
 
 ---
+
+## Main navigation sidebar redesign - owner UAT passed (2026-12-20, local)
+
+[ACCEPTED] The owner passed visual UAT and authorised a local commit of the isolated sidebar redesign on `feature/sidebar-navigation-redesign-20261219` from `b978a93b`. The updated navigation order, 60/236 px widths, expanded wordmark, directional toggle, active and hover styling, and responsive behaviour are recorded in [SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md](SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md). The existing global header and Table release gate remain.
+
+[VALIDATION] 630 selected backend/frontend static checks and 50 Chromium browser tests passed; the focused WebKit sidebar check passed. Firefox failed twice in Playwright page creation before loading the app, so Firefox is unverified. The exact matrix and local test setup are in the sidebar record.
+
+[NEXT] Hold this branch for subsequent integration with Claude's WUI changes. Both edit `frontend/index.html`, so inspect the combined file during integration. No push, merge or deployment is authorised by this UAT acceptance.
 
 ## Calculated Channels Slice 2G integrated onto the DEV line (D3 gate): INTEGRATED OWNER ACCEPTANCE RECORDED 2026-12-27; H1 and L1 independently CLOSED 2026-12-27; M1/L2/evidence-record reconciliation DONE; STOP for owner review before publication-history sanitisation
 

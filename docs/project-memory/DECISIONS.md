@@ -2188,6 +2188,8 @@ implementation, not a new architectural direction — no new decision
 entry was added, per governance. See
 [MIGRATION_PLAN.md — Phase 3A-UAT1 Record](MIGRATION_PLAN.md#phase-3a-uat1--responsive-waveform-width-reflow-2026-08-16).
 
+**Owner-approved sidebar presentation update (2026-12-20):** The main navigation uses a 60 px collapsed rail and a 236 px expanded sidebar. Its order is Recording Details, Table (only while its existing release gate is open), Waveform, Event Reconstruction, Calculated Channels, Analysis, Compliance, Calculator; Settings stays at the bottom. This supersedes earlier menu-position statements only; page ownership and gating remain. The expanded header shows the Powerwave wordmark. The existing global header remains in place; its possible removal is a separate future task. Navigation items are 40 px high with 20 px icons, compact spacing, a 6 px radius, restrained active tint and left indicator. The directional sidebar toggle has a 32 px target, a rendered 20 px SVG and 1.8 px strokes. Width transition is 180 ms. The existing independent state persistence, forced narrow-screen rail, page routing and post-transition plot resize remain required. The owner passed local visual UAT and authorised a local commit; push, merge and deployment remain held. Implementation record: [SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md](SIDEBAR_NAVIGATION_REDESIGN_2026-12-20.md).
+
 ---
 
 ## DEC-032 — Recordings page as a first-class application page; one recording = one logical event (CFG+DAT); session/workspace-backed, not a persistent cloud library (Phase 3B)

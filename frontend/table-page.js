@@ -57,10 +57,10 @@ function wwTpOnPageEntered() {
 
 // The "Table" entry of the Main Sidebar Menu. It is CREATED here, only while the release gate is open, so with the gate closed -- every environment but DEV -- the
 // application's DOM has no Table entry at all (the nav-order contracts of the other pages see nothing). It reuses the shared nav-item markup and the shared icon
-// registry, and sits immediately after Event Reconstruction -- where the Table entry has always been. Returns null (creating nothing) if its anchor is missing, e.g. a
+// registry, and sits immediately after Recording Details. Returns null (creating nothing) if its anchor is missing, e.g. a
 // stale cached index.html.
 function wwTpCreateNavEntry() {
-    const anchor = document.getElementById("mainNavEventReconstructionBtn");
+    const anchor = document.getElementById("mainNavRecordingDetailsBtn");
     if (!anchor || document.getElementById("mainNavTablePageBtn")) return null;
     const button = document.createElement("button");
     button.type = "button";
