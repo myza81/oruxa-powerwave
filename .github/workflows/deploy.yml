@@ -38,6 +38,20 @@ jobs:
         working-directory: backend
         run: pip install -r requirements-dev.txt
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: browser-tests/package-lock.json
+
+      - name: Install browser-tests Node dependencies
+        # Needed by backend/tests/test_browser_evidence_output_authority.py which
+        # drives a Node subprocess that requires('@playwright/test') via
+        # browser-tests/support/evidence_paths.js. The backend suite alone cannot
+        # resolve it; no browsers are installed and no Playwright run is launched.
+        working-directory: browser-tests
+        run: npm ci --ignore-scripts
+
       - name: Run tests
         working-directory: backend
         run: pytest
