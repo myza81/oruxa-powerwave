@@ -43,6 +43,12 @@ jobs:
         working-directory: browser-tests
         run: npm ci --ignore-scripts
 
+      - name: Prepare evidence directory
+        # prepareEvidenceRun in browser-tests/support/evidence_paths.js writes into
+        # <repo>/.local-data/pw-<run> (non-recursive mkdir), so the parent must
+        # exist. .local-data is a local-output area and is deliberately not in git.
+        run: mkdir -p .local-data
+
       - name: Run tests
         working-directory: backend
         run: pytest
