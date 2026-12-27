@@ -362,7 +362,7 @@ def list_line_to_line_readiness(
     ]
 
 
-def create_line_to_line_voltage_channels(
+def build_line_to_line_voltage_channels(
     *,
     workspace_id: str,
     engineering_context_id: str,
@@ -372,14 +372,18 @@ def create_line_to_line_voltage_channels(
     source_registry: WorkspaceRegistry,
     calc_registry: CalculatedChannelRegistry,
     frequency_access: NominalFrequencyAccess,
-    per_unit_registry: PerUnitRegistry | None = None,
     null_policy: str = DEFAULT_NULL_POLICY,
     estimation_method: str | None = None,
     max_gap_value: int | None = None,
     max_gap_unit: str | None = None,
     local_mean_radius: int | None = None,
+    check_names: bool = True,
 ) -> list[CalculatedChannel]:
-    """Create one (VAB/VBC/VCA) or all three line-to-line channels.
+    """Validate and evaluate one (VAB/VBC/VCA) or all three line-to-line channels and return them UNREGISTERED.
+
+    Create (`create_line_to_line_voltage_channels`) is exactly this + the registry commit + per-unit seeding; the Slice 2E Preview
+    calls this alone, so Create and Preview share the readiness authority, the atomic All Three refusal and the evaluation. `check_names`
+    is False only for Preview: a preview result is never named, saved or looked up by name, so a name already in use cannot refuse it.
 
     ATOMIC: every check -- output, null-policy configuration, readiness
     of EVERY required pair, every name -- and every evaluation completes
@@ -412,7 +416,7 @@ def create_line_to_line_voltage_channels(
             f"{readiness.display_name} — nothing was created. {details}"
         )
 
-    existing_names = {c.name for c in calc_registry.list_for_workspace(workspace_id)}
+    existing_names = {c.name for c in calc_registry.list_for_workspace(workspace_id)} if check_names else set()
     planned_names: dict[str, str] = {}
     for pair in requested_pairs:
         raw = (names or {}).get(pair)
@@ -507,17 +511,46 @@ def create_line_to_line_voltage_channels(
             creation_batch_id=batch_id,
         ))
 
-    # Commit phase: in-memory adds cannot fail after the validation above,
-    # but roll back defensively so a partial set can never survive.
-    added: list[str] = []
-    try:
-        for channel in channels:
-            calc_registry.add(channel)
-            added.append(channel.id)
-    except Exception:
-        for calc_id in added:
-            calc_registry.remove(workspace_id, calc_id)
-        raise
+    return channels
+
+
+def create_line_to_line_voltage_channels(
+    *,
+    workspace_id: str,
+    engineering_context_id: str,
+    output: str,
+    names: dict[str, str] | None,
+    context_registry: EngineeringContextRegistry,
+    source_registry: WorkspaceRegistry,
+    calc_registry: CalculatedChannelRegistry,
+    frequency_access: NominalFrequencyAccess,
+    per_unit_registry: PerUnitRegistry | None = None,
+    null_policy: str = DEFAULT_NULL_POLICY,
+    estimation_method: str | None = None,
+    max_gap_value: int | None = None,
+    max_gap_unit: str | None = None,
+    local_mean_radius: int | None = None,
+    creation_attempt_id: str | None = None,
+    creation_request_identity: str | None = None,
+) -> list[CalculatedChannel]:
+    """Create one (VAB/VBC/VCA) or all three line-to-line channels.
+
+    ATOMIC: every check -- output, null-policy configuration, readiness of EVERY required pair, every name -- and every evaluation
+    completes (`build_line_to_line_voltage_channels`) before anything is written. If any requested output is unavailable, nothing is
+    created (All Three is never a partial set). Each output is an ordinary, individually usable/deletable `CalculatedChannel`; an All
+    Three request stamps a shared `creation_batch_id` for UI grouping only."""
+    channels = build_line_to_line_voltage_channels(
+        workspace_id=workspace_id, engineering_context_id=engineering_context_id, output=output, names=names,
+        context_registry=context_registry, source_registry=source_registry, calc_registry=calc_registry,
+        frequency_access=frequency_access, null_policy=null_policy, estimation_method=estimation_method,
+        max_gap_value=max_gap_value, max_gap_unit=max_gap_unit, local_mean_radius=local_mean_radius,
+    )
+    # Commit phase: one atomic, name-unique registration under the registry lock (all three or none), so a partial set can never survive
+    # and a concurrent request for the same name can never create a duplicate.
+    for channel in channels:
+        channel.creation_attempt_id = creation_attempt_id
+        channel.creation_request_identity = creation_request_identity
+    calc_registry.add_batch_unique(channels)
 
     if per_unit_registry is not None:
         for channel in channels:

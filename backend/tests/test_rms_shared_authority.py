@@ -239,6 +239,7 @@ class TestServiceUsesTheSharedFunctions:
         assert inferred == "Input appears suitable for RMS."
 
     def test_the_service_keeps_exclusive_ownership_of_override_and_exceptions(self):
-        source = inspect.getsource(service.create_calculated_channel)
+        # C3 Stage 1: Create's validation moved, unchanged, into the service's own CalculationValidation (same module, same exceptions).
+        source = inspect.getsource(service.create_calculated_channel) + inspect.getsource(service.CalculationValidation)
         assert "RmsOverrideRequiredError" in source and "RmsRecordingTooShortError" in source
         assert "RmsSamplingTooSparseError" in source and "InvalidNominalFrequencyError" in source

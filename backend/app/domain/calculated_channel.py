@@ -352,6 +352,15 @@ class CalculatedChannel:
     # only. Never a dependency: each member stays an ordinary, individually
     # deletable calculated channel.
     creation_batch_id: str | None = None
+    # 2G: the client-supplied identity of the CREATION ATTEMPT that produced this channel (reviewed Create only; None for historical channels
+    # and for creation paths that supply none). It lets a client whose response was lost recognise its own result reliably, which a channel
+    # name alone cannot do when another request could have created the same name.
+    creation_attempt_id: str | None = None
+    # H1 (2026-12-27): the canonical identity of the REQUEST (not merely the attempt) that produced this channel, bound at create time. It
+    # pairs with `creation_attempt_id`: a retry of the same attempt with the same request identity replays; any attempt reused for a
+    # materially different request is refused (409 creation_attempt_conflict) before replay. None for legacy / non-reviewed paths and for
+    # channels created before H1. Never surfaced in the API response; internal replay authority only.
+    creation_request_identity: str | None = None
 
 
 def evaluate_reverse_polarity(values: np.ndarray) -> np.ndarray:
@@ -851,6 +860,33 @@ def derive_engineering_type(input_types: list[str]) -> str:
     return UNDEFINED
 
 
+#: Outcomes of `timebase_alignment_screen`: the part of the alignment proof that needs no sample comparison.
+ALIGNMENT_PROVEN = "proven"
+ALIGNMENT_REFUTED = "refuted"
+ALIGNMENT_NEEDS_SAMPLES = "needs_samples"
+
+
+def timebase_alignment_screen(
+    ref_a: str,
+    elapsed_a: np.ndarray,
+    start_epoch_a: float | None,
+    ref_b: str,
+    elapsed_b: np.ndarray,
+    start_epoch_b: float | None,
+) -> str:
+    """The sample-free first part of `timebases_aligned`, factored out of it unchanged so a read-only preflight can tell
+    "proven" and "refuted" apart from "the sample coordinates must still be compared" (D-5: metadata equality never
+    substitutes for that comparison). `timebases_aligned` itself is this screen followed by the sample comparison, so the
+    two cannot disagree. Reads no array element: only the shapes."""
+    if ref_a == ref_b:
+        return ALIGNMENT_PROVEN
+    if start_epoch_a is None or start_epoch_b is None:
+        return ALIGNMENT_REFUTED
+    if elapsed_a.shape != elapsed_b.shape:
+        return ALIGNMENT_REFUTED
+    return ALIGNMENT_NEEDS_SAMPLES
+
+
 def timebases_aligned(
     ref_a: str,
     elapsed_a: np.ndarray,
@@ -906,12 +942,9 @@ def timebases_aligned(
        typical 0-10 s recording durations); only epoch_diff is limited to
        ~238 ns, which is covered by the tolerance.
     """
-    if ref_a == ref_b:
-        return True
-    if start_epoch_a is None or start_epoch_b is None:
-        return False
-    if elapsed_a.shape != elapsed_b.shape:
-        return False
+    screen = timebase_alignment_screen(ref_a, elapsed_a, start_epoch_a, ref_b, elapsed_b, start_epoch_b)
+    if screen is not ALIGNMENT_NEEDS_SAMPLES:
+        return screen is ALIGNMENT_PROVEN
     epoch_diff = start_epoch_a - start_epoch_b    # scalar; ~238 ns precision at 1.7e9 s
     elapsed_diff = elapsed_a - elapsed_b           # array; sub-femtosecond precision
     return bool(np.allclose(elapsed_diff + epoch_diff, 0.0, rtol=0.0, atol=TIME_ALIGNMENT_TOLERANCE_SECONDS))

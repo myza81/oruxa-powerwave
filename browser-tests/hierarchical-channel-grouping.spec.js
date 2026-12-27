@@ -1,3 +1,4 @@
+const { evidencePath } = require('./support/evidence_paths');
 // Hierarchical Channel Grouping, Slice 1: Event date > Substation > Recording (> Channel) in the Recording
 // Details list and the Waveform Available Channels list. Presentation only -- identities, selection and
 // drag-and-drop paths are asserted unchanged. Recordings are synthetic COMTRADE records with chosen
@@ -8,7 +9,7 @@ const { syntheticComtrade } = require("./support/synthetic_comtrade");
 const fs = require("fs");
 const path = require("path");
 
-const SCREENSHOTS = path.join(__dirname, "..", "docs", "project-memory", "evidence", "hierarchical-channel-grouping-s1");
+
 
 function channels(count) {
   return Array.from({ length: count }, (_, i) => ({
@@ -284,13 +285,13 @@ test("Waveform sticky headers: the right date, substation and recording stay abo
   await row.scrollIntoViewIfNeeded();
   await row.click();
   await expect(row).toHaveAttribute("aria-pressed", "true");
-  fs.mkdirSync(SCREENSHOTS, { recursive: true });
+
 });
 
 // ---- Evidence screenshots (light/dark, sticky transitions, reduced height) ---------------------
 test("evidence screenshots: Recording Details and Waveform hierarchy, sticky transitions", async ({ page }) => {
   test.setTimeout(150_000);
-  fs.mkdirSync(SCREENSHOTS, { recursive: true });
+
   await page.setViewportSize({ width: 1366, height: 700 });
   await loadInventory(page, [
     { station: "STN_A", date: "06/03/2026", trigger: "10:05:00.500000", file: "a_x" },
@@ -305,16 +306,16 @@ test("evidence screenshots: Recording Details and Waveform hierarchy, sticky tra
     await page.locator("#mainNavRecordingDetailsBtn").click();
     await openAll(page, "#wwRdRecordingList");
     await page.locator("#wwRdRecordingList .ww-rd-recording-item").nth(1).click();
-    await page.screenshot({ path: path.join(SCREENSHOTS, `recording-details-${theme}.png`) });
+    await page.screenshot({ path: evidencePath(`recording-details-${theme}.png`) });
     await page.locator("#mainNavWaveformBtn").click();
     await expect(page.locator("#workspaceRow")).toBeVisible();
     await page.locator("#channelGroups details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
     await page.evaluate(() => { document.getElementById("workspaceSidebar").scrollTop = 0; });
-    await page.locator("#workspaceSidebar").screenshot({ path: path.join(SCREENSHOTS, `waveform-top-${theme}.png`) });
+    await page.locator("#workspaceSidebar").screenshot({ path: evidencePath(`waveform-top-${theme}.png`) });
     // inside a recording's channels
     const recs = await page.evaluate(() => Array.from(document.querySelectorAll("#channelGroups details.source-recording")).map((d) => d.dataset.sourceId));
     await stickyOwners(page, `#channelGroups tr.channel-row--toggle[data-source-id="${recs[0]}"][data-channel-name="CH20"]`);
-    await page.locator("#workspaceSidebar").screenshot({ path: path.join(SCREENSHOTS, `waveform-sticky-within-recording-${theme}.png`) });
+    await page.locator("#workspaceSidebar").screenshot({ path: evidencePath(`waveform-sticky-within-recording-${theme}.png`) });
     if (theme === "light") {
       // transitions: bottom of recording 1 -> top of recording 2 (same substation) -> next substation -> next date
       const hops = [["recording", recs[0], recs[1]], ["substation", recs[2], recs[3]], ["date", recs[3], recs[4]]];
@@ -328,7 +329,7 @@ test("evidence screenshots: Recording Details and Waveform hierarchy, sticky tra
           target.scrollIntoView({ block: "center" });
           sc.scrollTop += 90;
         }, { last, next });
-        await page.locator("#workspaceSidebar").screenshot({ path: path.join(SCREENSHOTS, `waveform-transition-${name}-light.png`) });
+        await page.locator("#workspaceSidebar").screenshot({ path: evidencePath(`waveform-transition-${name}-light.png`) });
       }
     }
   }
@@ -337,7 +338,7 @@ test("evidence screenshots: Recording Details and Waveform hierarchy, sticky tra
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   const recs2 = await page.evaluate(() => Array.from(document.querySelectorAll("#channelGroups details.source-recording")).map((d) => d.dataset.sourceId));
   await stickyOwners(page, `#channelGroups tr.channel-row--toggle[data-source-id="${recs2[1]}"][data-channel-name="CH20"]`);
-  await page.screenshot({ path: path.join(SCREENSHOTS, "waveform-reduced-height-light.png") });
+  await page.screenshot({ path: evidencePath("waveform-reduced-height-light.png") });
 });
 
 // ---- Date rollover, timestamp interpretation, performance --------------------------------------
@@ -491,8 +492,8 @@ test("narrow workspace sidebar (drawer width): headers stay inside the sidebar, 
   expect(overflow).toBeLessThanOrEqual(1);
   await expect.poll(() => page.evaluate(() => document.getElementById("workspaceSidebar").getBoundingClientRect().left)).toBeGreaterThanOrEqual(0);
   await page.waitForTimeout(500); // let the drawer slide finish
-  fs.mkdirSync(SCREENSHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SCREENSHOTS, "waveform-narrow-light.png") });
+
+  await page.screenshot({ path: evidencePath("waveform-narrow-light.png") });
 });
 
 // ---- Event-date convention (owner decision, 2026-12-03) ----------------------------------------

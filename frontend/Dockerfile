@@ -55,6 +55,11 @@ COPY vendor /usr/share/nginx/html/vendor
 # ship alongside it; nothing else in this Dockerfile copies them.
 COPY assets /usr/share/nginx/html/assets
 
+# Calculated Channels scripts and stylesheets that index.html loads through <script src>/<link href>. A wildcard (not a per-file list) so a new
+# calculated-channels-*.js/.css file can never again be missing from the image; backend/tests/test_frontend_packaging.py checks every local
+# asset index.html references is covered by a COPY rule and not excluded by .dockerignore.
+COPY calculated-channels-*.js calculated-channels-*.css /usr/share/nginx/html/
+
 # Rewrites config.js from API_BASE_URL on container start.
 COPY docker-entrypoint.d/10-powerwave-config.sh /docker-entrypoint.d/10-powerwave-config.sh
 RUN chmod +x /docker-entrypoint.d/10-powerwave-config.sh

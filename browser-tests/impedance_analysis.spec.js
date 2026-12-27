@@ -26,10 +26,7 @@ const { test, expect } = require("./support/test");
 const path = require("path");
 const { reuseOrCreateFullBayContext } = require("./support/engineering_context_helpers");
 const { configureRecordedCtVt } = require("./support/ctvt_helpers");
-// (ensureContextSelected() is not reused verbatim here -- see
-// selectContextAndWaitForResult()'s own comment below for why this file
-// needs a variant that also conditions its already-armed `/impedance-
-// locus` response wait on whether a real selection actually happens.)
+// This helper additionally requires current-generation locus-cache adoption.
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");
 const STEM = "phasor_smoke_three_phase";
@@ -75,88 +72,43 @@ async function openAnalysisImpedance(page) {
   await expect(page.locator("#wwOvercurrentPanel")).toBeHidden();
 }
 
-// Root cause of a real intermittent failure (see docs/project-memory/
-// DECISIONS.md's own hardening-pass entry): selecting a context
-// synchronously dispatches BOTH the current-point fetch AND the locus
-// fetch (`wwImpedanceLoadForSelectedContext()` -> `wwImpedanceRequestExactPlaybackFetch()`
-// + `wwImpedanceMaybeFetchLocus()`, in that order, same call stack) --
-// the ORIGINAL helper only ever waited for the current-point result
-// text, then a SEPARATE caller-side `waitForLocusCached()` re-POLLED
-// `wwImpedanceState.locusPoints` against its own independent, tighter-
-// than-this-project's-own-configured-default `{timeout: 5000}` window
-// (this suite's own `playwright.config.js` already sets `expect.timeout:
-// 10_000`). Under real (not pathological) backend latency during a
-// long combined multi-spec run, the 120-point `/impedance-locus`
-// round trip can occasionally still be in flight when that independent
-// 5s window expires -- the test was observing state BEFORE the real
-// network response had a chance to land, never a production ordering
-// defect (the fetch's own request-generation/epoch/workspace guards
-// were independently code-reviewed and are already correct -- see
-// `wwImpedanceMaybeFetchLocus()`'s own comment). Fix: arm a REAL
-// `page.waitForResponse()` for the actual `/impedance-locus` HTTP
-// round trip BEFORE the triggering `selectOption()` action (the
-// deterministic condition the task itself asks for -- "relevant API
-// response completed" -- never a value-polling loop racing an
-// independently-chosen timeout), so `waitForLocusCached()` below is
-// left as a fast, near-instant synchronous-render-catch-up check only.
-// DEC-105 (2026-09-23) already auto-selects the first/only context the
-// instant Analysis opens whenever the very first fetch is non-empty --
-// EVERY registered analyzer, including Impedance regardless of which tab
-// is currently visible (see support/engineering_context_helpers.js's own
-// header comment on ensureContextSelected()) -- normally true here since
-// uploadAndCreateContext() reuses what DEC-104 already created. This
-// means `#wwImpedanceContextSelect` may already show `contextId` before
-// this ever runs; only arms/awaits the `/impedance-locus` response wait
-// when a selection actually happens, so it never hangs waiting for a
-// request a no-op re-selection would never issue.
+// A completed current-point request is independent of locus adoption. In
+// particular DEC-105 may have selected this context before the helper runs.
+// Read the application's accepted signature and current request owner in one
+// browser turn; a network response alone (including an obsolete one) is not
+// readiness. Retain the existing 20-second readiness budget on both branches.
 async function selectContextAndWaitForResult(page, contextId) {
   await expect(page.locator(`#wwImpedanceContextSelect option[value="${contextId}"]`)).toHaveCount(1);
+  const owner = await page.evaluate(() => ({ workspace: currentWorkspaceId(), epoch: ww.epoch }));
   const select = page.locator("#wwImpedanceContextSelect");
-  if ((await select.inputValue()) !== contextId) {
-    test.setTimeout(60000);
-    // DEC-114 (2026-09-24): backend `compute_impedance_locus()` no longer
-    // repeats the ENTIRE static Phasor preparation once per one of the 120
-    // sample points -- confirmed via a direct end-to-end reproduction
-    // (real upload -> real auto-created context -> real HTTP GET against a
-    // freshly started backend) that the SAME 120-point request that used
-    // to take ~13-20s now completes in ~80-100ms. That speed-up REMOVES a
-    // race this test used to rely on: DEC-105's own automatic initial-
-    // context-selection fetch now routinely COMPLETES (and caches its own
-    // matching `wwImpedanceState.locusSignature`) before this explicit
-    // reselect even runs, so `wwImpedanceMaybeFetchLocus()`'s own
-    // signature short-circuit correctly skips issuing a SECOND, redundant
-    // `/impedance-locus` request -- the exact caching discipline this
-    // suite already verifies elsewhere (e.g. "no full-locus or waveform
-    // refetch occurs during Playback ticks"). A strict `waitForResponse`
-    // here would wait forever for a request that correct behavior
-    // legitimately never sends. Race a real response against the locus
-    // state itself having been (re)populated since this function started
-    // -- covers a genuinely new fetch AND an already-cached hit, and the
-    // "changed since snapshot" comparison (not just "non-empty") avoids
-    // a false-positive if a PRIOR, different context already left a
-    // non-empty `locusPoints` array in place.
-    const beforeSnapshot = await page.evaluate(() => JSON.stringify(wwImpedanceState.locusPoints));
-    const locusResponse = page.waitForResponse((r) => r.url().includes("/impedance-locus"), { timeout: 20000 }).catch(() => null);
-    await select.selectOption(contextId);
-    await Promise.race([
-      locusResponse,
-      expect(async () => {
-        const current = await page.evaluate(() => JSON.stringify(wwImpedanceState.locusPoints));
-        expect(current).not.toBe(beforeSnapshot);
-        expect(JSON.parse(current).length).toBeGreaterThan(0);
-      }).toPass({ timeout: 20000 }),
-    ]);
-  }
+  if ((await select.inputValue()) !== contextId) await select.selectOption(contextId);
+  const intent = await page.evaluate(() => ({
+    phase: wwImpedanceState.phase,
+    settings: JSON.stringify(wwImpedanceState.settings),
+    generation: wwImpedanceState.locusRequestGeneration,
+  }));
+  await expect.poll(() => page.evaluate(({ owner, intent, contextId }) => {
+    const state = wwImpedanceState;
+    return currentWorkspaceId() === owner.workspace && ww.epoch === owner.epoch &&
+      state.selectedContextId === contextId && state.phase === intent.phase &&
+      JSON.stringify(state.settings) === intent.settings &&
+      state.locusRequestGeneration >= intent.generation &&
+      state.locusSignature !== null && state.locusSignature === wwImpedanceLocusSignature() &&
+      Array.isArray(state.locusPoints);
+  }, { owner, intent, contextId }), { timeout: 20000 }).toBe(true);
+  // Typed blocked/noncomputed points are not promoted to success by readiness:
+  // preserve the existing result and >=20-computed playback expectations.
   await expect(async () => {
     const text = await page.locator("#wwImpedanceValuesList").innerText();
     expect(text).toContain("Phase impedance");
   }).toPass({ timeout: 10000 });
 }
 
+
 async function waitForLocusCached(page, { minPoints = 20 } = {}) {
   // By the time selectContextAndWaitForResult() returns, the real
-  // `/impedance-locus` HTTP response has already completed (armed and
-  // awaited there) -- this is now just the synchronous render/state-
+  // `/impedance-locus` response has already been accepted into the cache (as
+  // verified there) -- this is now just the synchronous render/state-
   // commit that follows it settling, never a real network wait.
   await expect(async () => {
     const count = await page.evaluate(() =>
@@ -445,3 +397,50 @@ test.describe("Impedance Locus v1 -- Manual mode unaffected", () => {
     await expect(page.locator("#wwImpedanceSvg circle.ww-imp-point--manual")).toHaveCount(1);
   });
 });
+
+for (const branch of ["already selected", "explicit selection"]) {
+  test(`H09 readiness: ${branch} rejects a delayed obsolete actual locus response`, async ({ page }, info) => {
+    test.setTimeout(60000);
+    const { contextId } = await uploadAndCreateContext(page);
+    const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+    const oldReached = deferred(), currentReached = deferred(), releaseOld = deferred(), releaseCurrent = deferred();
+    const responses = []; let sequence = 0;
+    await page.route("**/impedance-locus?**", async route => {
+      const number = ++sequence, response = await route.fetch();
+      responses.push({ number, url: route.request().url(), status: response.status(), body: await response.json() });
+      (number === 1 ? oldReached : currentReached).resolve();
+      await (number === 1 ? releaseOld : releaseCurrent).promise;
+      await route.fulfill({ response });
+    });
+    let observation, readiness;
+    try {
+      await openAnalysisImpedance(page); await oldReached.promise;
+      if (branch === "already selected") await page.locator("#wwImpedancePhaseSelect").selectOption("B");
+      else await page.locator("#wwImpedanceContextSelect").selectOption("");
+      readiness = selectContextAndWaitForResult(page, contextId).then(() => page.evaluate(() => ({
+        workspace: currentWorkspaceId(), epoch: ww.epoch, context: wwImpedanceState.selectedContextId,
+        phase: wwImpedanceState.phase, generation: wwImpedanceState.locusRequestGeneration,
+        signature: wwImpedanceState.locusSignature, currentSignature: wwImpedanceLocusSignature(),
+        points: wwImpedanceState.locusPoints,
+      }))).catch(error => ({ error: error.message }));
+      await currentReached.promise;
+      await expect(page.locator("#wwImpedanceValuesList")).toContainText("Phase impedance");
+      // Complete only the obsolete response. A static result or an unrelated
+      // response cannot be the helper's successful-return observation.
+      const oldFinished = page.waitForResponse(r => r.url() === responses.find(r => r.number === 1).url);
+      releaseOld.resolve(); await (await oldFinished).finished();
+      expect(await page.evaluate(() => wwImpedanceState.locusSignature)).toBeNull();
+    } finally { releaseOld.resolve(); releaseCurrent.resolve(); }
+    observation = await readiness;
+    await info.attach("H09-current-response-adoption", { body: JSON.stringify({ branch, responses, observation }, null, 2), contentType: "application/json" });
+    expect(observation.error).toBeUndefined();
+    expect(observation.context).toBe(contextId);
+    expect(observation.generation).toBeGreaterThan(1);
+    expect(observation.signature).not.toBeNull();
+    expect(observation.signature).toBe(observation.currentSignature);
+    expect(observation.phase).toBe(branch === "already selected" ? "B" : "A");
+    await waitForLocusCached(page); // Keep the original >=20 semantic criterion.
+    expect(observation.points.filter(p => p.status === "computed").length).toBeGreaterThanOrEqual(20);
+    expect(observation.points.filter(p => p.status !== "computed").every(p => p.reason_code === "insufficient_window_history")).toBe(true);
+  });
+}

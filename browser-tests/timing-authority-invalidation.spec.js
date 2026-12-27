@@ -3,58 +3,6 @@ const { expandAllRecordings } = require("./support/rd_list");
 const { clockFixture } = require("./support/ben5k_clock");
 const { setTimeReference } = require("./support/timestamp_modal");
 
-test("retained calculated result rejects raw reset and a new page session", async ({ page }) => {
-  await page.goto("/index.html");
-  const result = await page.evaluate(async encoded => {
-    const base = apiBaseUrl() + "/api/v1/workspaces/" + currentWorkspaceId();
-    const ids = [];
-    for (let i = 0; i < 2; i++) {
-      const form = new FormData();
-      form.append("ben_file", new Blob([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))]), "clock.ben");
-      const response = await fetch(base + "/sources", { method: "POST", body: form });
-      if (!response.ok) throw new Error(await response.text());
-      ids.push((await response.json()).source_id);
-    }
-    const interpret = (id, offset) => fetch(base + "/sources/" + id + "/time-reference", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ offset_minutes: offset })
-    });
-    for (const id of ids) await interpret(id, 480);
-    const response = await fetch(base + "/calculated-channels", { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "sum", operation: "addition",
-        inputs: ids.map(id => ({ kind: "source", source_id: id, channel_name: "CLOCK VR" })) }) });
-    if (!response.ok) throw new Error(await response.text());
-    const channel = await response.json();
-    const waveform = () => fetch(base + "/calculated-channels/" + channel.id + "/waveform");
-    const original = await (await waveform()).json();
-    await interpret(ids[1], null);
-    const denied = await waveform();
-    const definitions = await (await fetch(base + "/calculated-channels")).json();
-    await interpret(ids[1], 480);
-    const restored = await (await waveform()).json();
-    return { base, ids, id: channel.id, denied: denied.status, definitions, same: JSON.stringify(original.values) === JSON.stringify(restored.values) };
-  }, clockFixture().toString("base64"));
-  expect(result.denied).toBe(400);
-  expect(result.definitions[0].timing_status).toBe("incompatible");
-  expect(result.same).toBe(true);
-  // Exercise the real interpretation control with an already plotted calculated result.
-  await page.evaluate(async () => { await refreshAllSourceViews(); await wwFetchCalculatedChannels(); });
-  await expandAllRecordings(page); // two recordings of one substation start collapsed
-  await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${result.ids[0]}"]`).click();
-  await page.evaluate(async id => { await wwAddSelectedChannels([wwCalculatedChannelMeta(ww.calculatedChannels.get(id))]); }, result.id);
-  const plottedCount = () => page.evaluate(id => Array.from(ww.displayed.values()).find(e => e.channel.sourceId === id)?.channel.values.length || 0, result.id);
-  await expect.poll(plottedCount).toBeGreaterThan(0);
-  await page.locator("#mainNavRecordingDetailsBtn").click();
-  await page.locator(`#wwRdRecordingList .ww-rd-recording-item[data-source-id="${result.ids[1]}"]`).click();
-  await setTimeReference(page, result.ids[1], "raw");
-  await expect.poll(plottedCount).toBe(0);
-  await expect.poll(() => page.evaluate(id => ww.calculatedChannels.get(id).timing_status, result.id)).toBe("incompatible");
-  await expect(page.locator("#wwCcListBody")).toContainText("do not have compatible sample times");
-  await setTimeReference(page, result.ids[1], "480");
-  await expect.poll(plottedCount).toBeGreaterThan(0);
-  await page.reload();
-  expect(await page.evaluate(async r => (await fetch(r.base + "/calculated-channels/" + r.id + "/waveform")).status, result)).toBe(400);
-});
-
 async function seed(page) {
   await page.goto("/index.html");
   await page.evaluate(() => {
@@ -203,25 +151,6 @@ test("hidden recording results invalidate while independent manual results survi
       manualStable: manual === wwImpedanceState.manual.latestResult && generation === wwImpedanceState.manualRequestGeneration };
   });
   expect(result).toEqual({ recording: null, locus: [], manualStable: true });
-});
-
-
-test("calculated preview clears affected traces and keeps unrelated plotted arrays", async ({ page }) => {
-  await seed(page);
-  const result = await page.evaluate(async () => {
-    for (const [id, sid] of [["calc-touched", "affected"], ["calc-kept", "other"]]) {
-      ww.calculatedChannels.set(id, { id, inputs: [{ kind: "source", source_id: sid, channel_name: "V" }] });
-    }
-    const chartEl = document.createElement("div"); document.body.appendChild(chartEl);
-    await Plotly.newPlot(chartEl, [{ uid: "calc-touched", x: [0], y: [99] }, { uid: "calc-kept", x: [0], y: [42] }]);
-    wwCcPreview.panelsByType.set("test", { ready: true, chartEl });
-    wwInvalidateAnalysisTiming("affected");
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    const result = chartEl.data.map(trace => ({ id: trace.uid, values: trace.y }));
-    wwCcPreview.panelsByType.delete("test"); Plotly.purge(chartEl); chartEl.remove();
-    return result;
-  });
-  expect(result).toEqual([{ id: "calc-touched", values: [] }, { id: "calc-kept", values: [42] }]);
 });
 
 

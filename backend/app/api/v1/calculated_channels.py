@@ -42,6 +42,24 @@ from app.domain.calculated_current_config import CalculatedCurrentConfiguration
 from app.services.calculated_current_config_service import require_current_result, update_current_configuration
 from dataclasses import asdict
 from app.schemas.source import ErrorOut
+from app.schemas.calculated_channel_preflight import CalculatedChannelPreflightRequest, CalculatedChannelPreflightResponse
+from app.services.calculated_channel_preflight import run_preflight
+from app.schemas.calculated_channel_preview import (
+    CalculatedChannelPreviewRequest,
+    CalculatedPreviewOut,
+    LineToLinePreviewRequest,
+)
+from app.services.calculated_preview_service import PreviewWindow, preview_calculated_channel, preview_line_to_line_voltage
+from app.schemas.calculated_channel_creation import (
+    CalculatedChannelCreateReviewedRequest,
+    CalculatedChannelsCreatedOut,
+    LineToLineCreateReviewedRequest,
+)
+from app.services.calculated_creation_service import (
+    create_reviewed_calculated_channel, create_reviewed_line_to_line_voltage,
+    replay_or_create_reviewed, replay_or_create_reviewed_line_to_line,
+)
+from app.domain.line_to_line_voltage import OP_LINE_TO_LINE_VOLTAGE, pairs_for_output
 from app.services.calculated_timing_service import get_calculated_result, calculated_timing_metadata
 from app.services.calculated_channel_registry import CalculatedChannelRegistry
 from app.services.calculated_channel_service import (
@@ -61,7 +79,10 @@ from app.domain.physical_calibration import (
 )
 from app.services.current_group_config_registry import CurrentGroupConfigRegistry
 from app.services.engineering_context_registry import EngineeringContextRegistry
-from app.services.errors import ImportServiceError, InvalidCalibrationAuthorityError
+from app.services.errors import (
+    CreationAttemptConflictError, DedicatedReadinessRequiredError, DuplicateCalculatedChannelNameError, ImportServiceError,
+    InvalidCalibrationAuthorityError,
+)
 from app.services.calculated_channel_staleness import frequency_staleness
 from app.services.nominal_frequency_access import NominalFrequencyAccess
 from app.services.rms_series_service import KIND_CALCULATED, RmsDisplayRuntime
@@ -124,6 +145,7 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "line_to_line_inputs_unavailable": status.HTTP_400_BAD_REQUEST,
     "invalid_power_input_type": status.HTTP_400_BAD_REQUEST,
     "invalid_power_input_unit": status.HTTP_400_BAD_REQUEST,
+    "invalid_power_input_waveform_form": status.HTTP_400_BAD_REQUEST,
     # Phase E-2B/2C (DEC-208): three-phase power validation errors.
     "invalid_three_phase_phase_mismatch": status.HTTP_400_BAD_REQUEST,
     "line_to_line_voltage_rejected": status.HTTP_400_BAD_REQUEST,
@@ -134,6 +156,15 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     # both creation-time and evaluation-time (OD-7, approved). No existing
     # 409 usage in this codebase; 422 is consistent with the creation approval.
     "invalid_calibration_authority": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    # C3 preflight: Line-to-Line Voltage keeps its dedicated readiness contract.
+    "dedicated_readiness_required": status.HTTP_400_BAD_REQUEST,
+    # Slice 2E: Calculated Waveform Preview.
+    "preview_not_ready": status.HTTP_400_BAD_REQUEST,
+    "preview_configuration_changed": status.HTTP_409_CONFLICT,
+    # Slice 2F: Create and Save from the redesigned editor.
+    "creation_not_ready": status.HTTP_400_BAD_REQUEST,
+    "creation_configuration_changed": status.HTTP_409_CONFLICT,
+    "creation_attempt_conflict": status.HTTP_409_CONFLICT,
     "internal_error": status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
@@ -518,6 +549,192 @@ def put_current_result_config(
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
     return CalculatedCurrentConfigOut(calculated_channel_id=channel.id, **asdict(config))
+
+
+@router.post("/preflight", response_model=CalculatedChannelPreflightResponse)
+def preflight_calculated_channel(
+    workspace_id: str,
+    body: CalculatedChannelPreflightRequest,
+    source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+) -> CalculatedChannelPreflightResponse:
+    """C3 (D-1): the read-only contextual preflight for the generic calculated-channel operations.
+
+    POST only because the configuration is the body. It never registers a channel, persists a draft, changes a registry or a
+    source sample, or runs the calculation: it drives the SAME ordered checks `create_calculated_channel` runs
+    (`CalculationValidation`) and reports typed findings. A `valid` verdict means valid under the checks listed as completed;
+    `depth="samples"` additionally runs the checks that read the recorded samples. Create re-validates everything regardless.
+    Line-to-Line Voltage keeps its own readiness endpoint and is refused here."""
+    workspace_id = _validate_workspace_id(workspace_id)
+    if body.operation == OP_LINE_TO_LINE_VOLTAGE:
+        raise _http_error(DedicatedReadinessRequiredError(
+            "Line-to-Line Voltage is checked with its own readiness (GET .../line-to-line-voltage/readiness)."))
+    try:
+        result = run_preflight(
+            body.to_domain(), workspace_id=workspace_id, source_registry=source_registry,
+            calc_registry=calc_registry, frequency_access=frequency_access,
+        )
+    except ImportServiceError as exc:
+        raise _http_error(exc) from exc
+    return CalculatedChannelPreflightResponse.from_result(result)
+
+
+@router.post("/preview", response_model=CalculatedPreviewOut)
+def preview_channel(
+    workspace_id: str,
+    body: CalculatedChannelPreviewRequest,
+    source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+) -> CalculatedPreviewOut:
+    """Slice 2E: evaluate one proposed calculation and return its waveform for the requested range, WITHOUT creating anything.
+
+    It validates with the same authoritative checks Create runs and evaluates with the same function Create calls
+    (`build_calculated_channel`); nothing is registered, named, seeded or stored, and no id exists for the result. The evaluation
+    always covers the full native extent; the range is clipped and reduced afterwards. Line-to-Line Voltage has its own endpoint."""
+    workspace_id = _validate_workspace_id(workspace_id)
+    try:
+        result = preview_calculated_channel(
+            body.to_domain(), workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry,
+            frequency_access=frequency_access,
+            window=PreviewWindow(body.start_time, body.end_time, body.point_budget),
+            expected_configuration_digest=body.expected_configuration_digest, expected_evidence_digest=body.expected_evidence_digest)
+    except ImportServiceError as exc:
+        logger.info("Calculated preview refused (%s) for workspace %s: %s", exc.code, workspace_id, exc.message)
+        raise _http_error(exc) from exc
+    return CalculatedPreviewOut.from_result(result)
+
+
+@router.post("/line-to-line-voltage/preview", response_model=CalculatedPreviewOut)
+def preview_line_to_line_channels(
+    workspace_id: str,
+    body: LineToLinePreviewRequest,
+    source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    context_registry: EngineeringContextRegistry = Depends(get_engineering_context_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+) -> CalculatedPreviewOut:
+    """Slice 2E: preview VAB/VBC/VCA (one) or all three from one Engineering Context, through the dedicated Create builder. Atomic: an
+    unavailable pair refuses the whole request (All Three is never a subset). Nothing is registered."""
+    workspace_id = _validate_workspace_id(workspace_id)
+    try:
+        result = preview_line_to_line_voltage(
+            workspace_id=workspace_id, engineering_context_id=body.engineering_context_id, output=body.output,
+            applied_inputs={role: ref.to_domain() for role, ref in body.applied_inputs.items()},
+            context_registry=context_registry, source_registry=source_registry, calc_registry=calc_registry,
+            frequency_access=frequency_access, window=PreviewWindow(body.start_time, body.end_time, body.point_budget),
+            draft=body.draft.model_dump() if body.draft is not None else None)
+    except ImportServiceError as exc:
+        logger.info("Line-to-line preview refused (%s) for workspace %s: %s", exc.code, workspace_id, exc.message)
+        raise _http_error(exc) from exc
+    return CalculatedPreviewOut.from_result(result)
+
+
+def _generic_request_identity(body: CalculatedChannelCreateReviewedRequest) -> str:
+    """H1: canonical identity of a reviewed generic Create request.
+
+    Binds every material request attribute so a materially different request under the same `creation_attempt_id` is refused BEFORE
+    replay; an identical retry — including its ordered inputs, every parameter, the null-policy / estimation configuration, every
+    `{id, digest}` acknowledgement and the two reviewed digests — yields the same identity and replays.
+
+    Canonicalisation rules (inherited from `configuration_digest`):
+      * `operation` and the FULL ordered list of inputs. Input slot order is material for every operation, including commutative ones
+        (`addition`, `subtraction`), so a reorder is a different request.
+      * `parameters` as supplied; a `None` and a `{}` hash the same, but a key present with its default and a key omitted hash
+        differently; a JSON number `2` and `2.0` hash differently.
+      * The stripped name.
+      * `expected_configuration_digest` and `expected_evidence_digest` taken verbatim as opaque strings.
+      * `acknowledgements` as a sorted, deduplicated set of (id, digest) pairs; order of supply is immaterial.
+    Exclusions: `draft` (identity echo), `depth` (always `samples` at creation): a retry may carry a later `request_generation` without
+    becoming a conflict.
+    """
+    from app.services.calculated_channel_preflight import configuration_digest, _digest   # local imports keep the API module lean
+    cfg = configuration_digest(body.to_domain())
+    acks = sorted({(a.id, a.digest) for a in body.acknowledgements})
+    return _digest({
+        "kind": "reviewed_generic",
+        "name": body.name.strip(),
+        "configuration": cfg,
+        "expected_configuration_digest": body.expected_configuration_digest,
+        "expected_evidence_digest": body.expected_evidence_digest,
+        "acknowledgements": [list(a) for a in acks],
+    })
+
+
+def _line_to_line_request_identity(body: LineToLineCreateReviewedRequest) -> str:
+    """H1: canonical identity of a reviewed Line-to-Line Voltage Create request. Default names are NEVER resolved into the identity
+    (DEC-118: a default name depends on the Context's phase convention, mutable state): only the names the client supplied for the
+    requested pairs are bound. A `names=None` and a `names={}` hash the same."""
+    from app.services.calculated_channel_preflight import _digest, _ref_key
+    supplied = {k: v for k, v in sorted((body.names or {}).items()) if k in (body.output,) or body.output == "all_three"}
+    inputs = {role: _ref_key(ref.to_domain()) for role, ref in sorted(body.applied_inputs.items())}
+    return _digest({
+        "kind": "reviewed_line_to_line",
+        "operation": OP_LINE_TO_LINE_VOLTAGE,
+        "engineering_context_id": body.engineering_context_id,
+        "output": body.output,
+        "applied_inputs": inputs,
+        "names": supplied,
+    })
+
+
+@router.post("/create-reviewed", status_code=status.HTTP_201_CREATED, response_model=CalculatedChannelsCreatedOut)
+def create_reviewed_channel(
+    workspace_id: str,
+    body: CalculatedChannelCreateReviewedRequest,
+    source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+) -> CalculatedChannelsCreatedOut:
+    """Slice 2F: create the configuration the engineer reviewed. The same authoritative Create runs (`create_calculated_channel`), behind
+    a gate that re-validates the configuration now, requires the reviewed digests to still be current and takes the acknowledgement flags
+    only from acknowledged findings. Nothing is created on any refusal. Line-to-Line Voltage has its own endpoint."""
+    workspace_id = _validate_workspace_id(workspace_id)
+    attempt = body.creation_attempt_id
+    identity = _generic_request_identity(body) if attempt else None
+    try:
+        channels, replayed = replay_or_create_reviewed(
+            request=body.to_domain(), name=body.name, workspace_id=workspace_id, source_registry=source_registry,
+            calc_registry=calc_registry, per_unit_registry=per_unit_registry, frequency_access=frequency_access,
+            expected_configuration_digest=body.expected_configuration_digest, expected_evidence_digest=body.expected_evidence_digest,
+            creation_attempt_id=attempt, creation_request_identity=identity)
+    except ImportServiceError as exc:
+        logger.info("Reviewed calculated channel creation refused (%s) for workspace %s: %s", exc.code, workspace_id, exc.message)
+        raise _http_error(exc) from exc
+    return CalculatedChannelsCreatedOut(
+        operation=channels[0].operation, creation_batch_id=None, replayed=replayed,
+        channels=[_channel_out(c, source_registry, calc_registry, workspace_id=workspace_id, frequency_access=frequency_access) for c in channels])
+
+
+@router.post("/line-to-line-voltage/create-reviewed", status_code=status.HTTP_201_CREATED, response_model=CalculatedChannelsCreatedOut)
+def create_reviewed_line_to_line_channels(
+    workspace_id: str,
+    body: LineToLineCreateReviewedRequest,
+    source_registry: WorkspaceRegistry = Depends(get_workspace_registry),
+    calc_registry: CalculatedChannelRegistry = Depends(get_calculated_channel_registry),
+    per_unit_registry: PerUnitRegistry = Depends(get_per_unit_registry),
+    context_registry: EngineeringContextRegistry = Depends(get_engineering_context_registry),
+    frequency_access: NominalFrequencyAccess = Depends(get_nominal_frequency_access),
+) -> CalculatedChannelsCreatedOut:
+    """Slice 2F: create VAB/VBC/VCA (one) or all three for the references the engineer reviewed, through the dedicated Create (atomic:
+    an unavailable pair creates nothing, so All Three is never a subset). Refused when current readiness resolves different inputs."""
+    workspace_id = _validate_workspace_id(workspace_id)
+    attempt = body.creation_attempt_id
+    identity = _line_to_line_request_identity(body) if attempt else None
+    try:
+        channels, replayed = replay_or_create_reviewed_line_to_line(
+            workspace_id=workspace_id, engineering_context_id=body.engineering_context_id, output=body.output, names=body.names,
+            applied_inputs={role: ref.to_domain() for role, ref in body.applied_inputs.items()}, context_registry=context_registry,
+            source_registry=source_registry, calc_registry=calc_registry, per_unit_registry=per_unit_registry,
+            frequency_access=frequency_access, creation_attempt_id=attempt, creation_request_identity=identity)
+    except ImportServiceError as exc:
+        logger.info("Reviewed line-to-line creation refused (%s) for workspace %s: %s", exc.code, workspace_id, exc.message)
+        raise _http_error(exc) from exc
+    return CalculatedChannelsCreatedOut(
+        operation=OP_LINE_TO_LINE_VOLTAGE, creation_batch_id=channels[0].creation_batch_id if channels else None, replayed=replayed,
+        channels=[_channel_out(c, source_registry, calc_registry, workspace_id=workspace_id, frequency_access=frequency_access) for c in channels])
 
 
 @router.post("/rms-eligibility", response_model=RmsEligibilityResponse)

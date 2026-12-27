@@ -1,0 +1,13 @@
+/* C2-C: reuse the accepted compact property-editor/RD scale and controls. */
+.ww-cc-operand-editor.ww-cc-context-editor { display: block; flex-basis: 0px; overflow-y: auto; }
+.ww-cc-context-editor[hidden] { display: none; }
+.ww-cc-context-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.ww-cc-context-controls > label { margin: 0; }
+.ww-cc-context-controls select { width: 100%; min-width: 0; }
+.ww-cc-context-controls select:focus { outline: none; border-color: var(--accent-dim); box-shadow: none; }
+.ww-cc-context-controls select:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.ww-cc-context-roles { list-style: none; margin: 4px 0 0; padding: 0; }
+.ww-cc-context-role { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--panel-border); }
+.ww-cc-context-role:focus-within .ww-cc-operand-content > span { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.ww-cc-context-role .ww-cc-operand-content:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.ww-cc-context-editor #wwCcContextAdopt { margin-top: 6px; }

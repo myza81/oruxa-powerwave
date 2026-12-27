@@ -1,0 +1,23 @@
+/* C1 property editor: existing RD type/control authority; scoped layout only. */
+.ww-cc-operand-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 0; margin: 0; }
+.ww-cc-operand-editor[hidden] { display: none; }
+/* The operation name is the editor heading now; here it is only a quiet subtitle (kept: it is the focus fallback for the inputs). */
+.ww-cc-operand-operation { margin: 0 0 4px; padding: 0; color: var(--text-dim); flex: none; }
+/* The ONE next-action line. A guardrail or blocker reason (data-kind=guardrail) takes the warning colour. */
+.ww-cc-operand-note.ww-cc-instruction { padding: 2px 0 2px 8px; border-left: 2px solid var(--accent); color: var(--text); }
+.ww-cc-operand-note.ww-cc-instruction[data-kind="guardrail"] { border-left-color: var(--warn); }
+.ww-cc-operand-list { list-style: none; margin: 4px 0 0; padding: 0; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* Preserve the accepted stacked Configuration basis, even with many inputs. */
+.ww-cc-editor-grid[data-stacked="true"] .ww-cc-operand-list { flex: 1 1 0; }
+.ww-cc-operand-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: start; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--panel-border); }
+.ww-cc-operand-content { min-width: 0; }
+.ww-cc-operand-content > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-cc-operand-controls { display: flex; gap: 4px; }
+.ww-cc-operand-controls button:disabled, .ww-cc-operand-action button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ww-cc-operand-action { display: flex; align-items: center; gap: 6px; flex: none; min-width: 0; margin-top: 8px; text-align: left; cursor: default; }
+.ww-cc-operand-action:hover { background: transparent; }
+.ww-cc-operand-selection-info { flex: 1 1 0; min-width: 0; }
+.ww-cc-operand-selection-info > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ww-cc-operand-action > button { flex: none; }
+.ww-cc-operand-note { flex: none; margin: 6px 0 0; overflow-wrap: anywhere; }
+.ww-cc-operand-editor [hidden] { display: none; }

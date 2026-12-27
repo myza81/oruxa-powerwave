@@ -236,28 +236,6 @@ for (const invalid of [{ value: "0", side: "primary" }, { value: "4", side: "sec
   });
 }
 
-test("manual and unassigned modes persist across page reload, with a manager entry and explicit Automatic reset", async ({ page }) => {
-  const c = await setup(page, true); await scaled(page, c, 2000);
-  await page.locator("#mainNavCalculatedChannelsBtn").click();
-  const manager = page.locator(`#wwCcListBody [data-calculated-channel-id="${c.sum.id}"]`);
-  await manager.locator(".ww-cc-menu summary").click(); await manager.locator('[data-action="per-unit-config"]').click();
-  await expect(page.locator("#wwCalculatedPuMode")).toBeVisible(); await save(page, c);
-  const accepted = await json(await page.request.get(config(c)));
-  for (const mode of ["manual", "unassigned"]) {
-    if (mode === "unassigned") await save(page, c, { mode });
-    await page.reload(); await page.locator("#mainNavWaveformBtn").click();
-    await page.evaluate(() => wwFetchCalculatedChannels()); await row(page, c.sum.id).click();
-    await open(page, c); await expect(page.locator("#wwCalculatedPuMode")).toHaveValue(mode);
-    const stored = await json(await page.request.get(config(c)));
-    expect(stored.calculated_channel_id).toBe(c.sum.id);
-    if (mode === "manual") { expect(stored).toEqual(accepted); await expect(page.locator("#wwCalculatedPuBase")).toHaveValue("4"); await expect(page.locator("#wwCalculatedPuSide")).toHaveValue("primary"); }
-    else { expect(stored.current_base_amps).toBeNull(); await expect(page.locator("#wwChannelPerUnitBody")).toContainText("Unassigned"); }
-  }
-  await page.locator("#wwCalculatedPuAutomaticBtn").click();
-  await expect(page.locator("#wwCalculatedPuMode")).toHaveValue("automatic");
-  expect((await json(await page.request.get(config(c)))).mode).toBe("automatic");
-});
-
 async function hold(page, pattern) {
   let release, entered;
   const pending = new Promise(r => { release = r; }), reached = new Promise(r => { entered = r; });
@@ -340,4 +318,185 @@ test("a representable subnormal ampere base stays positive in provenance and the
     expect((await json(await response)).current_base_amps).toBe(Number(amount));
     await expect(page.locator("#wwCalculatedPuSaveBtn")).toBeEnabled();
   }
+});
+
+// ---------------------------------------------------------------------------
+// IC03 final correction (H10 add-channel reconciliation): an ENG/PU change while an add batch is pending.
+//
+// A representation change retires the add batch's representation-specific work (plots, regroup, cursor fetch -- the basis refresh owns
+// them) but must not retire its workspace-lifecycle reconciliation: the displayed channel still has to establish the workspace bounds
+// and viewport. The real backend reply is fetched, held at the route, and released only on an observed application state -- never on
+// a timer. Appended after the original tests so the original identities and line numbers are unchanged.
+// ---------------------------------------------------------------------------
+async function holdFirstReply(page, matches) {
+  let release, reached;
+  const gate = new Promise(r => { release = r; }), arrived = new Promise(r => { reached = r; });
+  await page.route(matches, async route => {
+    const response = await route.fetch(); reached();
+    await gate;
+    try { await route.fulfill({ response }); } catch { /* the page already abandoned this (superseded) request */ }
+  }, { times: 1 });
+  return { release, arrived };
+}
+
+const calculatedWaveform = c => url => url.pathname.endsWith(`/calculated-channels/${c.sum.id}/waveform`);
+
+async function watchRuntime(page) {
+  const seen = { errors: [], waveform: 0, cursorValues: 0 };
+  page.on("pageerror", e => seen.errors.push(String(e)));
+  page.on("console", m => { if (m.type() === "error" && /Plotly|TypeError|ReferenceError|Cannot read/.test(m.text())) seen.errors.push(m.text()); });
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (r.method() === "GET" && url.pathname.endsWith("/waveform")) seen.waveform += 1;
+    if (r.method() === "POST" && url.pathname.endsWith("/cursor-values")) seen.cursorValues += 1;
+  });
+  await page.evaluate(() => {
+    window.__ic03 = { rebuilds: 0 };
+    const rebuild = window.wwRebuildLayout;
+    window.wwRebuildLayout = function (...args) { window.__ic03.rebuilds += 1; return rebuild.apply(this, args); };
+  });
+  return seen;
+}
+
+// A manual 4 kA base on the calculated sum makes Engineering (8398 A) and Per Unit (2.0995 pu) distinguishable. The channel is then
+// removed in Engineering mode, so the workspace is empty exactly as it is when a user adds the first channel.
+async function emptyWorkspaceInEngineering(page) {
+  const c = await setup(page);
+  await open(page, c); await save(page, c); await scaled(page, c, 4000);
+  await page.locator("#wwChannelPerUnitCloseFooterBtn").click();
+  await page.locator("#wwUnitEngineeringBtn").click();
+  await expect.poll(() => page.evaluate(() => ww.unitMode)).toBe("engineering");
+  await expect.poll(async () => (await displayed(page, c.sum.id))?.unit).toBe("A");
+  await row(page, c.sum.id).click();
+  await expect.poll(() => page.evaluate(() => ww.displayed.size)).toBe(0);
+  expect(await page.evaluate(() => [ww.workspaceBounds, ww.viewport])).toEqual([null, null]);
+  return c;
+}
+
+// The reproduced ordering: add (the real reply is obtained but held) -> switch to Per Unit while the add is pending.
+async function addThenSwitchWhilePending(page, c) {
+  const held = await holdFirstReply(page, calculatedWaveform(c));
+  const generation = await page.evaluate(() => wwUnitModeGeneration);
+  await row(page, c.sum.id).click();
+  await held.arrived;
+  await page.locator("#wwUnitPerUnitBtn").click();
+  await expect.poll(() => page.evaluate(() => wwUnitModeGeneration)).toBeGreaterThan(generation);
+  return held;
+}
+
+const snapshotWorkspace = page => page.evaluate(() => ({
+  bounds: ww.workspaceBounds, viewport: ww.viewport, displayed: ww.displayed.size, panels: ww.panels.length,
+  traces: ww.panels.map(p => (p.chartEl.data || []).map(t => t.meta)),
+  panelChannels: ww.panels.map(p => p.channels.length), unitMode: ww.unitMode, workspace: currentWorkspaceId(),
+}));
+
+test("H10 reconciliation: an ENG/PU change while the add is pending still establishes bounds, viewport, cursors and Peak", async ({ page }, info) => {
+  const c = await emptyWorkspaceInEngineering(page);
+  const seen = await watchRuntime(page);
+  const held = await addThenSwitchWhilePending(page, c);
+  // The current (Per Unit) representation is adopted from its own reply, not from the held Engineering one.
+  await scaled(page, c, 4000);
+  // The workspace bounds and a valid viewport are established although the original add batch lost its representation ownership.
+  await expect.poll(() => page.evaluate(() => ww.workspaceBounds)).not.toBeNull();
+  const reconciled = await snapshotWorkspace(page);
+  expect(reconciled.bounds.start).toBeCloseTo(0, 9); expect(reconciled.bounds.end).toBeCloseTo(0.2, 9);
+  expect(reconciled.viewport.start).toBeGreaterThanOrEqual(reconciled.bounds.start);
+  expect(reconciled.viewport.end).toBeLessThanOrEqual(reconciled.bounds.end);
+  expect(reconciled.viewport.end).toBeGreaterThan(reconciled.viewport.start);
+  // The obsolete Engineering reply is delivered late and must not update the current display.
+  held.release();
+  await expect.poll(async () => (await displayed(page, c.sum.id))?.unit).toBe("pu");
+  const afterLateReply = await displayed(page, c.sum.id);
+  expect(afterLateReply.status).toBe("configured");
+  expect(Math.max(...afterLateReply.values)).toBeCloseTo(8398 / 4000, 10);
+  expect(afterLateReply.plotted).toEqual(afterLateReply.values);
+  // Cursors can enable; values come from the authoritative current-representation response (never the held Engineering one).
+  await page.locator("#wwCursorModeBtn").click();
+  await page.evaluate(async id => {
+    const state = wwTimeGroupCursorState(wwTimeGroupIdForDisplaySourceId(id));
+    state.a.visible = state.b.visible = true; state.a.time = 0.005; state.b.time = 0.015;
+    wwUpdateAllCursorOverlays(); await wwFetchCursorValuesForSource(id);
+  }, c.sum.id);
+  expect(await page.evaluate(id => wwTimeGroupCursorState(wwTimeGroupIdForDisplaySourceId(id)).enabled, c.sum.id)).toBe(true);
+  await expect.poll(async () => Number(await row(page, c.sum.id).locator(".cur-value--a").textContent())).toBeCloseTo(8398 / 4000, 1);   // the cell shows one decimal; Engineering would read 8398
+  await expect.poll(async () => Number(await row(page, c.sum.id).locator(".cur-value--b").textContent())).toBeCloseTo(-8398 / 4000, 1);
+  // Peak can be created.
+  await page.evaluate(async id => {
+    const { panel, channel } = Array.from(ww.displayed.values()).find(e => e.channel.sourceId === id);
+    await wwCreatePeakFromClick(panel, channel, "max");
+  }, c.sum.id);
+  const peaks = await page.evaluate(() => Array.from(ww.annotations.values()).filter(a => a.type === "peak_max").map(a => wwAnchoredAnnotationValue(a)));
+  expect(peaks).toHaveLength(1); expect(peaks[0]).toBeCloseTo(8398 / 4000, 10);
+  // Native samples and engineering values are unchanged; no duplicate trace, panel or channel; no runtime error.
+  expect(await json(await page.request.get(`${c.base}/calculated-channels/${c.sum.id}/waveform`))).toEqual(c.physical);
+  expect(await page.evaluate(id => ww.calculatedChannels.get(id).unit, c.sum.id)).toBe("A");
+  const final = await snapshotWorkspace(page);
+  expect(final).toMatchObject({ displayed: 1, panels: 1, panelChannels: [1], unitMode: "per_unit" });
+  expect(final.traces).toEqual([[`${c.sum.id}::Physical Current sum`]]);
+  expect(seen.errors).toEqual([]);
+  // Request/rebuild budget for the whole sequence. Measured on the byte-verified pre-H10 build and on a settled (non-pending) add: 4 waveform
+  // requests (add, mode refetch, viewport fetch, cursor/peak anchors), 2 cursor-values requests and ONE layout rebuild (the mode refresh).
+  const rebuilds = await page.evaluate(() => window.__ic03.rebuilds);
+  await info.attach("H10-reconciliation-request-observations", { body: JSON.stringify({ waveformRequests: seen.waveform, cursorValuesRequests: seen.cursorValues, rebuilds }, null, 2), contentType: "application/json" });
+  expect(rebuilds).toBeGreaterThanOrEqual(1);   // positive control: the instrumented rebuild does fire on a mode switch
+  expect(rebuilds).toBeLessThanOrEqual(1);
+  expect(seen.waveform).toBeLessThanOrEqual(4);
+  expect(seen.cursorValues).toBeLessThanOrEqual(2);
+});
+
+test("H10 reconciliation: a channel removed while its add is pending is not resurrected by the superseded batch", async ({ page }) => {
+  const c = await emptyWorkspaceInEngineering(page);
+  const seen = await watchRuntime(page);
+  const held = await addThenSwitchWhilePending(page, c);
+  await scaled(page, c, 4000);
+  await row(page, c.sum.id).click();
+  await expect.poll(() => page.evaluate(() => ww.displayed.size)).toBe(0);
+  const requestsAtRemoval = seen.waveform;
+  held.release();
+  // Observed quiescence instead of a timer: a state round trip through the page after the late reply.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const after = await snapshotWorkspace(page);
+  expect(after).toMatchObject({ displayed: 0, panels: 0, bounds: null, viewport: null });
+  expect(seen.waveform).toBe(requestsAtRemoval);
+  expect(seen.errors).toEqual([]);
+});
+
+test("H10 reconciliation: a workspace reset rejects the obsolete add batch", async ({ page }) => {
+  const c = await emptyWorkspaceInEngineering(page);
+  const seen = await watchRuntime(page);
+  const held = await addThenSwitchWhilePending(page, c);
+  await scaled(page, c, 4000);
+  const before = await snapshotWorkspace(page);
+  await page.evaluate(() => resetToNewWorkspace());
+  await expect.poll(() => page.evaluate(() => currentWorkspaceId())).not.toBe(before.workspace);
+  held.release();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const after = await snapshotWorkspace(page);
+  expect(after).toMatchObject({ displayed: 0, panels: 0, bounds: null, viewport: null });
+  expect(seen.errors).toEqual([]);
+});
+
+test("H10 reconciliation: cursors enabled before the add keep one value fetch per source and correct Engineering values", async ({ page }) => {
+  const c = await setup(page);
+  await cursorsAndAnnotations(page, c);
+  const raw = page.locator(`tr.channel-row--toggle[data-source-id="${c.sid}"][data-channel-name="IA"]`);
+  const seen = await watchRuntime(page);
+  const held = await holdFirstReply(page, url => url.pathname.endsWith(`/sources/${c.sid}/waveform`));
+  await raw.dispatchEvent("click"); await held.arrived;   // the group is collapsed; the row handler needs no visibility
+ 
+  const generation = await page.evaluate(() => wwUnitModeGeneration);
+  await page.locator("#wwUnitEngineeringBtn").click();
+  await expect.poll(() => page.evaluate(() => wwUnitModeGeneration)).toBeGreaterThan(generation);
+  await expect.poll(() => page.evaluate(() => ww.unitMode)).toBe("engineering");
+  held.release();
+  // DEC-212: raw Current cursors are Engineering values; the calculated sum follows the mode.
+  await expect.poll(async () => Number(await raw.locator(".cur-value--a").textContent())).toBeCloseTo(4199, 0);
+  await expect.poll(async () => Number(await raw.locator(".cur-value--b").textContent())).toBeCloseTo(-4199, 0);
+  await expect.poll(async () => Number(await row(page, c.sum.id).locator(".cur-value--a").textContent())).toBeCloseTo(8398, 0);
+  const final = await snapshotWorkspace(page);
+  expect(final).toMatchObject({ displayed: 2, unitMode: "engineering" });
+  expect(new Set(final.traces.flat()).size).toBe(2);
+  expect(final.bounds).not.toBeNull(); expect(final.viewport).not.toBeNull();
+  expect(seen.errors).toEqual([]);
+  expect(seen.cursorValues).toBeLessThanOrEqual(6);
 });

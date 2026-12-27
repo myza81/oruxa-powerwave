@@ -1,0 +1,108 @@
+/* Layer 1: structural rules only where possible. Markup reuses Recording Details panel/header/title/body/card,
+   tab, Apply/Cancel and filter classes without changing them. Footer spacing follows its toolbar (8px 10px).
+   Owner-approved Layer 1 refinement (2026-12-18): two selectable views, New Calculation and Saved Channels, each drawn as the SAME two
+   floating cards (a compact left card and a flexible right card) by ONE workspace grid, so the views cannot differ in size or alignment. */
+#pageCalculatedChannels { padding: 0; gap: 0; overflow: hidden; min-height: 0; }
+.ww-cc-foundation { --ww-cc-left-width: 260px; --ww-cc-gap: 10px; display: flex; flex-direction: column; flex: 1; gap: 8px; min-height: 0; padding: 0 16px 12px; background: var(--bg); }
+.ww-cc-foundation[hidden], #wwCcLegacyTools[hidden], .ww-cc-view[hidden] { display: none; }
+/* The view selector reuses the Recording Details underline tabs; only its container padding and surface are set here. */
+.ww-cc-views { flex: none; padding: 0; }
+.ww-cc-workspace { position: relative; flex: 1; min-height: 0; }
+/* Both views: one column grid, one row, stretched cards. Equal heights and exact top/bottom alignment follow from the single row. */
+.ww-cc-view { display: grid; grid-template-columns: var(--ww-cc-left-width) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--ww-cc-gap); height: 100%; min-height: 0; }
+.ww-cc-foundation-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--panel-border); border-radius: 12px; background: var(--panel); overflow: hidden; box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent); }
+/* .ww-rd-panel:last-child removes the right border; both cards of a view keep a full border. */
+.ww-cc-foundation-panel.ww-rd-panel:last-child { border-right: 1px solid var(--panel-border); }
+.ww-cc-foundation-body { min-height: 0; overflow: auto; }
+.ww-cc-foundation-note { color: var(--text-dim); font-size: 0.75rem; line-height: inherit; margin: 0 0 10px; overflow-wrap: anywhere; }
+.ww-cc-foundation-footer { flex: none; padding: 8px 10px; border-top: 1px solid var(--panel-border); }
+.ww-cc-foundation-footer button { width: 100%; white-space: normal; }
+/* Saved Channels management actions (Delete; Plot All for a Line-to-Line set): equal-width buttons that wrap on a narrow card. */
+.ww-cc-saved-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ww-cc-saved-actions > button { flex: 1 1 8rem; width: auto; }
+.ww-cc-saved-actions > button[hidden] { display: none; }
+#wwCcLegacyTools { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; }
+.ww-cc-foundation-legacy-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.ww-cc-foundation-legacy-bar .ww-cc-foundation-note { margin: 0; }
+/* Shared width resizer: positioned in the gap between the two cards, at the same x in both views. */
+.ww-cc-resize-handle { position: absolute; top: 0; bottom: 0; left: var(--ww-cc-left-width); width: var(--ww-cc-gap); cursor: col-resize; touch-action: none; }
+.ww-cc-resize-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; }
+.ww-cc-resize-handle:hover::after, .ww-cc-resize-handle:focus-visible::after, .ww-cc-resize-handle[data-active]::after { background: var(--accent); }
+.ww-cc-resize-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ww-cc-foundation[data-resizing] { user-select: none; }
+.ww-cc-resize-handle[hidden] { display: none; }
+/* Narrow: the cards stack with content-appropriate heights and the page scrolls. The threshold is measured by calculated-channels-layout.js;
+   the media query is only the no-script fallback. */
+#pageCalculatedChannels[data-cc-stacked="true"] { overflow: auto; }
+.ww-cc-foundation[data-stacked="true"] { flex: none; }
+.ww-cc-foundation[data-stacked="true"] .ww-cc-workspace { flex: none; }
+.ww-cc-foundation[data-stacked="true"] .ww-cc-view { display: flex; flex-direction: column; height: auto; }
+.ww-cc-foundation[data-stacked="true"] .ww-cc-view[hidden] { display: none; }
+.ww-cc-foundation[data-stacked="true"] .ww-cc-view > .ww-cc-foundation-panel { flex: none; }
+.ww-cc-foundation[data-stacked="true"] #wwCcCategoryPanel, .ww-cc-foundation[data-stacked="true"] #wwCcNavigatorPanel { min-height: 200px; max-height: 320px; }
+.ww-cc-foundation[data-stacked="true"] #wwCcOperationsPanel { min-height: 240px; max-height: 520px; }
+.ww-cc-foundation[data-stacked="true"] #wwCcWaveformCard { height: 420px; }
+@media (max-width: 760px) { #pageCalculatedChannels { overflow: auto; } }
+
+/* Layer 1 navigator (Saved Channels, left card). Dimensions/typography come from the existing Recording Details classes. Structural
+   overrides allow five filters and sticky single-level recording headers at 260px. */
+.ww-cc-navigator-filters { flex-wrap: wrap; }
+/* Same pill radius as #wwRdGroupKindFilter; no shared style is changed. */
+.ww-cc-navigator-filters .ww-rd-filter-btn { border-radius: 999px; }
+.ww-cc-navigator-actions { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+#wwCcNavigatorList { overflow-x: hidden; }
+.ww-cc-navigator-group-header { position: sticky; top: 0; z-index: 1; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 0; border-bottom: 1px solid var(--panel-border); border-radius: 0; }
+.ww-cc-navigator-group-header:hover { color: var(--text); }
+.ww-cc-navigator-arrow, .ww-cc-navigator-unit { flex: none; }
+.ww-cc-navigator-group-header:focus-visible { outline-offset: -2px; }
+.ww-cc-navigator-unit { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.ww-cc-navigator-empty { padding: 8px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* New Calculation: category navigator (left card), compact Recording Details typography. */
+.ww-cc-category-row .ww-rd-recording-item-header { justify-content: space-between; }
+.ww-cc-category-count { flex: none; }
+/* Compact monochrome icon: dim by default, the accent colour on the selected category (currentColor serves both themes). */
+.ww-icon.ww-cc-category-icon { width: 14px; height: 14px; margin-right: 4px; color: var(--text-dim); }
+.ww-icon.ww-cc-category-icon svg { width: 14px; height: 14px; }
+.ww-cc-category-row[aria-selected="true"] .ww-cc-category-icon { color: var(--accent); }
+
+/* New Calculation: operations (right card). The header carries the category heading and the compact search. */
+.ww-cc-operations-header { flex: none; }
+.ww-cc-operations-header .ww-rd-panel-title { flex: none; }
+.ww-cc-operations-header .ww-rd-search { flex: 0 1 220px; width: auto; min-width: 120px; }
+/* Two columns when the card is wide enough, one otherwise: never more than two (the track minimum is at least a third of the width). */
+.ww-cc-operations-grid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(300px, 100%), calc(100% / 3 + 1px)), 1fr)); align-content: start; }
+.ww-cc-operations-grid > .ww-cc-navigator-empty { grid-column: 1 / -1; }
+.ww-cc-op { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: center; width: 100%; margin: 0; padding: 10px 14px; text-align: left; font: inherit; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--panel-border); border-radius: 0; cursor: pointer; }
+.ww-cc-op:hover { background: var(--hover-tint); color: var(--text); }
+.ww-cc-op:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ww-cc-op-head { grid-column: 1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
+/* Operation labels (category rows here, operation items below) are 0.75rem; the channel-assignment labels keep the shared 0.7rem. */
+.ww-cc-category-row .ww-cc-category-name { font-size: 0.75rem; }
+.ww-cc-op-name { font-size: 0.75rem; font-weight: 600; overflow-wrap: anywhere; }
+.ww-cc-op-symbol { font-size: 0.7rem; color: var(--text-dim); white-space: nowrap; }
+.ww-cc-op-desc { grid-column: 1; font-size: 0.7rem; color: var(--text-dim); }
+.ww-cc-op-chevron { grid-column: 2; grid-row: 1 / span 2; color: var(--text-dim); font-size: 1rem; line-height: 1; }
+
+/* Saved Channels: Channel Information inside the card; metadata cards keep the neutral RD card/table typography and 10px spacing. */
+.ww-cc-information-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.ww-cc-information-grid > .ww-rd-config-table { align-content: start; min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
+.ww-cc-information-grid .ww-rd-config-value { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.ww-cc-information-grid ol, .ww-cc-information-grid ul { margin: 0; padding: 0; list-style-position: inside; }
+.ww-cc-information-grid ul { list-style: none; }
+/* Opening or closing never changes the card: the region is capped and scrolls inside itself; the plot gives up the height. */
+.ww-cc-information-region { flex: none; max-height: 45%; overflow: auto; padding: 10px 12px; border-bottom: 1px solid var(--panel-border); }
+.ww-cc-information-region[hidden] { display: none; }
+#wwCcInformationBody { min-height: 0; }
+#wwCcInformationToggle { flex: none; }
+#wwCcInformationToggle[aria-expanded="true"] { background: var(--accent-wash); border-color: var(--accent); }
+#wwCcInformationToggle[data-attention="true"]::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); vertical-align: middle; }
+/* Waveform Preview: fills the rest of the card; RD metadata label and Waveform plot tokens. Unit-cap typography/placement follows
+   Waveform's .ww-axis-unit convention. */
+.ww-cc-inspection-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; padding: 10px 12px 12px; }
+.ww-cc-inspection-label { display: block; flex: none; margin: 0; white-space: normal; overflow-wrap: anywhere; }
+.ww-cc-inspection-plot { position: relative; flex: 1; min-height: 0; }
+.ww-cc-inspection-chart { position: absolute; inset: 0; }
+.ww-cc-inspection-status { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; margin: 0; }
+.ww-cc-inspection-unit { position: absolute; z-index: 2; pointer-events: none; font-size: 10px; line-height: 10px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ww-cc-inspection-body [hidden] { display: none; }

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 
@@ -88,6 +88,9 @@ from app.domain.calculated_channel import (
     ROCOF_MIN_WINDOW_INTERVALS,
     ROCOF_WINDOWS_MS,
     ROCOF_UNIT,
+    ALIGNMENT_NEEDS_SAMPLES,
+    ALIGNMENT_REFUTED,
+    timebase_alignment_screen,
     timebases_aligned,
     units_compatible,
     values_all_finite,
@@ -146,6 +149,7 @@ from app.domain.rms_prerequisites import (
     RmsPrerequisiteFailure,
     check_rms_window_prerequisites,
     classify_input_form,
+    form_requires_detector,
 )
 from app.domain.source import ActiveSource
 from app.domain.time_reference import source_start_epoch
@@ -165,6 +169,7 @@ from app.services.errors import (
     DuplicatePhaseAssignmentError,
     EstimationFieldsNotApplicableError,
     EstimationMethodNotImplementedError,
+    ImportServiceError,
     IncompatibleTimeBaseError,
     IncompatibleUnitError,
     InvalidCalibrationAuthorityError,
@@ -181,6 +186,7 @@ from app.services.errors import (
     InvalidOperationArityError,
     InvalidPowerInputTypeError,
     InvalidPowerInputUnitError,
+    InvalidPowerInputWaveformFormError,
     InvalidRocofParametersError,
     InvalidThreePhasePhaseMismatchError,
     LineToLineVoltageRejectedError,
@@ -1017,146 +1023,232 @@ def calibration_provenance(channel, workspace_id, source_registry, calc_registry
     return "not_assessed", None
 
 
-def create_calculated_channel(
-    *,
-    workspace_id: str,
-    name: str,
-    operation: str,
-    inputs: list[ChannelRef],
-    parameters: dict,
-    source_registry: WorkspaceRegistry,
-    calc_registry: CalculatedChannelRegistry,
-    override: bool = False,
-    per_unit_registry: PerUnitRegistry | None = None,
-    null_policy: str = DEFAULT_NULL_POLICY,
-    estimation_method: str | None = None,
-    max_gap_value: int | None = None,
-    max_gap_unit: str | None = None,
-    local_mean_radius: int | None = None,
-    voltage_reference_confirmed: bool = False,
-    phase_pairing_confirmed: bool = False,
-    frequency_access: NominalFrequencyAccess | None = None,
-) -> CalculatedChannel:
-    """Validate, evaluate, and store one new calculated channel.
+def _lineage_source_ids(ref: ChannelRef, calc_registry: CalculatedChannelRegistry, workspace_id: str) -> set[str]:
+    """Every recording a reference ultimately reads (the reference itself for a source channel; the dependency tree for a calculated
+    one). Metadata only. Used to say whether resolving a calculated input can compare sample coordinates (see c_resolve)."""
+    seen: set[str] = set()
+    sources: set[str] = set()
+    stack = [ref]
+    while stack:
+        current = stack.pop()
+        if current.kind == "source":
+            sources.add(current.source_id)
+            continue
+        if current.calculated_channel_id in seen:
+            continue
+        seen.add(current.calculated_channel_id)
+        channel = calc_registry.get(workspace_id, current.calculated_channel_id)
+        if channel is not None:
+            stack.extend(channel.inputs)
+    return sources
 
-    `frequency_access` (NF-3E) is the central nominal-frequency authority. With it, a NEW calculation on a STALE calculated input (direct
-    or transitive) is refused (`stale_calculated_input`, Option B), a recording-following RMS channel's frequency is verified against its
-    recording, and the recording's origin and revision are stamped into the channel's parameters (O-6). Every production caller passes it
-    (a static guard pins that); without it none of those checks can run.
 
-    Order of validation (each an independent, clearly-attributable
-    rejection reason -- section 44): operation known -> arity -> name ->
-    null policy known/implemented -> estimation configuration valid (DEC-084
-    Calc Slice 2, only when `null_policy == NULL_POLICY_ESTIMATE`; every
-    other policy instead requires estimation fields to be ABSENT) -> input
-    resolution (existence) -> timebase alignment -> unit compatibility ->
-    constant validity (Multiply only) / nominal-frequency validity + RMS
-    eligibility + recording-duration/sampling-density (RMS only, Phase 5B)
-    -> Require Manual Value null check (DEC-084 point 9/10, if selected)
-    -> cycle guard (defensive, see would_create_cycle's own docstring) ->
-    apply null policy/estimation to calculation-local input arrays ->
-    evaluate -> store (DEC-084 point 12/DEC-047: resolve inputs -> validate
-    alignment -> apply null policy/estimation -> evaluate). Atomic (section
-    107): nothing is written to `calc_registry` until every check has
-    passed and the array has been computed -- a failed validation never
-    partially registers a channel, and never touches any other
-    source/calculated-channel state.
+class CalculationValidation:
+    """The validation half of `create_calculated_channel`, extracted unchanged (code moved verbatim, same order, same exceptions)
+    so Create and the read-only preflight (`calculated_channel_preflight`) run the SAME authoritative checks (C3, D-2).
 
-    `override` (Phase 5B, DEC-048) only ever matters for RMS: it is the
-    engineer's explicit "Calculate anyway" acknowledgement, checked here
-    against eligibility RE-DERIVED by this same function (never a
-    client-supplied eligibility result) -- see check_rms_eligibility()'s
-    own docstring for the anti-bypass rationale.
-
-    `null_policy` (DEC-084 Calc Slice 1) is this channel's own declared
-    missing-data policy -- defaults to `NULL_POLICY_PROPAGATE`
-    (`DEFAULT_NULL_POLICY`) purely for BACKWARD COMPATIBILITY with a
-    pre-DEC-084 caller that omits it (this task's section 4): that default
-    matches current NumPy NaN-propagation behavior exactly, so no
-    existing API/frontend caller's output changes. It never mutates any
-    source or parent calculated-channel array -- see
-    `apply_null_policy_to_values()`'s own docstring.
-
-    `estimation_method`/`max_gap_value`/`max_gap_unit`/`local_mean_radius`
-    (DEC-084 Calc Slice 2) are only meaningful, and only required, when
-    `null_policy == NULL_POLICY_ESTIMATE` -- see `apply_estimation()`'s
-    own docstring (app.domain.missing_data_estimation) for the estimation
-    engine itself.
+    One instance = one proposed configuration. `run_validation_checks` is Create's path (raises the first failure);
+    the preflight drives the same `VALIDATION_CHECKS` one at a time and turns each exception into a typed finding.
+    Nothing here writes a registry, evaluates an operation or copies a sample array: a check either reads metadata, or
+    (flagged `reads_samples` in `VALIDATION_CHECKS`) scans an input's time or value array in place.
     """
-    if operation not in ALL_OPERATIONS:
-        raise InvalidCalculatedOperationError(f"Unsupported operation: {operation!r}.")
 
-    if operation in UNARY_OPERATIONS:
-        if len(inputs) != 1:
-            raise InvalidOperationArityError(f"{operation} requires exactly 1 input channel.")
-    elif operation in POWER_OPERATIONS:
-        if len(inputs) != 2:
-            raise InvalidOperationArityError(f"{operation} requires exactly 2 input channels: [voltage, current].")
-    elif operation in THREE_PHASE_POWER_OPERATIONS:
-        if len(inputs) != 6:
-            raise InvalidOperationArityError(
-                f"{operation} requires exactly 6 input channels: [V1, I1, V2, I2, V3, I3] in phase order."
+    def __init__(
+        self, *, workspace_id: str, name: str | None, check_name: bool, operation: str, inputs: list[ChannelRef],
+        parameters: dict | None, source_registry: WorkspaceRegistry, calc_registry: CalculatedChannelRegistry,
+        override: bool = False, null_policy: str = DEFAULT_NULL_POLICY, estimation_method: str | None = None,
+        max_gap_value: int | None = None, max_gap_unit: str | None = None, local_mean_radius: int | None = None,
+        voltage_reference_confirmed: bool = False, phase_pairing_confirmed: bool = False,
+        frequency_access: NominalFrequencyAccess | None = None,
+    ) -> None:
+        self.workspace_id = workspace_id
+        self.name = name
+        self.check_name = check_name
+        self.operation = operation
+        self.inputs = inputs
+        self.parameters = parameters if parameters is not None else {}
+        self.source_registry = source_registry
+        self.calc_registry = calc_registry
+        self.override = override
+        self.null_policy = null_policy
+        self.estimation_method = estimation_method
+        self.max_gap_value = max_gap_value
+        self.max_gap_unit = max_gap_unit
+        self.local_mean_radius = local_mean_radius
+        self.voltage_reference_confirmed = voltage_reference_confirmed
+        self.phase_pairing_confirmed = phase_pairing_confirmed
+        self.frequency_access = frequency_access
+        # Results the evaluation half of Create (and the preflight's facts) read.
+        self.resolved: list[_ResolvedInput] = []
+        self.first: _ResolvedInput | None = None
+        self.clean_name = ""
+        self.estimation_out: tuple = (None, None, None, None)
+        self.power_v_scale = 1.0
+        self.power_i_scale = 1.0
+        self.power_frequency: _PowerFrequency | None = None
+        self.power_3ph_scales: list[float] = []
+        self.voltage_reference: VoltageReferenceDetection | None = None
+        self.output_unit = ""
+        self.constant: float | None = None
+        self.nominal_frequency_hz: float | None = None
+        self.rms_basis = self.rms_origin = self.rms_revision = None
+        self.rms_eligibility: RmsEligibility | None = None
+        self.rocof_eligibility: RocofEligibility | None = None
+        self.rocof_method = ROCOF_DEFAULT_METHOD
+        self.rocof_window_ms = ROCOF_DEFAULT_WINDOW_MS
+        self.dependency_ids: list[str] = []
+        self.candidate_id = "calc-" + uuid4().hex
+        #: ROCOF only: the calculation-local effective input arrays, computed once by c_rocof_data and reused by Create.
+        self.effective_values: list[np.ndarray] | None = None
+
+    # -- shared helpers for the three-phase checks (the original inline lines, moved) -----------------------------------
+    def _p3_voltage_names(self) -> list[str]:
+        inputs, calc_registry, workspace_id = self.inputs, self.calc_registry, self.workspace_id
+
+        voltage_names = [
+            _raw_channel_name_for_phase(inputs[0], calc_registry, workspace_id),
+            _raw_channel_name_for_phase(inputs[2], calc_registry, workspace_id),
+            _raw_channel_name_for_phase(inputs[4], calc_registry, workspace_id),
+        ]
+        return voltage_names
+
+    def _p3_token_data(self):
+        inputs, calc_registry, workspace_id, resolved = self.inputs, self.calc_registry, self.workspace_id, self.resolved
+
+        input_names = [_raw_channel_name_for_phase(ref, calc_registry, workspace_id) for ref in inputs]
+        _v_infos = [_extract_phase_info(input_names[s], resolved[s].engineering_type) for s in (0, 2, 4)]
+        _i_infos = [_extract_phase_info(input_names[s], resolved[s].engineering_type) for s in (1, 3, 5)]
+        _v_tokens_raw = tuple(info[0] for info in _v_infos)
+        _i_tokens_raw = tuple(info[0] for info in _i_infos)
+        return input_names, _v_infos, _i_infos, _v_tokens_raw, _i_tokens_raw
+
+    def c_operation_arity(self) -> None:
+        """Known operation and its input count (DEC-202-B, DEC-208)."""
+        operation = self.operation; inputs = self.inputs
+        if operation not in ALL_OPERATIONS:
+            raise InvalidCalculatedOperationError(f"Unsupported operation: {operation!r}.")
+
+        if operation in UNARY_OPERATIONS:
+            if len(inputs) != 1:
+                raise InvalidOperationArityError(f"{operation} requires exactly 1 input channel.")
+        elif operation in POWER_OPERATIONS:
+            if len(inputs) != 2:
+                raise InvalidOperationArityError(f"{operation} requires exactly 2 input channels: [voltage, current].")
+        elif operation in THREE_PHASE_POWER_OPERATIONS:
+            if len(inputs) != 6:
+                raise InvalidOperationArityError(
+                    f"{operation} requires exactly 6 input channels: [V1, I1, V2, I2, V3, I3] in phase order."
+                )
+        else:
+            if len(inputs) < 2:
+                raise InvalidOperationArityError(f"{operation} requires at least 2 input channels.")
+
+    def c_null_policy(self) -> None:
+        """DEC-084 null-policy / estimation configuration."""
+        null_policy = self.null_policy; estimation_method = self.estimation_method; max_gap_value = self.max_gap_value
+        max_gap_unit = self.max_gap_unit; local_mean_radius = self.local_mean_radius
+        estimation_method_out, max_gap_value_out, max_gap_unit_out, local_mean_radius_out = (
+            _validate_null_policy_configuration(
+                null_policy=null_policy, estimation_method=estimation_method, max_gap_value=max_gap_value,
+                max_gap_unit=max_gap_unit, local_mean_radius=local_mean_radius,
             )
-    else:
-        if len(inputs) < 2:
-            raise InvalidOperationArityError(f"{operation} requires at least 2 input channels.")
-
-    estimation_method_out, max_gap_value_out, max_gap_unit_out, local_mean_radius_out = (
-        _validate_null_policy_configuration(
-            null_policy=null_policy, estimation_method=estimation_method, max_gap_value=max_gap_value,
-            max_gap_unit=max_gap_unit, local_mean_radius=local_mean_radius,
         )
-    )
+        self.estimation_out = (estimation_method_out, max_gap_value_out, max_gap_unit_out, local_mean_radius_out)
 
-    clean_name = (name or "").strip()
-    if not clean_name:
-        raise InvalidCalculatedChannelNameError("Name must not be empty.")
-    if len(clean_name) > MAX_NAME_LENGTH:
-        raise InvalidCalculatedChannelNameError(f"Name must be {MAX_NAME_LENGTH} characters or fewer.")
-    existing_names = {c.name for c in calc_registry.list_for_workspace(workspace_id)}
-    if clean_name in existing_names:
-        raise DuplicateCalculatedChannelNameError(f"A calculated channel named '{clean_name}' already exists.")
+    def c_name(self) -> None:
+        """Name rules (Create always; the preflight only when a name was supplied)."""
+        name = self.name; workspace_id = self.workspace_id; calc_registry = self.calc_registry
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise InvalidCalculatedChannelNameError("Name must not be empty.")
+        if len(clean_name) > MAX_NAME_LENGTH:
+            raise InvalidCalculatedChannelNameError(f"Name must be {MAX_NAME_LENGTH} characters or fewer.")
+        existing_names = {c.name for c in calc_registry.list_for_workspace(workspace_id)}
+        if clean_name in existing_names:
+            raise DuplicateCalculatedChannelNameError(f"A calculated channel named '{clean_name}' already exists.")
+        self.clean_name = clean_name
 
-    if frequency_access is not None:
+    def c_staleness(self) -> None:
+        """NF-3E (Option B): refuse a stale calculated input."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         assert_inputs_not_stale(inputs, workspace_id=workspace_id, calc_registry=calc_registry, frequency_access=frequency_access)
 
-    # Stage 3B-2B-2 (DEC-213): pre-flight Invalid-calibration authority gate.
-    # OD-5 (strict): fires for ALL engineering types, before _resolve_input().
-    _check_creation_authority(
-        inputs,
-        workspace_id=workspace_id,
-        source_registry=source_registry,
-        calc_registry=calc_registry,
-    )
+    def c_calibration(self) -> None:
+        """DEC-213 (OD-5) Invalid-calibration authority gate; reads no samples."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        _check_creation_authority(
+            inputs,
+            workspace_id=workspace_id,
+            source_registry=source_registry,
+            calc_registry=calc_registry,
+        )
 
-    resolved = [
-        _resolve_input(ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry)
-        for ref in inputs
-    ]
+    def c_resolve(self) -> None:
+        """Resolve every reference to its authoritative arrays (handles only: no sample scan, no copy). Exception: a calculated input
+        whose dependency tree spans more than one recording passes the existing array-access gate (`get_calculated_result`), which
+        compares those recordings' time arrays; the check table marks resolve as sample-reading for exactly that case."""
+        workspace_id = self.workspace_id; source_registry = self.source_registry; calc_registry = self.calc_registry
+        resolved: list[_ResolvedInput] = []
+        for index, ref in enumerate(self.inputs):
+            try:
+                resolved.append(_resolve_input(ref, workspace_id=workspace_id, source_registry=source_registry, calc_registry=calc_registry))
+            except ImportServiceError as exc:
+                exc.input_index = index
+                raise
+        self.resolved = resolved
+        self.first = resolved[0]
 
-    # D3-S1: a rate or a window in seconds is mathematically undefined on a sample-index coordinate. Sample-wise arithmetic and power are not gated.
-    if operation in (OP_RMS, OP_ROCOF):
-        for item in resolved:
-            require_operation(item.coordinate_basis, tcap.OP_RMS if operation == OP_RMS else tcap.OP_FREQUENCY_ROCOF)
+    def c_timing_capability(self) -> None:
+        """D3-S1 (ER-D3 / D3-OD2): a rate or a window in seconds is mathematically undefined on a sample-index coordinate, so RMS and ROCOF
+        require a physical time scale of every input. Metadata only (the input's coordinate basis). Sample-wise arithmetic and power are not gated.
+        The refusal is the shared timing-capability resolver's own typed error: it has no override."""
+        for item in self.resolved:
+            require_operation(item.coordinate_basis, tcap.OP_RMS if self.operation == OP_RMS else tcap.OP_FREQUENCY_ROCOF)
 
-    first = resolved[0]
-    for other in resolved[1:]:
-        if not timebases_aligned(
-            first.reference_source_id, first.time, first.start_epoch,
-            other.reference_source_id, other.time, other.start_epoch,
-        ):
-            raise IncompatibleTimeBaseError(
-                "These channels cannot be combined because their sample times are not aligned."
+    def c_alignment_screen(self) -> None:
+        """Timebase alignment, part 1: the proof that needs no sample comparison (same recording, unknown clock, shape)."""
+        first = self.first
+        for index, other in enumerate(self.resolved[1:], start=1):
+            screen = timebase_alignment_screen(
+                first.reference_source_id, first.time, first.start_epoch,
+                other.reference_source_id, other.time, other.start_epoch,
             )
+            if screen is ALIGNMENT_REFUTED:
+                error = IncompatibleTimeBaseError(
+                    "These channels cannot be combined because their sample times are not aligned."
+                )
+                error.input_index = index
+                raise error
 
-    # DEC-202: power operations validate engineering types and resolve SI
-    # scale factors BEFORE the evaluation call below.  These checks are
-    # placed here (after timebase alignment, before output-unit assignment)
-    # to mirror the established operation-specific validation order.
-    power_v_scale: float = 1.0
-    power_i_scale: float = 1.0
-    power_frequency: _PowerFrequency | None = None   # NF-3F: set by whichever power branch below runs
-    if operation in POWER_OPERATIONS:
+    def c_alignment_samples(self) -> None:
+        """Timebase alignment, part 2: the sample-coordinate comparison, for inputs of different recordings (DEC-202 Am. 1)."""
+        first = self.first
+        for index, other in enumerate(self.resolved[1:], start=1):
+            if timebase_alignment_screen(
+                first.reference_source_id, first.time, first.start_epoch,
+                other.reference_source_id, other.time, other.start_epoch,
+            ) is not ALIGNMENT_NEEDS_SAMPLES:
+                continue  # decided without comparing samples (same recording, or already refuted by the screen)
+            if not timebases_aligned(
+                first.reference_source_id, first.time, first.start_epoch,
+                other.reference_source_id, other.time, other.start_epoch,
+            ):
+                error = IncompatibleTimeBaseError(
+                    "These channels cannot be combined because their sample times are not aligned."
+                )
+                error.input_index = index
+                raise error
+
+
+    def c_power_types(self) -> None:
+        """DEC-202-E: slot 0 Voltage, slot 1 Current (Undefined allowed)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         v_res = resolved[0]
         i_res = resolved[1]
         # Engineering-type guard: slot 0 must be Voltage, slot 1 must be
@@ -1173,6 +1265,14 @@ def create_calculated_channel(
                 f"The current input must be a Current channel, but '{inputs[1].channel_name or inputs[1].calculated_channel_id}' "
                 f"is classified as {i_res.engineering_type}."
             )
+
+    def c_power_units(self) -> None:
+        """DEC-202-D: both units must resolve to SI scale factors."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        v_res = resolved[0]
+        i_res = resolved[1]
         # Unit guard: both inputs must carry a recognised unit so the
         # evaluator can normalise to SI (V, A).  Blank units are rejected --
         # the product V×I has no defined magnitude without confirmed units.
@@ -1190,10 +1290,25 @@ def create_calculated_channel(
             )
         power_v_scale = parsed_v.scale_to_canonical  # volts per declared unit
         power_i_scale = parsed_i.scale_to_canonical  # amperes per declared unit
-        # Sampling density: same guard as RMS to ensure at least one valid
-        # phasor window exists (DEC-201: PHASOR_MIN_SAMPLES_PER_CYCLE = 8).
+        self.power_v_scale = power_v_scale
+        self.power_i_scale = power_i_scale
+
+    def c_power_frequency(self) -> None:
+        """NF-3F: one effective nominal frequency for the power calculation."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         power_frequency = _resolve_power_frequency(
             workspace_id=workspace_id, inputs=inputs, resolved=resolved, calc_registry=calc_registry, frequency_access=frequency_access)
+        self.power_frequency = power_frequency
+
+    def c_power_density(self) -> None:
+        """DEC-201: at least one phasor window, dense enough (reads the time axis)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        v_res = resolved[0]
+        power_frequency = self.power_frequency
         if not rms_recording_long_enough(v_res.time, power_frequency.hz):
             raise RmsRecordingTooShortError(
                 "Recording is shorter than one complete phasor window (1 cycle at nominal frequency)."
@@ -1203,28 +1318,11 @@ def create_calculated_channel(
                 "Sample rate is too low relative to the phasor window to produce a meaningful power estimate."
             )
 
-    # DEC-208 (Phase E): three-phase power validation.
-    # Validation order:
-    #   1. Engineering-type guard (slot roles)
-    #   2. Unit guard (SI scale factors collected)
-    #   3. Per-channel L-L guard (DEC-208-D; BEFORE phase matching so L-L
-    #      evidence produces the dedicated error without requiring unrelated
-    #      confirmation flags)
-    #   4. Duplicate reference guard (same channel in multiple slots)
-    #   5. Duplicate phase-token guard (same token in multiple V or I slots)
-    #   6. Convention-aware phase matching:
-    #      6a. Multi-source guard (multiple recording sources → uncertain)
-    #      6b. Convention-level detection (cross-convention → uncertain)
-    #      6c. Per-pair token mismatch (same convention, different tokens → reject)
-    #      6d. Per-pair context-hint mismatch (same token, different contexts → uncertain)
-    #      6e. Cross-pair context consistency (inconsistent contexts across pairs → uncertain)
-    #   7. Group-level voltage-reference gate (DEC-208-D)
-    #   8. Sampling density
-    # All checks precede any array computation; failure atomicity inherited
-    # (calc_registry is never touched until after this block).
-    power_3ph_scales: list[float] = []
-    _3ph_vref: VoltageReferenceDetection | None = None
-    if operation in THREE_PHASE_POWER_OPERATIONS:
+    def c_p3_types(self) -> None:
+        """DEC-208 step 1: slots 0/2/4 Voltage, 1/3/5 Current (Undefined allowed)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         _3PH_SLOT_INFO = [
             (VOLTAGE, "voltage"),
             (CURRENT, "current"),
@@ -1242,6 +1340,12 @@ def create_calculated_channel(
                     f"is classified as {r.engineering_type}."
                 )
 
+    def c_p3_units(self) -> None:
+        """DEC-208 step 2: every unit resolves to an SI scale factor."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        power_3ph_scales: list[float] = []
         # 2. Unit guard: every input must carry a recognised unit.
         _3PH_UNIT_EQ = [EQ_VOLTAGE, EQ_CURRENT, EQ_VOLTAGE, EQ_CURRENT, EQ_VOLTAGE, EQ_CURRENT]
         _3PH_UNIT_LABEL = ["Voltage", "Current", "Voltage", "Current", "Voltage", "Current"]
@@ -1253,15 +1357,17 @@ def create_calculated_channel(
                     "Set the channel unit before creating a three-phase power channel."
                 )
             power_3ph_scales.append(parsed.scale_to_canonical)
+        self.power_3ph_scales = power_3ph_scales
 
+    def c_p3_line_to_line(self) -> None:
+        """DEC-208-D step 3: per-channel line-to-line naming evidence is refused."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         # 3. Per-channel L-L guard (DEC-208-D) — runs BEFORE phase matching so
         # a deterministic L-L evidence finding produces LineToLineVoltageRejectedError
         # without requiring phase_pairing_confirmed first (Finding 4).
-        voltage_names = [
-            _raw_channel_name_for_phase(inputs[0], calc_registry, workspace_id),
-            _raw_channel_name_for_phase(inputs[2], calc_registry, workspace_id),
-            _raw_channel_name_for_phase(inputs[4], calc_registry, workspace_id),
-        ]
+        voltage_names = self._p3_voltage_names()
         for v_name_single in voltage_names:
             single_vref = detect_voltage_reference([v_name_single])
             if single_vref.reference == VREF_LINE_TO_LINE:
@@ -1271,6 +1377,11 @@ def create_calculated_channel(
                     "supported for three-phase power calculations."
                 )
 
+    def c_p3_duplicate_refs(self) -> None:
+        """DEC-208 step 4: six distinct channel references."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         # 4. Duplicate reference guard: each slot must reference a distinct channel.
         # Checked unconditionally — phase_pairing_confirmed cannot override.
         _ref_keys: list[tuple] = []
@@ -1289,14 +1400,15 @@ def create_calculated_channel(
                 )
             _seen_refs.add(_rk)
 
+    def c_p3_duplicate_tokens(self) -> None:
+        """DEC-208 step 5: no repeated phase token among voltages or among currents."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         # 5. Duplicate phase-token guard: same deterministic phase token must not
         # appear in multiple voltage slots or multiple current slots.
         # Checked unconditionally — phase_pairing_confirmed cannot override.
-        input_names = [_raw_channel_name_for_phase(ref, calc_registry, workspace_id) for ref in inputs]
-        _v_infos = [_extract_phase_info(input_names[s], resolved[s].engineering_type) for s in (0, 2, 4)]
-        _i_infos = [_extract_phase_info(input_names[s], resolved[s].engineering_type) for s in (1, 3, 5)]
-        _v_tokens_raw = tuple(info[0] for info in _v_infos)
-        _i_tokens_raw = tuple(info[0] for info in _i_infos)
+        input_names, _v_infos, _i_infos, _v_tokens_raw, _i_tokens_raw = self._p3_token_data()
         _present_v = [t for t in _v_tokens_raw if t is not None]
         if len(_present_v) != len(set(_present_v)):
             raise DuplicatePhaseAssignmentError(
@@ -1310,6 +1422,13 @@ def create_calculated_channel(
                 "Each current slot must represent a distinct phase (DEC-208)."
             )
 
+    def c_p3_pairing(self) -> None:
+        """DEC-208 step 6: convention-aware phase matching (phase_pairing_confirmed acknowledges uncertainty)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        phase_pairing_confirmed = self.phase_pairing_confirmed
+        input_names, _v_infos, _i_infos, _v_tokens_raw, _i_tokens_raw = self._p3_token_data()
         # 6. Convention-aware phase matching.
         # The voltage and current sets are assessed at the complete-set level first:
         # - If both sets resolve to the same named convention (RYB, ABC, L1/L2/L3),
@@ -1397,24 +1516,45 @@ def create_calculated_channel(
                     "three-phase assignment."
                 )
 
+    def c_p3_voltage_reference(self) -> None:
+        """DEC-208-D step 7: group-level voltage reference (voltage_reference_confirmed acknowledges)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        voltage_reference_confirmed = self.voltage_reference_confirmed
+        voltage_names = self._p3_voltage_names()
         # 7. Voltage reference gate (DEC-208-D).
         # Per-channel guard already ran above (step 3). Group-level check here.
-        _3ph_vref = detect_voltage_reference(voltage_names)
-        if _3ph_vref.reference == VREF_LINE_TO_LINE:
+        ref3 = detect_voltage_reference(voltage_names)
+        if ref3.reference == VREF_LINE_TO_LINE:
             raise LineToLineVoltageRejectedError(
                 "Line-to-line voltage inputs are not supported for three-phase power "
-                f"calculations (DEC-208-D). Detection evidence: {_3ph_vref.evidence_names}."
+                f"calculations (DEC-208-D). Detection evidence: {ref3.evidence_names}."
             )
-        if _3ph_vref.reference != VREF_LINE_TO_GROUND and not voltage_reference_confirmed:
+        if ref3.reference != VREF_LINE_TO_GROUND and not voltage_reference_confirmed:
             raise UnconfirmedVoltageReferenceError(
                 f"Voltage reference could not be determined from channel names "
-                f"(reason: {_3ph_vref.reason}). Pass voltage_reference_confirmed=True "
+                f"(reason: {ref3.reason}). Pass voltage_reference_confirmed=True "
                 "to proceed when the reference is known but not named in the channels."
             )
+        self.voltage_reference = ref3
 
+    def c_p3_frequency(self) -> None:
+        """NF-3F: one effective nominal frequency for the three-phase calculation."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
         # 8. Sampling density: same guard as single-phase power.
         power_frequency = _resolve_power_frequency(
             workspace_id=workspace_id, inputs=inputs, resolved=resolved, calc_registry=calc_registry, frequency_access=frequency_access)
+        self.power_frequency = power_frequency
+
+    def c_p3_density(self) -> None:
+        """DEC-208 step 8: at least one phasor window, dense enough (reads the time axis)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        power_frequency = self.power_frequency
         if not rms_recording_long_enough(resolved[0].time, power_frequency.hz):
             raise RmsRecordingTooShortError(
                 "Recording is shorter than one complete phasor window (1 cycle at nominal frequency)."
@@ -1425,35 +1565,395 @@ def create_calculated_channel(
                 "meaningful three-phase power estimate."
             )
 
-    if operation in MULTI_OPERATIONS:
-        input_units = [r.unit for r in resolved]
-        input_engineering_types = [r.engineering_type for r in resolved]
-        if not units_compatible(input_units, input_engineering_types):
-            if any(input_units):
-                raise IncompatibleUnitError("All input channels must use the same unit to be combined.")
-            # Pre-advanced-features Slice F1: every unit is blank, so this
-            # rejection is a fallback engineering_type mismatch, not a raw
-            # unit mismatch -- an engineering-facing message names the
-            # actual conflicting inputs/types rather than the generic
-            # unit-mismatch wording above (never raw internal exception
-            # text).
-            input_names = [_describe_calculated_channel_input(ref) for ref in inputs]
-            conflicting_types = _unique_ordered(input_engineering_types)
-            raise IncompatibleUnitError(
-                f"Cannot combine {_join_and(input_names)}: their units are unspecified and their "
-                f"engineering types differ ({' vs '.join(conflicting_types)})."
+    def _power_form_refusal(self, index: int, label: str, prefix: str) -> None:
+        """DEC-227 (D-3): refuse a DECLARED RMS/magnitude input. Metadata only: `classify_input_form` is called solely when the
+        declared form decides it (`form_requires_detector` is False), so the detector never runs here and no sample is read.
+        An undeclared (`unknown`) form keeps its existing eligibility."""
+        declared = self.resolved[index].waveform_form
+        if form_requires_detector(declared):
+            return
+        classification = classify_input_form(declared, self.resolved[index].time, self.resolved[index].values, 0.0)
+        if classification.outcome is InputForm.INSTANTANEOUS:
+            return
+        ref = self.inputs[index]
+        # The engineer knows a calculated channel by its name, not its identifier.
+        saved = self.calc_registry.get(self.workspace_id, ref.calculated_channel_id) if ref.kind == "calculated" else None
+        channel = saved.name if saved is not None else _describe_calculated_channel_input(ref)
+        error = InvalidPowerInputWaveformFormError(
+            f"{prefix}'{channel}' holds RMS or magnitude values, not an "
+            f"instantaneous waveform. Power is calculated from instantaneous {label} samples; choose the instantaneous {label} channel."
+        )
+        error.input_index = index
+        raise error
+
+    def c_power_form(self) -> None:
+        """DEC-227 (D-3a): single-phase power inputs must not be declared RMS/magnitude."""
+        self._power_form_refusal(0, "voltage", "The voltage input ")
+        self._power_form_refusal(1, "current", "The current input ")
+
+    def c_p3_form(self) -> None:
+        """DEC-227 (D-3a): three-phase power inputs must not be declared RMS/magnitude."""
+        for idx, label in enumerate(("voltage", "current", "voltage", "current", "voltage", "current")):
+            self._power_form_refusal(idx, label, f"Input {idx + 1} ({label} slot) ")
+
+    def c_units(self) -> None:
+        """DEC-052 unit compatibility for multi-input operations, and the output unit."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        if operation in MULTI_OPERATIONS:
+            input_units = [r.unit for r in resolved]
+            input_engineering_types = [r.engineering_type for r in resolved]
+            if not units_compatible(input_units, input_engineering_types):
+                if any(input_units):
+                    raise IncompatibleUnitError("All input channels must use the same unit to be combined.")
+                # Pre-advanced-features Slice F1: every unit is blank, so this
+                # rejection is a fallback engineering_type mismatch, not a raw
+                # unit mismatch -- an engineering-facing message names the
+                # actual conflicting inputs/types rather than the generic
+                # unit-mismatch wording above (never raw internal exception
+                # text).
+                input_names = [_describe_calculated_channel_input(ref) for ref in inputs]
+                conflicting_types = _unique_ordered(input_engineering_types)
+                raise IncompatibleUnitError(
+                    f"Cannot combine {_join_and(input_names)}: their units are unspecified and their "
+                    f"engineering types differ ({' vs '.join(conflicting_types)})."
+                )
+            output_unit = next((r.unit for r in resolved if r.unit), "") or ""
+        elif operation in POWER_OPERATIONS:
+            # Fixed output unit regardless of input scaling (DEC-202).
+            output_unit = POWER_OUTPUT_UNITS[operation]
+        elif operation in THREE_PHASE_POWER_OPERATIONS:
+            # Fixed output unit regardless of input scaling (DEC-208).
+            output_unit = POWER_OUTPUT_UNITS[operation]
+        elif operation == OP_ROCOF:
+            output_unit = ROCOF_UNIT
+        else:
+            output_unit = resolved[0].unit
+        self.output_unit = output_unit
+
+    def c_constant(self) -> None:
+        """Multiply by Constant: a finite number."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        raw_constant = parameters.get("constant") if parameters else None
+        if isinstance(raw_constant, bool) or not isinstance(raw_constant, (int, float)) or not np.isfinite(raw_constant):
+            raise InvalidConstantError("Constant must be a finite number.")
+        constant = float(raw_constant)
+        self.constant = constant
+
+    def c_rms_frequency(self) -> None:
+        """RMS: nominal frequency valid, basis declared, recording-following frequency verified (NF-3E)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        first = self.first
+        rms_origin = rms_revision = None
+        raw_frequency = parameters.get("nominal_frequency_hz") if parameters else None
+        if not nominal_frequency_valid(raw_frequency):
+            raise InvalidNominalFrequencyError(
+                "Nominal frequency must be a finite number in a sensible range (e.g. 50 or 60)."
             )
-        output_unit = next((r.unit for r in resolved if r.unit), "") or ""
-    elif operation in POWER_OPERATIONS:
-        # Fixed output unit regardless of input scaling (DEC-202).
-        output_unit = POWER_OUTPUT_UNITS[operation]
-    elif operation in THREE_PHASE_POWER_OPERATIONS:
-        # Fixed output unit regardless of input scaling (DEC-208).
-        output_unit = POWER_OUTPUT_UNITS[operation]
-    elif operation == OP_ROCOF:
-        output_unit = ROCOF_UNIT
-    else:
-        output_unit = resolved[0].unit
+        nominal_frequency_hz = float(raw_frequency)
+
+        # NF-3E: the caller DECLARES whether this frequency follows the recording or was chosen explicitly. It is never inferred from the
+        # number being equal to the recording's. An omitted basis is explicit (the caller supplied the number).
+        raw_basis = parameters.get("nominal_frequency_basis") if parameters else None
+        rms_basis = BASIS_EXPLICIT if raw_basis is None else raw_basis
+        if isinstance(rms_basis, bool) or rms_basis not in KNOWN_BASES:
+            raise InvalidNominalFrequencyError(
+                f"nominal_frequency_basis must be one of {', '.join(KNOWN_BASES)} (got {raw_basis!r})."
+            )
+        if rms_basis == BASIS_RECORDING and frequency_access is None:
+            raise InvalidNominalFrequencyError("A recording-following frequency cannot be verified without the recording's authority.")
+        if frequency_access is not None:
+            grounding = frequency_access.for_source(workspace_id, first.reference_source_id)
+            rms_origin, rms_revision = grounding.origin, grounding.revision
+            if rms_basis == BASIS_RECORDING and not (grounding.usable and abs(grounding.hz - nominal_frequency_hz) <= 1e-9):
+                now = "not usable" if not grounding.usable else f"{grounding.hz:g} Hz"
+                raise InvalidNominalFrequencyError(
+                    f"The recording's nominal frequency is now {now}, not {nominal_frequency_hz:g} Hz. Reload the recording's frequency "
+                    "(or choose a frequency explicitly) and calculate again."
+                )
+        self.nominal_frequency_hz = nominal_frequency_hz
+        self.rms_basis = rms_basis
+        self.rms_origin = rms_origin
+        self.rms_revision = rms_revision
+
+    def c_rms_eligibility(self) -> None:
+        """DEC-048: the input is not already RMS/magnitude unless the override acknowledges it."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        nominal_frequency_hz = self.nominal_frequency_hz
+        override = self.override
+        eligibility = check_rms_eligibility(
+            workspace_id=workspace_id,
+            input_ref=inputs[0],
+            nominal_frequency_hz=nominal_frequency_hz,
+            source_registry=source_registry,
+            calc_registry=calc_registry,
+        )
+        if eligibility.override_required and not override:
+            raise RmsOverrideRequiredError(eligibility.reason)
+        self.rms_eligibility = eligibility
+
+    def c_rms_window(self) -> None:
+        """RMS hard data-quality prerequisites (never overridable; read the time axis)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        first = self.first
+        nominal_frequency_hz = self.nominal_frequency_hz
+        prerequisite_failure = check_rms_window_prerequisites(first.time, nominal_frequency_hz)
+        if prerequisite_failure is RmsPrerequisiteFailure.RECORDING_TOO_SHORT:
+            raise RmsRecordingTooShortError(
+                "Recording is shorter than one complete RMS window."
+            )
+        if prerequisite_failure is RmsPrerequisiteFailure.SAMPLING_TOO_SPARSE:
+            raise RmsSamplingTooSparseError(
+                "Sample rate is too low relative to the RMS window to produce a meaningful result."
+            )
+
+    def c_rocof_parameters(self) -> None:
+        """DEC-190: ROCOF method/window/alignment."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        rocof_method, rocof_window_ms = _parse_rocof_parameters(parameters)
+        self.rocof_method = rocof_method
+        self.rocof_window_ms = rocof_window_ms
+
+    def c_rocof_eligibility(self) -> None:
+        """DEC-190: the input is metadata-proven frequency unless the override acknowledges it."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        first = self.first
+        override = self.override
+        rocof_eligibility = check_rocof_eligibility(first.engineering_type)
+        if rocof_eligibility.override_required and not override:
+            raise RocofOverrideRequiredError(rocof_eligibility.reason)
+        self.rocof_eligibility = rocof_eligibility
+
+    def c_rocof_null_policy(self) -> None:
+        """DEC-190: Treat Null as Zero is not valid for ROCOF."""
+        null_policy = self.null_policy
+        if null_policy == NULL_POLICY_ZERO:
+            # Substituting 0 Hz for a missing frequency sample would
+            # manufacture enormous false ROCOF spikes (~f/dt Hz/s).
+            raise InvalidNullPolicyError(
+                "Treat Null as Zero cannot be used for ROCOF: a missing frequency sample is not 0 Hz. "
+                "Use Propagate Null, Estimate Missing Data or Require Manual Value."
+            )
+
+    def c_require_manual(self) -> None:
+        """DEC-084 points 9/10: Require Manual Value refuses any non-finite input sample (reads values)."""
+        workspace_id = self.workspace_id; inputs = self.inputs; operation = self.operation; parameters = self.parameters
+        source_registry = self.source_registry; calc_registry = self.calc_registry; frequency_access = self.frequency_access
+        resolved = self.resolved
+        null_policy = self.null_policy
+        if null_policy == NULL_POLICY_REQUIRE_MANUAL:
+            # DEC-084 point 9/10: any null/NaN ANYWHERE in any required
+            # input's own resolved array -- source or calculated, applied
+            # identically -- blocks creation outright, never an unresolved/
+            # half-created channel. Checked against the RAW resolved values
+            # (never a zero-substituted or otherwise transformed array).
+            for ref, r in zip(inputs, resolved):
+                if not values_all_finite(r.values):
+                    bad_input = (
+                        f"source '{ref.source_id}' channel '{ref.channel_name}'" if ref.kind == "source"
+                        else f"calculated channel '{ref.calculated_channel_id}'"
+                    )
+                    raise RequireManualValueNullError(
+                        f"Cannot create this calculated channel with Require Manual Value: {bad_input} "
+                        "contains missing/invalid (null) values that must be resolved first."
+                    )
+
+    def c_dependencies(self) -> None:
+        """Defensive cycle guard (a fresh candidate id cannot form one today)."""
+        inputs = self.inputs; workspace_id = self.workspace_id; calc_registry = self.calc_registry; calc_id = self.candidate_id
+        dependency_ids = [ref.calculated_channel_id for ref in inputs if ref.kind == "calculated"]
+        dependency_map = {c.id: c.dependency_ids for c in calc_registry.list_for_workspace(workspace_id)}
+        if would_create_cycle(dependency_map, calc_id, dependency_ids):
+            raise CyclicDependencyError("This calculation would create a circular dependency.")
+        self.dependency_ids = dependency_ids
+
+    def c_rocof_data(self) -> None:
+        """DEC-190: enough valid frequency samples, and a window that spans at least two sample intervals. Moved unchanged from the
+        evaluation branch of Create (these refusals depend on the data after the null policy, not on the calculation itself); the
+        calculation-local arrays are computed once here and reused by Create."""
+        first = self.first
+        rocof_window_ms = self.rocof_window_ms
+        estimation_method_out, max_gap_value_out, _max_gap_unit_out, local_mean_radius_out = self.estimation_out
+        effective_values = _effective_input_values(
+            self.resolved, null_policy=self.null_policy, estimation_method=estimation_method_out,
+            max_gap_value=max_gap_value_out, local_mean_radius=local_mean_radius_out,
+        )
+        self.effective_values = effective_values
+        rocof_input = effective_values[0]
+        if int(np.isfinite(rocof_input).sum()) < ROCOF_MIN_SAMPLES:
+            raise RocofInsufficientDataError(
+                f"ROCOF needs at least {ROCOF_MIN_SAMPLES} valid frequency samples."
+            )
+        window_s = rocof_window_ms / 1000.0
+        median_dt = rocof_median_interval(first.time, rocof_input)
+        if median_dt is None:
+            raise RocofInsufficientDataError("ROCOF needs at least one pair of consecutive valid samples.")
+        if window_s < ROCOF_MIN_WINDOW_INTERVALS * median_dt:
+            raise InvalidRocofParametersError(
+                f"A {rocof_window_ms} ms window is too short for this recording's sampling interval: it must "
+                f"span at least {ROCOF_MIN_WINDOW_INTERVALS} sample intervals "
+                f"({ROCOF_MIN_WINDOW_INTERVALS * median_dt * 1000.0:.4g} ms). Choose a longer window."
+            )
+
+
+def _no_calculation(validation: "CalculationValidation") -> None:
+    """Placeholder `run` for a condition only the calculation can decide (Create's own evaluation decides it)."""
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationCheck:
+    """One ordered authoritative check. `stage`: "A" structural (no registry), "B" metadata/authority (registries, no sample scan),
+    "C" reads input samples, "D" decided only by the calculation. `reads_samples` says whether THIS configuration makes the check scan arrays (a check can be stage C
+    only for some inputs, e.g. the RMS form detector runs only for an undeclared form). `awaiting` names a required parameter
+    that is simply not supplied yet (the preflight reports it as pending; Create still refuses it exactly as before)."""
+
+    id: str
+    stage: str
+    run: Callable[[CalculationValidation], None]
+    applies: Callable[[CalculationValidation], bool]
+    needs: tuple[str, ...] = ()
+    reads_samples: Callable[[CalculationValidation], bool] = lambda v: False
+    awaiting: Callable[[CalculationValidation], bool] = lambda v: False
+    #: (acknowledgement id, the flag attribute it sets, the exception classes that mean "acknowledgement required")
+    acknowledgement: tuple[str, str, tuple[type[Exception], ...]] | None = None
+    #: Stage D: decided only by running the calculation (the result must be evaluated). Create's evaluation decides it; the preflight
+    #: reports it pending ("calculation_required") and never labels such a configuration valid.
+    calculation_only: bool = False
+
+
+def _op(*sets):
+    return lambda v: any(v.operation in s for s in sets)
+
+
+def _always(v):
+    return True
+
+
+def _is(operation):
+    return lambda v: v.operation == operation
+
+
+_RMS_FORM_DETECTOR = lambda v: bool(v.resolved) and form_requires_detector(v.resolved[0].waveform_form)  # noqa: E731
+
+VALIDATION_CHECKS: tuple[ValidationCheck, ...] = (
+    ValidationCheck("operation_arity", "A", CalculationValidation.c_operation_arity, _always),
+    ValidationCheck("null_policy", "A", CalculationValidation.c_null_policy, _always),
+    ValidationCheck("name", "B", CalculationValidation.c_name, lambda v: v.check_name),
+    ValidationCheck("stale_inputs", "B", CalculationValidation.c_staleness, lambda v: v.frequency_access is not None),
+    ValidationCheck("calibration_authority", "B", CalculationValidation.c_calibration, _always),
+    ValidationCheck("resolve_inputs", "B", CalculationValidation.c_resolve, _always, needs=("operation_arity",),
+                    reads_samples=lambda v: any(
+                        ref.kind == "calculated" and len(_lineage_source_ids(ref, v.calc_registry, v.workspace_id)) > 1 for ref in v.inputs)),
+    ValidationCheck("timing_capability", "B", CalculationValidation.c_timing_capability, _op({OP_RMS, OP_ROCOF}), needs=("resolve_inputs",)),
+    ValidationCheck("alignment_screen", "B", CalculationValidation.c_alignment_screen, _always, needs=("resolve_inputs",)),
+    ValidationCheck("alignment_samples", "C", CalculationValidation.c_alignment_samples, _always,
+                    needs=("resolve_inputs", "alignment_screen"), reads_samples=lambda v: any(
+                        timebase_alignment_screen(v.first.reference_source_id, v.first.time, v.first.start_epoch,
+                                                  o.reference_source_id, o.time, o.start_epoch) == ALIGNMENT_NEEDS_SAMPLES
+                        for o in v.resolved[1:])),
+    ValidationCheck("power_input_types", "B", CalculationValidation.c_power_types, _op(POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("power_input_units", "B", CalculationValidation.c_power_units, _op(POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("power_nominal_frequency", "B", CalculationValidation.c_power_frequency, _op(POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("power_sampling", "C", CalculationValidation.c_power_density, _op(POWER_OPERATIONS),
+                    needs=("resolve_inputs", "power_nominal_frequency"), reads_samples=lambda v: True),
+    ValidationCheck("p3_input_types", "B", CalculationValidation.c_p3_types, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_input_units", "B", CalculationValidation.c_p3_units, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_line_to_line", "B", CalculationValidation.c_p3_line_to_line, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_distinct_channels", "B", CalculationValidation.c_p3_duplicate_refs, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_distinct_phases", "B", CalculationValidation.c_p3_duplicate_tokens, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_phase_pairing", "B", CalculationValidation.c_p3_pairing, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",),
+                    acknowledgement=("phase_pairing", "phase_pairing_confirmed", (UnconfirmedPhasePairingError,))),
+    ValidationCheck("p3_voltage_reference", "B", CalculationValidation.c_p3_voltage_reference, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",),
+                    acknowledgement=("voltage_reference", "voltage_reference_confirmed", (UnconfirmedVoltageReferenceError,))),
+    ValidationCheck("p3_nominal_frequency", "B", CalculationValidation.c_p3_frequency, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_sampling", "C", CalculationValidation.c_p3_density, _op(THREE_PHASE_POWER_OPERATIONS),
+                    needs=("resolve_inputs", "p3_nominal_frequency"), reads_samples=lambda v: True),
+    ValidationCheck("units", "B", CalculationValidation.c_units, _always, needs=("resolve_inputs",)),
+    ValidationCheck("constant", "A", CalculationValidation.c_constant, _is(OP_MULTIPLY_CONSTANT),
+                    awaiting=lambda v: v.parameters.get("constant") is None),
+    ValidationCheck("rms_nominal_frequency", "B", CalculationValidation.c_rms_frequency, _is(OP_RMS), needs=("resolve_inputs",),
+                    awaiting=lambda v: v.parameters.get("nominal_frequency_hz") is None),
+    ValidationCheck("rms_input_form", "B", CalculationValidation.c_rms_eligibility, _is(OP_RMS),
+                    needs=("resolve_inputs", "rms_nominal_frequency"), reads_samples=_RMS_FORM_DETECTOR,
+                    acknowledgement=("rms_override", "override", (RmsOverrideRequiredError,))),
+    ValidationCheck("rms_window", "C", CalculationValidation.c_rms_window, _is(OP_RMS),
+                    needs=("resolve_inputs", "rms_nominal_frequency"), reads_samples=lambda v: True),
+    ValidationCheck("rocof_parameters", "A", CalculationValidation.c_rocof_parameters, _is(OP_ROCOF)),
+    ValidationCheck("rocof_input_type", "B", CalculationValidation.c_rocof_eligibility, _is(OP_ROCOF), needs=("resolve_inputs",),
+                    acknowledgement=("rocof_override", "override", (RocofOverrideRequiredError,))),
+    ValidationCheck("rocof_null_policy", "A", CalculationValidation.c_rocof_null_policy, _is(OP_ROCOF)),
+    ValidationCheck("require_manual_value", "C", CalculationValidation.c_require_manual,
+                    lambda v: v.null_policy == NULL_POLICY_REQUIRE_MANUAL, needs=("resolve_inputs",), reads_samples=lambda v: True),
+    ValidationCheck("dependency_cycle", "B", CalculationValidation.c_dependencies, _always),
+    # DEC-227 (D-3): deliberately after every existing check that applies to the power operations, so only a configuration that was
+    # previously ACCEPTED (a declared RMS/magnitude input) changes outcome; everything Create already refused keeps its first code.
+    ValidationCheck("power_input_form", "B", CalculationValidation.c_power_form, _op(POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("p3_input_form", "B", CalculationValidation.c_p3_form, _op(THREE_PHASE_POWER_OPERATIONS), needs=("resolve_inputs",)),
+    ValidationCheck("rocof_data", "C", CalculationValidation.c_rocof_data, _is(OP_ROCOF),
+                    needs=("resolve_inputs", "rocof_parameters", "null_policy"), reads_samples=lambda v: True),
+    ValidationCheck("rocof_window_fit", "D", _no_calculation, _is(OP_ROCOF),
+                    needs=("resolve_inputs", "rocof_parameters", "rocof_data"), calculation_only=True),
+)
+
+
+def run_validation_checks(validation: CalculationValidation) -> None:
+    """Create's path: every applicable check in order; the first failure propagates exactly as it always did."""
+    for check in VALIDATION_CHECKS:
+        if check.applies(validation) and not check.calculation_only:
+            check.run(validation)
+
+
+def operation_arity(operation: str) -> tuple[int, int | None]:
+    """(minimum, maximum or None) input count for `operation`, mirroring `c_operation_arity` (a test pins the agreement).
+    Lets the preflight tell a draft that is still being assembled (too few inputs) from one that is wrong (too many)."""
+    if operation in UNARY_OPERATIONS:
+        return 1, 1
+    if operation in POWER_OPERATIONS:
+        return 2, 2
+    if operation in THREE_PHASE_POWER_OPERATIONS:
+        return 6, 6
+    return 2, None
+
+
+def build_calculated_channel(validation: CalculationValidation, *, preview_name: str | None = None) -> CalculatedChannel:
+    """The evaluation half of Create: from a validation whose every check has passed, evaluate the operation and return the
+    resulting `CalculatedChannel` WITHOUT registering it, seeding a per-unit assignment or touching any other state.
+
+    Create (`create_calculated_channel`) is exactly `run_validation_checks` + this + `calc_registry.add` + per-unit seeding, so the
+    values, timing, unit, engineering type, waveform form and refusals are the same code for Create and for the Slice 2E Preview
+    (`calculated_preview_service`); there is no second evaluator. `preview_name` names a result whose validation did not check a
+    name (Preview only); Create always validates a name, so `preview_name` is never consulted for it."""
+    workspace_id, operation, inputs = validation.workspace_id, validation.operation, validation.inputs
+    null_policy, frequency_access = validation.null_policy, validation.frequency_access
+    voltage_reference_confirmed, phase_pairing_confirmed = validation.voltage_reference_confirmed, validation.phase_pairing_confirmed
+    clean_name = validation.clean_name
+    estimation_method_out, max_gap_value_out, max_gap_unit_out, local_mean_radius_out = validation.estimation_out
+    resolved = validation.resolved
+    first = validation.first
+    power_v_scale, power_i_scale = validation.power_v_scale, validation.power_i_scale
+    power_frequency = validation.power_frequency
+    power_3ph_scales = validation.power_3ph_scales
+    _3ph_vref = validation.voltage_reference
+    output_unit = validation.output_unit
+    constant = validation.constant
+    nominal_frequency_hz = validation.nominal_frequency_hz
+    rms_basis, rms_origin, rms_revision = validation.rms_basis, validation.rms_origin, validation.rms_revision
+    rocof_method, rocof_window_ms = validation.rocof_method, validation.rocof_window_ms
+    dependency_ids = validation.dependency_ids
+    calc_id = validation.candidate_id
 
     # Phase 5A-UAT4: classification/grouping only -- never a second
     # eligibility gate. derive_engineering_type() already conservatively
@@ -1491,103 +1991,6 @@ def create_calculated_channel(
         if operation in (OP_RMS, OP_ABSOLUTE_VALUE):
             output_phase_member = resolved[0].phase_member
 
-    constant: float | None = None
-    nominal_frequency_hz: float | None = None
-    rms_basis = rms_origin = rms_revision = None
-    if operation == OP_MULTIPLY_CONSTANT:
-        raw_constant = parameters.get("constant") if parameters else None
-        if isinstance(raw_constant, bool) or not isinstance(raw_constant, (int, float)) or not np.isfinite(raw_constant):
-            raise InvalidConstantError("Constant must be a finite number.")
-        constant = float(raw_constant)
-    elif operation == OP_RMS:
-        raw_frequency = parameters.get("nominal_frequency_hz") if parameters else None
-        if not nominal_frequency_valid(raw_frequency):
-            raise InvalidNominalFrequencyError(
-                "Nominal frequency must be a finite number in a sensible range (e.g. 50 or 60)."
-            )
-        nominal_frequency_hz = float(raw_frequency)
-
-        # NF-3E: the caller DECLARES whether this frequency follows the recording or was chosen explicitly. It is never inferred from the
-        # number being equal to the recording's. An omitted basis is explicit (the caller supplied the number).
-        raw_basis = parameters.get("nominal_frequency_basis") if parameters else None
-        rms_basis = BASIS_EXPLICIT if raw_basis is None else raw_basis
-        if isinstance(rms_basis, bool) or rms_basis not in KNOWN_BASES:
-            raise InvalidNominalFrequencyError(
-                f"nominal_frequency_basis must be one of {', '.join(KNOWN_BASES)} (got {raw_basis!r})."
-            )
-        if rms_basis == BASIS_RECORDING and frequency_access is None:
-            raise InvalidNominalFrequencyError("A recording-following frequency cannot be verified without the recording's authority.")
-        if frequency_access is not None:
-            grounding = frequency_access.for_source(workspace_id, first.reference_source_id)
-            rms_origin, rms_revision = grounding.origin, grounding.revision
-            if rms_basis == BASIS_RECORDING and not (grounding.usable and abs(grounding.hz - nominal_frequency_hz) <= 1e-9):
-                now = "not usable" if not grounding.usable else f"{grounding.hz:g} Hz"
-                raise InvalidNominalFrequencyError(
-                    f"The recording's nominal frequency is now {now}, not {nominal_frequency_hz:g} Hz. Reload the recording's frequency "
-                    "(or choose a frequency explicitly) and calculate again."
-                )
-
-        eligibility = check_rms_eligibility(
-            workspace_id=workspace_id,
-            input_ref=inputs[0],
-            nominal_frequency_hz=nominal_frequency_hz,
-            source_registry=source_registry,
-            calc_registry=calc_registry,
-        )
-        if eligibility.override_required and not override:
-            raise RmsOverrideRequiredError(eligibility.reason)
-
-        # Hard data-quality constraints -- never overridable, unlike the
-        # eligibility judgment above (owner section 40/41: these are not
-        # a "may this signal be misinterpreted" judgment call, they are
-        # "can a one-cycle RMS even be computed meaningfully at all").
-        prerequisite_failure = check_rms_window_prerequisites(first.time, nominal_frequency_hz)
-        if prerequisite_failure is RmsPrerequisiteFailure.RECORDING_TOO_SHORT:
-            raise RmsRecordingTooShortError(
-                "Recording is shorter than one complete RMS window."
-            )
-        if prerequisite_failure is RmsPrerequisiteFailure.SAMPLING_TOO_SPARSE:
-            raise RmsSamplingTooSparseError(
-                "Sample rate is too low relative to the RMS window to produce a meaningful result."
-            )
-
-    rocof_method = ROCOF_DEFAULT_METHOD
-    rocof_window_ms = ROCOF_DEFAULT_WINDOW_MS
-    if operation == OP_ROCOF:
-        rocof_method, rocof_window_ms = _parse_rocof_parameters(parameters)
-        rocof_eligibility = check_rocof_eligibility(first.engineering_type)
-        if rocof_eligibility.override_required and not override:
-            raise RocofOverrideRequiredError(rocof_eligibility.reason)
-        if null_policy == NULL_POLICY_ZERO:
-            # Substituting 0 Hz for a missing frequency sample would
-            # manufacture enormous false ROCOF spikes (~f/dt Hz/s).
-            raise InvalidNullPolicyError(
-                "Treat Null as Zero cannot be used for ROCOF: a missing frequency sample is not 0 Hz. "
-                "Use Propagate Null, Estimate Missing Data or Require Manual Value."
-            )
-
-    if null_policy == NULL_POLICY_REQUIRE_MANUAL:
-        # DEC-084 point 9/10: any null/NaN ANYWHERE in any required
-        # input's own resolved array -- source or calculated, applied
-        # identically -- blocks creation outright, never an unresolved/
-        # half-created channel. Checked against the RAW resolved values
-        # (never a zero-substituted or otherwise transformed array).
-        for ref, r in zip(inputs, resolved):
-            if not values_all_finite(r.values):
-                bad_input = (
-                    f"source '{ref.source_id}' channel '{ref.channel_name}'" if ref.kind == "source"
-                    else f"calculated channel '{ref.calculated_channel_id}'"
-                )
-                raise RequireManualValueNullError(
-                    f"Cannot create this calculated channel with Require Manual Value: {bad_input} "
-                    "contains missing/invalid (null) values that must be resolved first."
-                )
-
-    dependency_ids = [ref.calculated_channel_id for ref in inputs if ref.kind == "calculated"]
-    calc_id = "calc-" + uuid4().hex
-    dependency_map = {c.id: c.dependency_ids for c in calc_registry.list_for_workspace(workspace_id)}
-    if would_create_cycle(dependency_map, calc_id, dependency_ids):
-        raise CyclicDependencyError("This calculation would create a circular dependency.")
 
     # DEC-084 point 12: null policy/estimation is applied to
     # CALCULATION-LOCAL effective arrays only, after alignment is proven,
@@ -1603,7 +2006,7 @@ def create_calculated_channel(
     # docstring). RMS reads `effective_values[0]` too (below), so an
     # estimated sample can make a downstream RMS window finite for free --
     # no RMS-specific estimation code exists anywhere (section 15).
-    effective_values = _effective_input_values(
+    effective_values = validation.effective_values if validation.effective_values is not None else _effective_input_values(
         resolved, null_policy=null_policy, estimation_method=estimation_method_out,
         max_gap_value=max_gap_value_out, local_mean_radius=local_mean_radius_out,
     )
@@ -1617,21 +2020,10 @@ def create_calculated_channel(
     elif operation == OP_RMS:
         values = evaluate_rms(resolved[0].time, effective_values[0], nominal_frequency_hz)
     elif operation == OP_ROCOF:
+        # The three data-dependent refusals that used to precede this call now live in CalculationValidation.c_rocof_data (the same code,
+        # run before this point); only the refusal that needs the evaluated result remains here.
         rocof_input = effective_values[0]
-        if int(np.isfinite(rocof_input).sum()) < ROCOF_MIN_SAMPLES:
-            raise RocofInsufficientDataError(
-                f"ROCOF needs at least {ROCOF_MIN_SAMPLES} valid frequency samples."
-            )
         window_s = rocof_window_ms / 1000.0
-        median_dt = rocof_median_interval(first.time, rocof_input)
-        if median_dt is None:
-            raise RocofInsufficientDataError("ROCOF needs at least one pair of consecutive valid samples.")
-        if window_s < ROCOF_MIN_WINDOW_INTERVALS * median_dt:
-            raise InvalidRocofParametersError(
-                f"A {rocof_window_ms} ms window is too short for this recording's sampling interval: it must "
-                f"span at least {ROCOF_MIN_WINDOW_INTERVALS} sample intervals "
-                f"({ROCOF_MIN_WINDOW_INTERVALS * median_dt * 1000.0:.4g} ms). Choose a longer window."
-            )
         values = evaluate_rocof(first.time, rocof_input, window_s, rocof_method)
         if not np.isfinite(values).any():
             raise RocofInsufficientDataError(
@@ -1683,6 +2075,13 @@ def create_calculated_channel(
             "window_mode": "trailing",
             "rms_kind": "true_rms",
         }
+        _rms = validation.rms_eligibility
+        if getattr(validation, "record_acknowledgements", False) and _rms is not None and _rms.override_required and validation.override:
+            # 2G provenance: the engineer confirmed an input the eligibility check could not prove to be an instantaneous waveform.
+            output_parameters["acknowledgements"] = [{
+                "id": "rms_override", "kind": "input_waveform_form", "status": _rms.status, "reason": _rms.reason,
+                "input_waveform_form": resolved[0].waveform_form, "confirmed": True,
+            }]
         if frequency_access is not None:
             # NF-3E / O-6: the declared intent and the recording's origin and revision at creation (informational; staleness is derived).
             output_parameters |= {
@@ -1700,6 +2099,14 @@ def create_calculated_channel(
             "alignment": ROCOF_ALIGNMENT_CENTERED,
             "edge_policy": ROCOF_EDGE_POLICY,
         }
+        _rocof = validation.rocof_eligibility
+        if getattr(validation, "record_acknowledgements", False) and _rocof is not None and _rocof.override_required and validation.override:
+            # 2G provenance: the engineer confirmed an input whose quantity the metadata does not prove to be frequency. Only a
+            # confirmation that was required AND supplied is recorded; a historical channel carries none.
+            output_parameters["acknowledgements"] = [{
+                "id": "rocof_override", "kind": "input_quantity", "status": _rocof.status, "reason": _rocof.reason,
+                "input_engineering_type": first.engineering_type, "confirmed": True,
+            }]
     elif operation in POWER_OPERATIONS:
         output_parameters = {
             "nominal_frequency_hz": power_frequency.hz,
@@ -1726,7 +2133,7 @@ def create_calculated_channel(
     channel = CalculatedChannel(
         id=calc_id,
         workspace_id=workspace_id,
-        name=clean_name,
+        name=clean_name or preview_name or "",
         unit=output_unit,
         operation=operation,
         inputs=list(inputs),
@@ -1746,7 +2153,98 @@ def create_calculated_channel(
         voltage_representation=output_voltage_representation,
         phase_member=output_phase_member,
     )
-    calc_registry.add(channel)
+    return channel
+
+
+def create_calculated_channel(
+    *,
+    workspace_id: str,
+    name: str,
+    operation: str,
+    inputs: list[ChannelRef],
+    parameters: dict,
+    source_registry: WorkspaceRegistry,
+    calc_registry: CalculatedChannelRegistry,
+    override: bool = False,
+    per_unit_registry: PerUnitRegistry | None = None,
+    null_policy: str = DEFAULT_NULL_POLICY,
+    estimation_method: str | None = None,
+    max_gap_value: int | None = None,
+    max_gap_unit: str | None = None,
+    local_mean_radius: int | None = None,
+    voltage_reference_confirmed: bool = False,
+    phase_pairing_confirmed: bool = False,
+    frequency_access: NominalFrequencyAccess | None = None,
+    creation_attempt_id: str | None = None,
+    creation_request_identity: str | None = None,
+    record_acknowledgements: bool = False,
+) -> CalculatedChannel:
+    """Validate, evaluate, and store one new calculated channel.
+
+    `record_acknowledgements` (2G) is True only for the reviewed (redesigned-editor) Create, whose acknowledgements are evidence-bound
+    findings the engineer actually confirmed; it stores the applicable RMS / ROCOF confirmation as provenance in `parameters`. The legacy
+    API path (a bare `override` flag, DEC-190) leaves every stored result exactly as before.
+
+    `frequency_access` (NF-3E) is the central nominal-frequency authority. With it, a NEW calculation on a STALE calculated input (direct
+    or transitive) is refused (`stale_calculated_input`, Option B), a recording-following RMS channel's frequency is verified against its
+    recording, and the recording's origin and revision are stamped into the channel's parameters (O-6). Every production caller passes it
+    (a static guard pins that); without it none of those checks can run.
+
+    Order of validation (each an independent, clearly-attributable
+    rejection reason -- section 44): operation known -> arity -> name ->
+    null policy known/implemented -> estimation configuration valid (DEC-084
+    Calc Slice 2, only when `null_policy == NULL_POLICY_ESTIMATE`; every
+    other policy instead requires estimation fields to be ABSENT) -> input
+    resolution (existence) -> timebase alignment -> unit compatibility ->
+    constant validity (Multiply only) / nominal-frequency validity + RMS
+    eligibility + recording-duration/sampling-density (RMS only, Phase 5B)
+    -> Require Manual Value null check (DEC-084 point 9/10, if selected)
+    -> cycle guard (defensive, see would_create_cycle's own docstring) ->
+    apply null policy/estimation to calculation-local input arrays ->
+    evaluate -> store (DEC-084 point 12/DEC-047: resolve inputs -> validate
+    alignment -> apply null policy/estimation -> evaluate). Atomic (section
+    107): nothing is written to `calc_registry` until every check has
+    passed and the array has been computed -- a failed validation never
+    partially registers a channel, and never touches any other
+    source/calculated-channel state.
+
+    `override` (Phase 5B, DEC-048) only ever matters for RMS: it is the
+    engineer's explicit "Calculate anyway" acknowledgement, checked here
+    against eligibility RE-DERIVED by this same function (never a
+    client-supplied eligibility result) -- see check_rms_eligibility()'s
+    own docstring for the anti-bypass rationale.
+
+    `null_policy` (DEC-084 Calc Slice 1) is this channel's own declared
+    missing-data policy -- defaults to `NULL_POLICY_PROPAGATE`
+    (`DEFAULT_NULL_POLICY`) purely for BACKWARD COMPATIBILITY with a
+    pre-DEC-084 caller that omits it (this task's section 4): that default
+    matches current NumPy NaN-propagation behavior exactly, so no
+    existing API/frontend caller's output changes. It never mutates any
+    source or parent calculated-channel array -- see
+    `apply_null_policy_to_values()`'s own docstring.
+
+    `estimation_method`/`max_gap_value`/`max_gap_unit`/`local_mean_radius`
+    (DEC-084 Calc Slice 2) are only meaningful, and only required, when
+    `null_policy == NULL_POLICY_ESTIMATE` -- see `apply_estimation()`'s
+    own docstring (app.domain.missing_data_estimation) for the estimation
+    engine itself.
+    """
+    validation = CalculationValidation(
+        workspace_id=workspace_id, name=name, check_name=True, operation=operation, inputs=inputs, parameters=parameters,
+        source_registry=source_registry, calc_registry=calc_registry, override=override, null_policy=null_policy,
+        estimation_method=estimation_method, max_gap_value=max_gap_value, max_gap_unit=max_gap_unit,
+        local_mean_radius=local_mean_radius, voltage_reference_confirmed=voltage_reference_confirmed,
+        phase_pairing_confirmed=phase_pairing_confirmed, frequency_access=frequency_access,
+    )
+    # D-2: the validation is the shared CalculationValidation (also run by the read-only preflight); this raises the first failure.
+    run_validation_checks(validation)
+    validation.record_acknowledgements = record_acknowledgements
+    channel = build_calculated_channel(validation)
+    channel.creation_attempt_id = creation_attempt_id
+    channel.creation_request_identity = creation_request_identity
+    # The earlier name check (c_name) fails fast; this atomic add is the authority, so a concurrent request cannot slip a duplicate in.
+    calc_registry.add_unique(channel)
+    resolved, calc_id = validation.resolved, channel.id
 
     if per_unit_registry is not None:
         # Decision 6/7 (DEC-049): seed this channel's per-unit assignment

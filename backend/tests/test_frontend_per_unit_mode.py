@@ -172,14 +172,6 @@ def test_cursor_peak_and_annotation_anchor_requests_all_carry_unit_mode():
     assert full_source.count('"engineering" : ww.unitMode') >= 3  # DEC-212 raw Current conditional
 
 
-def test_calculated_channel_preview_uses_the_same_global_unit_mode():
-    source = _source()
-    body = _function_body(
-        source, "async function wwCcFetchPreviewWaveform(calc)", "function wwCcPreviewPurgeAllPanels()"
-    )
-    assert 'encodeURIComponent(ww.unitMode)' in body
-
-
 def test_manage_per_unit_bases_toolbar_control_exists_in_html():
     """PU-UI-001 Step B: Hub and SD modal are both removed.  Only the
     ENG/PU toggle buttons remain in Voltage pane headers for display switching;

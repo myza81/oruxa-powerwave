@@ -1,3 +1,4 @@
+const { evidencePath } = require('./support/evidence_paths');
 // UAT-B-02 regression: Recording Browser search input must render as a
 // full-width usable field, not a narrow collapsed rectangle.
 //
@@ -11,7 +12,7 @@
 const { test, expect } = require("./support/test");
 const path = require("path");
 
-const SCREENSHOTS = path.join(__dirname, "..", "docs", "project-memory", "evidence", "recording-details-toolbar");
+
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
@@ -53,8 +54,8 @@ test("Recording Details toolbar: search input is full-width, not collapsed", asy
 
   // Light-theme screenshot for UAT evidence.
   const fs = require("fs");
-  fs.mkdirSync(SCREENSHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SCREENSHOTS, "toolbar-light.png"), fullPage: false });
+
+  await page.screenshot({ path: evidencePath("toolbar-light.png"), fullPage: false });
 });
 
 test("Recording Details toolbar: search input is full-width in dark theme", async ({ page }) => {
@@ -82,6 +83,6 @@ test("Recording Details toolbar: search input is full-width in dark theme", asyn
 
   const fs = require("fs");
   const { mkdirSync } = fs;
-  mkdirSync(SCREENSHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SCREENSHOTS, "toolbar-dark.png"), fullPage: false });
+
+  await page.screenshot({ path: evidencePath("toolbar-dark.png"), fullPage: false });
 });

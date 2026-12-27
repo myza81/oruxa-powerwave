@@ -811,3 +811,65 @@ class TestT_SchemaValidation:
             inputs=[_source_ref(sid, "VA"), _source_ref(sid, "IA")],
         )
         assert resp.status_code == 201, resp.text
+
+
+# DEC-208-L: imported metadata must reach the same corrected shared resolver.
+class TestU_DEC208LThreshold:
+    @pytest.mark.parametrize("case,automatic,candidates,incomplete,complete", [
+        ("zero", 0, 0, 0, 0),
+        ("candidate_only", 0, 1, 0, 0),
+        ("one", 1, 0, 0, 0),
+        ("two", 2, 0, 1, 0),
+        ("complete", 3, 0, 0, 1),
+        ("different_sources", 2, 0, 0, 0),
+        ("different_contexts", 2, 0, 0, 0),
+        ("one_plus_candidate", 1, 1, 0, 0),
+        ("two_plus_candidate", 2, 1, 1, 0),
+        ("two_mixed", 2, 0, 1, 0),
+        ("three_mixed", 3, 0, 1, 0),
+    ])
+    def test_imported_discovery_threshold_preserves_response_contract(
+        self, client, case, automatic, candidates, incomplete, complete
+    ):
+        def pairs(phases, context="BAY"):
+            return [(context + " " + q + phase, phase, "kV" if q == "V" else "kA", "P" if q == "V" else "C")
+                    for phase in phases for q in ("V", "I")]
+
+        y_candidate = [("BAY VY", "Y", "kV", "P"), ("BAY VYN", "Y", "kV", "P"), ("BAY IY", "Y", "kA", "C")]
+        groups = {
+            "zero": [], "candidate_only": [y_candidate], "one": [pairs("R")],
+            "two": [pairs("RY")], "complete": [pairs("RYB")],
+            "different_sources": [pairs("R"), pairs("Y")],
+            "different_contexts": [pairs("R", "FIRST") + pairs("Y", "SECOND")],
+            "one_plus_candidate": [pairs("R") + y_candidate],
+            "two_plus_candidate": [pairs("RB") + y_candidate],
+            "two_mixed": [pairs("RA")], "three_mixed": [pairs("RYA")],
+        }[case]
+        workspace = "dec208l-" + case
+        for group in groups:
+            _upload(client, workspace, *_comtrade_bytes(group))
+        result = _get_vi_pairs(client, workspace)
+        assert set(result) == {"automatic_pairs", "candidates_needing_confirmation", "total_input_channel_count",
+                               "three_phase_complete_sets", "three_phase_incomplete_sets"}
+        assert len(result["automatic_pairs"]) == automatic
+        assert len(result["candidates_needing_confirmation"]) == candidates
+        assert len(result["three_phase_incomplete_sets"]) == incomplete
+        assert len(result["three_phase_complete_sets"]) == complete
+        assert result["total_input_channel_count"] == sum(map(len, groups))
+        # Stable pair/set IDs, membership and evidence across repeated discovery.
+        assert _get_vi_pairs(client, workspace) == result
+        if case in ("two", "two_plus_candidate"):
+            inc = result["three_phase_incomplete_sets"][0]
+            assert set(inc) == {"status", "source_id", "context_hint", "phase_convention", "incomplete_reason",
+                                "present_pairs", "missing_phases"}
+            assert inc["phase_convention"] == "RYB"
+            assert inc["missing_phases"] == [{"phase": "B" if case == "two" else "Y",
+                                             "reason": "not_found" if case == "two" else "needs_confirmation"}]
+        if case in ("two_mixed", "three_mixed"):
+            assert result["three_phase_incomplete_sets"][0]["incomplete_reason"] == "ambiguous_convention"
+        if complete:
+            found = result["three_phase_complete_sets"][0]
+            assert [p["phase"] for p in found["pairs"]] == ["R", "Y", "B"]
+            assert found["voltage_reference"] == "line_to_ground"
+            assert found["voltage_reference_confirmation_required"] is False
+            assert set(found["voltage_reference_evidence_names"]) == {"BAY VR", "BAY VY", "BAY VB"}

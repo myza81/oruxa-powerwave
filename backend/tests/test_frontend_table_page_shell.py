@@ -30,9 +30,23 @@ def _code(text: str) -> str:
 
 
 def _copied() -> dict[str, str]:
-    """destination -> source for every ``COPY src /usr/share/nginx/html/dest`` line of the frontend image."""
-    pairs = re.findall(r"^COPY\s+(\S+)\s+/usr/share/nginx/html/(\S+?)/?\s*$", DOCKERFILE.read_text(encoding="utf-8"), flags=re.M)
-    return {dest: src for src, dest in pairs}
+    """destination -> source for every ``COPY src /usr/share/nginx/html/dest`` line of the frontend image.
+
+    A rule may also name several sources, or glob patterns, and copy them into the web root (``COPY a-*.js b-*.css /usr/share/nginx/html/``, the
+    Calculated Channels rule): each file the patterns match in the frontend directory is copied under its own name."""
+    copied: dict[str, str] = {}
+    for line in DOCKERFILE.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^COPY\s+(.+?)\s+/usr/share/nginx/html/(\S*?)/?\s*$", line)
+        if not match:
+            continue
+        sources, dest = match.group(1).split(), match.group(2)
+        if dest == "":
+            for pattern in sources:
+                for path in sorted(FRONTEND_DIR.glob(pattern)):
+                    copied[path.name] = path.name
+        else:
+            copied[dest] = sources[0]
+    return copied
 
 
 def test_every_local_asset_index_html_loads_is_copied_into_the_image() -> None:

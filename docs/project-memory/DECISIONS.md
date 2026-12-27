@@ -19186,6 +19186,49 @@ intent. Details: LINE_TO_LINE_VOLTAGE.md §10. **Closed by DEC-116.**
 
 ---
 
+### DEC-115 information-projection checkpoint and approved C2-C design (2026-12-04)
+
+[DECISION] Owner attachment `76e3b72d-cd68-4821-b88e-b456cbc45e9a` authorizes
+only an additive nullable `channel_ref` on each existing L-L role readiness DTO.
+It projects the existing `PhaseRoleReadiness.channel_ref` with `ChannelRefOut`,
+from the same evaluated domain result. Identity is independent of eligibility:
+retain a supplied reference even when unready; expose null when the domain has
+none. No resolver invocation, display-name inference, membership traversal,
+readiness policy, API route or creation request change is authorized. Existing
+freshness limitations remain; this is not a transactional workspace snapshot.
+
+[IMPLEMENTATION / OWNER REVIEW PENDING] The candidate adds the response field and
+mapping in `backend/app/schemas/calculated_channel.py` only. Before/after actual
+API, schema, evaluation-count and protection evidence is recorded in
+[L-L readiness ChannelRef projection](LL_READINESS_CHANNEL_REF_PROJECTION.md).
+Keep the checkpoint uncommitted and unstaged until separate acceptance authority.
+The complete backend application tree legitimately changes through this bounded
+projection; its previous and computed candidate fingerprints are recorded there.
+
+[DECISION - APPROVED FUTURE FRONTEND ONLY] For subsequently authorized C2-C:
+
+- Retain Available Channels for independent browsing. No manual-role assignment
+  box or + action. Use flat read-only phase-voltage rows and compact native
+  Engineering Context/output dropdowns, accepted 0.7rem shared fonts and layout.
+- Initially no applied context. All Three is an inspection default only; the first
+  explicit context selection populates the draft. No automatic initial context or
+  silent substitution of an unavailable selected context/output.
+- Readiness arrival alone does not populate the draft. Unchanged relevant evidence
+  preserves intent/refs; changed evidence retains historical applied refs and
+  requires review. An exceptional **Use updated inputs** action explicitly adopts
+  updated authoritative evidence, never an engineering override/acknowledgement.
+  No automatic rebinding of applied input identities.
+- The enhanced existing L-L readiness response supplies both readiness and canonical
+  role identity; do not add a selected-context input-resolution request for reference
+  recovery. Future session/workspace/epoch, freshness and request-race handling is
+  still required. No indefinite-currency or transactional-snapshot claim.
+
+These future choices supersede preparation alternatives, not DEC-115 engineering
+policy. They are **not frontend functionality implemented by this checkpoint**.
+C2-C frontend and C3 remain HOLD. Slice 1F-B remains independent, deferred and
+non-blocking; separately governed engineering follow-ups are preserved. No runtime
+restart, newer-main integration, push, merge, rebase or deployment.
+
 ## DEC-116 — Per-unit base selection follows one representation rule on both the Measurement Group and Source Default paths: generic multi-input Voltage arithmetic (and its unary descendants) never auto-resolves a base
 
 Date: 2026-09-25
@@ -26687,6 +26730,38 @@ Status: **[APPROVED] -- implemented; integrated into `main` (`b843353`); deploye
 
 
 
+### DEC-190 follow-up — redesigned-editor ROCOF assignment (2026-12-05)
+
+[DECISION — owner approved; implementation pending final C2-C owner UAT] The
+redesigned Calculated Channels editor permits assignment only when the existing
+authoritative `signal.engineeringType` is exactly `Frequency` or `Undefined`.
+`Undefined` is provisional. Known Current, Voltage, Power and ROCOF, and missing,
+null, empty or unrecognized classification values, remain visible but unavailable
+for ROCOF assignment or replacement. Missing metadata is not canonical Undefined.
+No name, unit, waveform, filename or Engineering Context inference is introduced.
+
+This is a narrower redesigned-editor assignment policy. **The historical DEC-190
+backend and legacy explicit override contract above remains unchanged**, as do
+the evaluator, API schema and engineering prerequisites. Other operations retain
+their accepted assignment policies. Existing assigned references and occurrence
+identities survive metadata incompatibility or temporary inventory unavailability;
+show the reason and permit explicit removal or replacement. Do not silently edit
+the draft or substitute another input.
+
+For the later validation/parameter/creation stage, an Undefined input must require
+explicit confirmation that it contains **frequency measurements expressed in Hz**
+through the existing acknowledgement contract. Physical-input wording must explain
+that acknowledgement does not reclassify, convert units, modify samples or waive
+other prerequisites. Known incompatible quantities are not offered this escape
+hatch in the redesigned editor. No acknowledgement control or implicit override
+is authorized in this refinement; C3 remains HOLD pending separate authorization.
+
+**Owner-accepted trade-off:** genuine frequency samples incorrectly classified as
+another known engineering quantity remain blocked in the redesigned editor until
+an authoritative classification correction workflow is available. Such a workflow
+is not part of this refinement. See the additive cross-operation UAT appendix in
+[the C2-C report](CALCULATED_CHANNELS_UI_SLICE_2B_C2_C.md#appendix-w--owner-uat-rocof-input-quantity-restriction).
+
 ## DEC-185 -- Quadrilateral resistive reach is Right (+R) / Left (−R); a missing Left reach may take an explicit, non-authoritative 0.00 Ω suggestion
 
 Date: 2026-10-12
@@ -28419,6 +28494,13 @@ Following owner engineering-verification request (Items 1–5):
 
 ---
 
+### Amendment 2 (2026-12-17) — input waveform-form eligibility
+
+[DECISION] DEC-227 (owner-approved D-3) restricts the INPUT eligibility of the single-phase P/Q/S operations: an input authoritatively
+known to be an RMS or magnitude waveform is refused (non-overridable); an instantaneous or unknown-form input keeps its eligibility. The
+calculation mathematics (DEC-201 / DEC-PWR-003 sliding phasor) and the DEC-202-E type and DEC-202-D unit guards are unchanged. Amendment 1
+item 3 verified the *outputs'* downstream consumers; it did not address input form, which is the new evidence recorded in DEC-227.
+
 ## DEC-203 — V-I Pairing Phase A: Type-aware Voltage/Current Dropdown Grouping
 
 Status: Implemented (2026-10-31). Awaiting owner review before commit.
@@ -28813,6 +28895,85 @@ cancelled when the workspace is cleared.
   no pair is selected. Once a pair is locked, manual dropdowns are hidden. Owner to confirm
   whether they should remain visible in locked mode as an override mechanism.
 
+### Amendment 1 — isolated C2-A editor decisions (owner, 2026-12-03)
+
+[DECISION] The owner approved single-phase Active/Reactive/Apparent Power **input
+assignment only** in the isolated Calculated Channels editor. See
+[Slice 2B-C2-A implementation/UAT record](CALCULATED_CHANNELS_UI_SLICE_2B_C2_A.md).
+These decisions resolve the above candidate/association questions **for the new
+isolated editor**; the legacy builder and its historical behavior remain unchanged.
+
+- Manual roles start untargeted. Explicitly select Voltage or Current, select a
+  catalogue channel, then use the compact `+` action. No first-empty target,
+  quantity inference or assignment on channel selection. Fixed roles serialize
+  `[voltage, current]` independently of assignment order.
+- Explicitly chosen automatic pairs apply both exact backend refs atomically and
+  show a flat locked summary. No new ordinary automatic-pair confirmation flag.
+- A `needs_confirmation` candidate presents all actual alternatives and its
+  backend reason. Multiple-choice sides have no arbitrary default; the engineer
+  resolves both exact refs and uses **Confirm pair**. A singleton side can show
+  its sole ref, but singleton cross-recording candidates still need confirmation.
+  This corrects first-entry handling only in the new editor, not the legacy UI.
+- Change opens a transient picker; Cancel restores the applied presentation
+  without recreating refs. Manual retains both assigned refs, clears the applied
+  pair association and starts untargeted. Transient choices, role targets and
+  catalogue browsing are separate from the one immutable applied draft.
+- Inventory changes preserve refs and occurrence IDs. Unchanged supplied pairing
+  evidence can retain its association; changed/insufficient evidence retires
+  confirmation currency and requires renewed review. Unavailable pairs and removed
+  channels remain explicit retained/unresolved assignments; no automatic replacement.
+  Alias-only changes update presentation. Discovery never overwrites manual refs.
+- Assignment and candidate confirmation remain provisional, not proof of timing,
+  calibration, common NF, physical reference or waveform-representation validity.
+  Existing blockers/engineering authorities remain binding. C2-B/C2-C/C3,
+  representation qualification, forms, formulas, charts, preview and Create remain
+  separately governed. Existing four-card sizing and C1 behavior are preserved.
+
+[UAT] C2-A implementation is authorized locally, uncommitted/unstaged pending
+owner acceptance; no push, integration or deployment is authorized. This amendment
+does not claim owner UAT has passed or alter any backend engineering policy.
+
+
+### Amendment 2 ? isolated C2-A Manual presentation and role guardrails (owner, 2026-12-03)
+
+[DECISION] Owner attachment `ee0511ac-153c-4f25-83e6-eaf651b5a5f3`
+authorizes these refinements for isolated `active_power`, `reactive_power` and
+`apparent_power` only. [C2-A report appendix U](CALCULATED_CHANNELS_UI_SLICE_2B_C2_A.md#u-owner-uat-manual-presentation-and-electrical-role-guardrails)
+contains implementation and verification evidence. This supersedes appendix T's
+rule hiding the selected-channel box when Manual has no target.
+
+- Manual always shows the approved two-line selection box and compact `+`.
+  Untargeted, `+` is disabled with ?Select Voltage or Current.? Channel selection
+  may precede or follow explicit role targeting. Neither action assigns an input.
+- Applied automatic/confirmed pairs and transient pair/candidate workflows hide
+  that entire manual box and its assignment note/spacing. Cancel restores the
+  applied presentation and retained target. Actual catalogue selection survives;
+  showing the box resolves the current identity, without a draft edit or request.
+- One frontend projection of the existing backend role contract uses catalogue
+  `engineeringType`, directly supplied by original/calculated `engineering_type`:
+  Voltage or canonical Undefined for Voltage, Current or canonical Undefined for
+  Current. Other recognized canonical types are incompatible. Missing/unrecognized
+  metadata is not silently reclassified as Undefined or confirmed incompatible;
+  it remains unclassified and provisional under later authoritative validation.
+- While Manual has an explicit target, incompatible Available rows stay in their
+  existing hierarchy, neutrally disabled with an accessible reason. Mouse/keyboard
+  cannot newly select them. Retained incompatible selections remain selected, with
+  a disabled assignment action and a concise reason. Browsing preferences stay intact.
+- Explicit assignment re-resolves current metadata and the session/workspace/epoch,
+  applying the same predicate and existing blockers. Atomic pair application and
+  candidate confirmation also recheck both roles, rejecting the entire application
+  with the applicable reason. No substitute candidate or new pairing detector.
+- Assigned refs and occurrence IDs survive incompatible metadata changes, with an
+  explicit mismatch and existing Manual Clear/Replace transitions. Role restrictions
+  retire with target/workflow/session/workspace/navigation lifecycle; C1, Layer 1,
+  Recording Details, Waveform Analysis and the legacy builder remain unchanged.
+- Matching quantity and Undefined remain provisional. ?Engineering validation
+  pending.? remains visible. No unit/name/phase/form detector, backend policy change
+  or general engineering validator is authorized. C2-B/C2-C/C3 remain HOLD.
+
+[UAT] Authorized local candidate only; all changes remain uncommitted/unstaged
+pending final owner acceptance. No newer-main integration, push or deployment.
+
 ---
 
 ## DEC-208 — Phase E Owner Scope Decision: Three-Phase Power Calculated Channels
@@ -29038,6 +29199,66 @@ These decisions were made and implemented during Phase E-3B (three-phase power f
   is unchanged and remains the sole source for canonical stored channel names — stored
   names continue to read `P₃ (VA, IA, VB, IB, VC, IC)` etc. Single-phase display labels
   (`P`, `Q`, `|S|`) are unchanged. Implemented in commit `02b1a68`; UAT PASSED 2026-11-02.
+
+
+### DEC-208-L implementation alignment checkpoint (owner, 2026-12-04)
+
+[DECISION] Owner attachment `4520dd93-c472-4cad-8a94-198fe9a6a755` authorizes a
+bounded implementation correction before C2-B. The already-approved DEC-208-L
+minimum of **two automatic V-I pairs per existing source/context group** is
+unchanged. A missing gate previously emitted an incomplete set for a lone pair;
+the shared resolver now excludes groups below two only from incomplete extraction.
+Lone automatic pairs and candidates remain in their existing single-phase outputs;
+complete-set rules/IDs/reference evidence and discovery schemas remain intact.
+No frontend filter, phase detector, numerical or engineering-policy change.
+
+[UAT] Correction candidate only, uncommitted/unstaged pending owner review. Source,
+changed expectations, before/after imported-fixture evidence, regression results
+and limitations: [DEC-208-L implementation alignment report](DEC_208_L_IMPLEMENTATION_ALIGNMENT.md).
+Earlier DEC-208 decisions and accepted C2-A behavior remain binding.
+
+[DECISION - FUTURE DESIGN ONLY] For subsequently authorized C2-B assignment:
+use **three flat pair groups**, each with individual Voltage/Current role rows.
+No editable voltage-reference or phase-pairing acknowledgements during C2-B;
+show applicable discovery-supplied reference requirements read-only. Editable
+acknowledgements belong to a separately authorized contextual-validation/parameter
+stage. These future choices are approved, **not implemented by this checkpoint**.
+C2-B/C2-C/C3 implementation remains HOLD. No newer-main integration, commit,
+push, merge, rebase or deployment is authorized for this correction candidate.
+
+
+### DEC-208 implementation follow-up: Slice 2B-C2-B (2026-12-04)
+
+[IMPLEMENTATION / OWNER UAT PENDING] Following local DEC-208-L acceptance at
+`ffb1f2024d90a51d5483cba20fe7bf4e22cbea98`, owner attachment
+`5d5d71ef-a495-4427-8338-aa113b3bee8e` authorizes three-phase input assignment
+in the isolated Calculated Channels editor. The candidate extends the existing
+immutable draft owner and C2-A presenter for the three existing operations.
+It uses three flat pair groups with individual Voltage/Current rows, explicit
+Manual targets, six distinct canonical references and atomic complete-set
+application in the exact discovery-supplied order. Manual positions remain
+neutral; current automatic phase labels use supplied phase/convention only.
+
+DEC-207 amendments and DEC-208 D-Q remain engineering authorities. Incomplete
+groups are read-only projections of the corrected resolver, without a second
+browser threshold. Discovery-supplied reference requirements are read-only;
+editable acknowledgements remain deferred to separately authorized validation /
+parameters. DEC-208-O source-list changes retire the active automatic association
+without deleting assigned occurrences or reviving it from a same-ID response.
+Assignment and structural completeness do not constitute engineering validation.
+
+The accepted backend application tree remains
+`1c224fca8d41fc78eaa2d6d185d9bf64e33b3d5a`. No backend, mathematical, timing,
+calibration, nominal-frequency, unit, phase or voltage-reference policy is changed.
+This follow-up advances the earlier future-design-only status for C2-B assignment;
+its historical checkpoint text is preserved. C2-C and C3 remain HOLD. Slice 1F-B
+remains independent, deferred and non-blocking. No commit, integration, push,
+merge, rebase or deployment is authorized for this candidate.
+
+See [Slice 2B-C2-B implementation and verification report](CALCULATED_CHANNELS_UI_SLICE_2B_C2_B.md)
+for exact inventory, evidence, limitations and owner-runtime coordination. The
+owner runtime predates the accepted resolver; frontend source currency and HTTP
+health alone do not establish corrected backend readiness.
 
 ## DEC-209 — PC-001 Current common-base policy requires explicit, separate measurement and base reference sides
 
@@ -29956,6 +30177,33 @@ Record: [PU_VOLTAGE_BASE_SIDE_RETIREMENT_2026-11-27.md](PU_VOLTAGE_BASE_SIDE_RET
 DEC-219, Amendment 1 (W-1) and Amendment 2 (UI simplification) were accepted by the owner after DEV UAT of `4885ca2`. This note records the acceptance only; it changes no rule.
 Numbering: DEC-217 remains reserved for NF-001 on the unpublished NF branches. Deferred, not authorised: the legacy Secondary base management mechanism (W-2) and the deprecation of the
 `*_base_reference_side` API fields. Record: [PU_WORKSTREAM_FINAL_ACCEPTANCE_AND_RELEASE_READINESS_2026-11-27.md](PU_WORKSTREAM_FINAL_ACCEPTANCE_AND_RELEASE_READINESS_2026-11-27.md).
+## DEC-115 follow-up — owner-authorized C2-C context-driven isolated input configuration (2026-12-05)
+
+[DECISION / IMPLEMENTATION CANDIDATE] Owner attachment
+`69968605-ad20-4666-ac9d-07ff05771a7a` authorizes the four approved C2-C frontend
+decisions after local acceptance of the additive readiness ChannelRef projection
+(`7f66c74c8cd68b2fa2c925f6f1de17f9d0742718`). The enhanced backend application
+tree `56e624a9167be1b18a5091d8dda29e87637ec7e0` remains protected.
+
+The isolated `?ccEditor=foundation` editor now uses one enhanced all-context L-L
+readiness response, explicit context selection, All Three inspection default,
+flat readonly voltage rows and compact native output/context dropdowns. Applied
+immutable evidence is separate from latest readiness; changed evidence retains
+historical refs, with guarded exceptional **Use updated inputs** adoption and no
+engineering override. Available Channels stays independently browsable; no manual
+assignment control or identity-resolution request is added. Shared notation,
+0.7rem typography and accepted layout/minimum-height policies remain unchanged.
+
+[UAT-PENDING] This is frontend input configuration only, uncommitted/unstaged
+pending owner review. Readiness equality has no server/dependency revision and
+does not imply indefinite validity or C3 validation. Owner runtime remains a
+separately coordinated restoration task. Full evidence, limits, actual/projected
+fixtures and verification history are in
+[Slice 2B-C2-C](CALCULATED_CHANNELS_UI_SLICE_2B_C2_C.md).
+No engineering policy, backend calculation/resolver, API route or creation request
+changes. C3, integration and subsequent slices remain HOLD. Slice 1F-B stays
+independent/deferred/non-blocking. No owner-runtime restart, push, merge, rebase
+or deployment is authorized by this implementation.
 
 ---
 
@@ -30736,6 +30984,105 @@ Date: 2026-12-16. Status: **Standing owner requirement, recorded as stated; not 
 - **`[DECISION]` Scope.** This is a standing requirement for D3-S3 and every subsequent enhancement, not a D3-S3-only preference. It is a design discipline in the sense of DEC-214, not a new approval gate for every minor UI change; wording and presentation are confirmed in owner UAT.
 
 Impact: documentation and process only; no runtime, API, test-assertion or configuration change.
+
+### Amendment 2 (2026-12-06) — IC03 D-01: Calculated Channels displayed Trigger alignment
+
+[DECISION] Owner authorization `2190fb43-3765-4b15-8def-437032e79200`
+explicitly approves IC03-A D-01 Alternative A. The previously accepted Slice 2B-B
+Calc-specific **Unknown Event Date for every uninterpreted clock** fallback is
+superseded for currently implemented Calc presentation surfaces:
+
+- Verified and manually interpreted recordings use the backend's effective
+  displayed Trigger calendar date in the configured application timezone.
+- An unknown, uninterpreted clock with a usable raw Trigger uses that raw
+  displayed calendar date, with explicit **timezone unverified** qualification
+  at the recording/provenance level. A mixed date group has no implied common
+  verification status.
+- Missing/unusable Trigger retains Unknown Event Date. Start/upload/browser time
+  never substitutes for Trigger. Multiple/unresolved provenance never acquires a
+  fictitious single recording or date.
+
+Reuse `wwHcgTrigger` / `wwFormatSourceTimestamp`, the existing effective-UTC and
+display-timezone authorities; no Calc parser, timezone detector or timing engine.
+Regrouping/labels do not edit canonical refs, occurrences or draft revisions.
+Actual time-reference changes retain existing timing/readiness invalidation.
+Calendar grouping is not proof of alignment, recorder-clock accuracy or eligibility.
+
+[FACT / COORDINATION] Full commit `279a803692f091cad1c27d5875108700d2d41b53`
+is an ancestor of pinned upstream `930c78243fbb34d6e2840ab2d77bbcc2304fd1ae`
+(PR #24). Amendment 1's earlier local/not-merged wording is historical. Git
+inclusion does not close owner review or certify deployment. The owner confirms
+the separate Timestamp Display Standardisation workstream is paused pending this
+alignment; IC03-B neither resumes nor closes it. Its review qualifications remain.
+Future waveform presentation obligations carry into Slices 2D/2E; no waveform
+implementation, timing mathematics, C3 or full IC03-C verification is authorized.
+
+### Closure (2026-12-17) — Timestamp Display Standardisation workstream
+
+[DECISION] (owner, 2026-12-17) With IC03 integrated acceptance the prerequisite that paused this workstream is satisfied, and the workstream is **formally closed**: Q1 integrated IC03 owner UAT plus the existing automated evidence is accepted (no standalone UAT); Q3 removal of the "(UTC±hh:mm; user assigned)" suffix from displayed values is accepted because the badge, the Recording Timestamp dialog and the Start-value tooltip keep the timezone provenance accessible; Q4 the optional dialog display-timezone row is deferred; the simulation-only qualification for real recorder-declared-offset recordings is retained. No timestamp production implementation is authorized. Record: [TIMESTAMP_DISPLAY_STANDARDISATION_2026-12-04.md](TIMESTAMP_DISPLAY_STANDARDISATION_2026-12-04.md#formal-closure-2026-12-17).
+
+
+## DEC-227 — Power waveform-form eligibility: known RMS/magnitude inputs are refused by the shared validator (C3 / D-3)
+
+**Date:** 2026-12-17. **Status:** approved by the owner (C3 + 2C Stage 2 authorization, D-3a/b/c); implemented locally on
+`feature/c3-2c-stage1-preflight-20261217`; not pushed. **Applies to:** the existing instantaneous-input single-phase and three-phase P, Q and S
+operations (DEC-202, DEC-208). **Does not change:** any calculation mathematics, DEC-202-E types, DEC-202-D units, timing, calibration, reference,
+nominal-frequency or per-unit rules.
+
+### Issue and evidence (the new evidence that reopens DEC-202's input contract)
+
+[FACT] The sliding-phasor kernel (one trailing cycle at the nominal frequency, S = V·conj(I)) is only meaningful for an instantaneous waveform.
+With RMS-magnitude inputs it returns a silent numerical zero (about 1e-31 MW, against 0.0433 MW for the same quantity as instantaneous
+waveforms) with no error or warning, and Create accepted that combination. The same kind of estimator is already guarded elsewhere (RMS
+creation DEC-048, Phasor analysis DEC-088/107/108, Line-to-Line creation DEC-115); power creation checked nothing. Independent oracle and
+the retained evidence: `backend/tests/test_power_waveform_form_policy.py` (`test_the_silent_zero_that_the_policy_prevents`).
+
+### D-3a — eligibility policy
+
+- An authoritatively known **instantaneous** waveform stays eligible, subject to every existing validation.
+- An authoritatively known **RMS or magnitude** waveform is a **non-overridable blocker**. Any other authoritatively known form that is not
+  instantaneous is likewise blocked; no additional classification is invented (the existing set is `instantaneous`, `rms`, `magnitude`,
+  `unknown`).
+- An **unknown** waveform form keeps its existing eligibility and alone never needs an acknowledgement. Detector uncertainty alone never
+  rejects.
+- A form is never inferred from a display name, a unit or appearance. A declared or inherited form is used only where its propagation is
+  authoritative under the existing model (`derive_waveform_form`: Reverse Polarity and Multiply pass the form through; Addition/Subtraction
+  inherit only a unanimous known form; Absolute Value and ROCOF lose it; the RMS operation and the single-phase power operations are `rms` by
+  construction; a descendant whose form cannot be established stays `unknown`).
+
+### D-3b — one enforcement authority
+
+The check lives in the shared validator (`CalculationValidation`, checks `power_input_form` and `p3_input_form`, stage B, metadata only). It
+therefore applies identically to the preflight, the existing Create endpoint, single-phase and three-phase P/Q/S, the legacy builder (through
+its established `detail.message` error path) and the redesigned editor. There is no frontend-only policy. It runs after every existing check
+that applies to the power operations, so only a configuration that Create previously accepted changes outcome; every configuration it already
+refused keeps its first error code (pinned by tests). The decision is made with `classify_input_form` called only when the declared form
+decides it (`form_requires_detector` is False): the detector never runs in the blocking path or in Create.
+
+### D-3c — detector
+
+Detector findings are **advisory only**. For a power input whose form is undeclared, the preflight at samples depth classifies a bounded
+slice (the detector's own one-second slice, `rms_detector.MAX_SLICE_SECONDS`) and reports `input_form_looks_rms` or `input_form_unconfirmed` as an
+advisory; it never blocks, never requires an acknowledgement, never runs in Create and never runs while a blocker exists. The existing
+detector policies for RMS, phasor analysis and Line-to-Line Voltage are unchanged and deliberately not harmonised with this one.
+
+### Saved channels and RMS display
+
+Existing saved calculated channels are never deleted, modified or recalculated; the restriction applies to new calculation attempts and
+applicable future re-evaluation (no existing path re-validates a saved channel: Create is the only caller). RMS Waveform Display is a view-only
+representation that changes no channel property and is not part of the preflight or Create contract, so an eligible native instantaneous
+channel does not become ineligible because it is displayed as RMS (verified through the API after displaying both channels as RMS).
+
+### Record corrections
+
+The Stage 1 record said all six power outputs carry the `rms` form. Only the three single-phase outputs do (`derive_waveform_form`); the
+three-phase outputs are `unknown`. There is no eligibility consequence: a power output is refused as a power input by the existing
+DEC-202-E / DEC-208 type check before any form rule.
+
+### Verification
+
+`backend/tests/test_power_waveform_form_policy.py` (matrix over every slot, precedence, calculated and derived inputs, detector, numerical
+evidence, saved channels, display mode, slot indexes) and the inverted Stage 1 pin in `test_calculated_channel_preflight.py`.
 
 
 ## DEC-228 — D3-UAT-001: a CSV/Excel file that needs preparation opens Data Preparation after upload and stays reachable in Recording Details ("Needs preparation")

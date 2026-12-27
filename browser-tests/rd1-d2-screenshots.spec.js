@@ -1,3 +1,4 @@
+const { evidencePath } = require('./support/evidence_paths');
 // One-off screenshot capture for RD-1 D2 refinement UAT evidence.
 // Captures 5 screenshots: read-only (auto_resolved), read-only (needs_review),
 // edit mode (auto-detected ref), edit mode (Advanced open + Clear btn), edit dark.
@@ -7,10 +8,10 @@ const { test, expect } = require("./support/test");
 const path = require("path");
 
 const FIXTURES = path.join(__dirname, "..", "backend", "tests", "fixtures", "comtrade");
-const OUT_DIR = path.join(__dirname, "..", "docs", "project-memory", "evidence", "rd1-d2-refine");
+
 
 const { mkdirSync } = require("fs");
-mkdirSync(OUT_DIR, { recursive: true });
+
 
 async function navigateToRd(page) {
     await page.locator("#mainNavRecordingDetailsBtn").click();
@@ -98,7 +99,7 @@ test("SS-01: screenshot read-only auto_resolved light", async ({ page }) => {
         detection_reason: "detected_from_names",
     }, "SS_AUTO_RESOLVED");
     await page.locator("#wwRdDetailsBody").screenshot({
-        path: path.join(OUT_DIR, "1-readonly-auto-resolved-light.png"),
+        path: evidencePath("1-readonly-auto-resolved-light.png"),
     });
 });
 
@@ -116,7 +117,7 @@ test("SS-02: screenshot read-only needs_review light", async ({ page }) => {
         detection_reason: null,
     }, "SS_NEEDS_REVIEW");
     await page.locator("#wwRdDetailsBody").screenshot({
-        path: path.join(OUT_DIR, "2-readonly-needs-review-light.png"),
+        path: evidencePath("2-readonly-needs-review-light.png"),
     });
 });
 
@@ -135,7 +136,7 @@ test("SS-03: screenshot edit mode auto-detected reference light", async ({ page 
     await page.locator("#wwRdDetailsBody #wwRdVoltageEditBtn").click();
     await expect(page.locator("#wwRdDetailsBody #wwRdVoltageApplyBtn")).toBeVisible({ timeout: 3000 });
     await page.locator("#wwRdDetailsBody").screenshot({
-        path: path.join(OUT_DIR, "3-edit-auto-detected-light.png"),
+        path: evidencePath("3-edit-auto-detected-light.png"),
     });
 });
 
@@ -154,7 +155,7 @@ test("SS-04: screenshot edit mode advanced expanded clear button light", async (
     await page.locator("#wwRdDetailsBody #wwRdVoltageEditBtn").click();
     await expect(page.locator("#wwRdDetailsBody #wwRdVoltageApplyBtn")).toBeVisible({ timeout: 3000 });
     await page.locator("#wwRdDetailsBody").screenshot({
-        path: path.join(OUT_DIR, "4-edit-advanced-clear-light.png"),
+        path: evidencePath("4-edit-advanced-clear-light.png"),
     });
 });
 
@@ -177,6 +178,6 @@ test("SS-05: screenshot edit mode dark theme", async ({ page }) => {
     await page.locator("#wwRdDetailsBody #wwRdVoltageEditBtn").click();
     await expect(page.locator("#wwRdDetailsBody #wwRdVoltageApplyBtn")).toBeVisible({ timeout: 3000 });
     await page.locator("#wwRdDetailsBody").screenshot({
-        path: path.join(OUT_DIR, "5-edit-dark-theme.png"),
+        path: evidencePath("5-edit-dark-theme.png"),
     });
 });

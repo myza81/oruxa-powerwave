@@ -321,6 +321,13 @@ class InvalidPowerInputUnitError(ImportServiceError):
     code = "invalid_power_input_unit"
 
 
+class InvalidPowerInputWaveformFormError(ImportServiceError):
+    """DEC-227 (D-3): a power operation's voltage or current input is authoritatively known to be an RMS or magnitude series
+    (a declared waveform form), not the instantaneous waveform the sliding-phasor power kernel needs. Not overridable."""
+
+    code = "invalid_power_input_waveform_form"
+
+
 # ---- DEC-208 (Phase E): Three-Phase Power Calculated Channels ----
 
 
@@ -387,6 +394,13 @@ class NullPolicyNotImplementedError(ImportServiceError):
     outright, never silently downgraded to another policy."""
 
     code = "null_policy_not_implemented"
+
+
+class DedicatedReadinessRequiredError(ImportServiceError):
+    """C3 preflight: the operation has its own context/readiness contract (Line-to-Line Voltage), so the generic preflight does
+    not validate it and never competes with that authority."""
+
+    code = "dedicated_readiness_required"
 
 
 class RequireManualValueNullError(ImportServiceError):
@@ -1702,3 +1716,43 @@ class TableExportStorageError(TableExportError):
     """The export file could not be written (storage unavailable or full). No file was published."""
 
     code = "table_export_storage_unavailable"
+
+
+# ---- Calculated Waveform Preview (Slice 2E) ----
+
+
+class PreviewNotReadyError(ImportServiceError):
+    """The configuration cannot be previewed yet: it is incomplete, blocked, or a required acknowledgement is missing or stale.
+    The preview re-derives this from the same authoritative validation Create runs; it never trusts the client's own status."""
+
+    code = "preview_not_ready"
+
+
+class PreviewConfigurationChangedError(ImportServiceError):
+    """The configuration or the evidence it was validated against is no longer what the request says it was (a changed recording,
+    calibration, frequency, or the applied Line-to-Line inputs). Nothing was calculated."""
+
+    code = "preview_configuration_changed"
+
+
+# ---- Create and Save Calculated Channels (Slice 2F) ----
+
+
+class CreationNotReadyError(ImportServiceError):
+    """The configuration cannot be created yet: it is incomplete, blocked, or a required acknowledgement is missing or stale. Create
+    re-derives this from the same authoritative validation Preview and the preflight run; it never trusts the client's own status."""
+
+    code = "creation_not_ready"
+
+
+class CreationAttemptConflictError(ImportServiceError):
+    """The creation attempt identity was already used for a different request (another operation or other names). Nothing was created."""
+
+    code = "creation_attempt_conflict"
+
+
+class CreationConfigurationChangedError(ImportServiceError):
+    """The configuration or the evidence it was reviewed against is no longer what the request says it was (a changed recording,
+    calibration, frequency, or the applied Line-to-Line inputs). Nothing was created."""
+
+    code = "creation_configuration_changed"

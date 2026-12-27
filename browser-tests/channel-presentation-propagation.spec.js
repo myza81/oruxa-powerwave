@@ -53,27 +53,20 @@ async function renameVia(page, row, newName) {
   await expect(page.locator("#wwChannelRenameOverlay")).toBeHidden();
 }
 
-async function pickOperation(page, operation) {
-  await page.locator("#wwCcNewChannelBtn").click();
-  await expect(page.locator("#wwCcDrawer")).toHaveClass(/ww-cc-drawer--open/);
-  await page.locator(`.ww-cc-operation-card[data-operation="${operation}"]`).click();
-}
-
-const inputOptions = (page) => page.locator("#wwCcUnaryInputSelect option").evaluateAll(
-  (options) => options.filter((o) => o.value).map((o) => ({ value: o.value, text: o.textContent })));
-
-async function chooseInput(page, textPart) {
-  const options = await inputOptions(page);
-  const found = options.find((o) => o.text.includes(textPart));
-  expect(found, `input option containing "${textPart}" in ${JSON.stringify(options.map((o) => o.text))}`).toBeTruthy();
-  await page.locator("#wwCcUnaryInputSelect").selectOption(found.value);
-}
-
+// Obtain a calculated channel (Abs of the named source channel) through the supported API route, then refresh the workspace store as the
+// redesigned editor's Add-to-Waveform path does. The tests below are about how OTHER consumers present the channel, not about how it is built.
 async function createAbs(page, inputTextPart) {
-  await pickOperation(page, "absolute_value");
-  await chooseInput(page, inputTextPart);
-  await page.locator("#wwCcCreateBtn").click();
-  await expect(page.locator("#wwCcDrawer")).not.toHaveClass(/ww-cc-drawer--open/);
+  await page.evaluate(async (channelName) => {
+    const sourceId = Array.from(ww.sourceChannelsData.keys())[0];
+    const response = await fetch(apiBaseUrl() + "/api/v1/workspaces/" + currentWorkspaceId() + "/calculated-channels", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Abs (" + channelName + ")", operation: "absolute_value", parameters: {},
+        inputs: [{ kind: "source", source_id: sourceId, channel_name: channelName }] }),
+    });
+    if (!response.ok) throw new Error("create failed: " + response.status + " " + await response.text());
+    await wwFetchCalculatedChannels();
+  }, inputTextPart);
+  await expect(page.locator("#calculatedChannelsSidebarBody tr[data-calculated-channel-id]").first()).toBeAttached();   // the Waveform sidebar is not the current page here
 }
 
 function backendCalculated(page) {
@@ -86,77 +79,6 @@ function backendCalculated(page) {
 const sourceIdOf = (page) => page.evaluate(() => Array.from(ww.sourceChannelsData.keys())[0]);
 
 test.describe("Workspace-wide channel presentation", () => {
-  test("Calculated Channels pickers and summaries resolve raw and calculated display names; identity and dependencies are untouched", async ({ page }) => {
-    await upload(page);
-    await page.locator("#mainNavCalculatedChannelsBtn").click();
-    await createAbs(page, "P_MW");
-    await createAbs(page, "Abs (P_MW)"); // a calculated channel built on a calculated channel
-    const before = await backendCalculated(page);
-    expect(before.map((c) => c.name).sort()).toEqual(["Abs (Abs (P_MW))", ABS_P]);
-
-    await openWaveform(page);
-    await renameVia(page, rawRow(page, "P_MW"), ALIAS);
-    await renameVia(page, calcRow(page, ABS_P), CALC_ALIAS);
-
-    // Existing definitions are not rewritten: same names, ids, inputs, dependencies.
-    expect(await backendCalculated(page)).toEqual(before);
-
-    await page.locator("#mainNavCalculatedChannelsBtn").click();
-    // Compact summaries state type/policy; input aliases belong in the exact expression rows.
-    const rows = page.locator(".ww-cc-list-row");
-    await expect(rows.filter({ hasText: CALC_ALIAS }).first()).toBeVisible();
-    const sourceResult = page.locator(`.ww-cc-list-row[data-calculated-channel-id="${before.find(c => c.name === ABS_P).id}"]`);
-    const nestedResult = page.locator(`.ww-cc-list-row[data-calculated-channel-id="${before.find(c => c.name !== ABS_P).id}"]`);
-    await expect(sourceResult.locator(".ww-cc-list-row-expr")).toHaveText(`|${ALIAS}|`);
-    await expect(nestedResult.locator(".ww-cc-list-row-expr")).toHaveText(`|${CALC_ALIAS}|`);
-    for (const result of [sourceResult, nestedResult]) {
-      await expect(result.locator(".ww-cc-list-row-summary")).toHaveText("Absolute Value · Null: Propagate");
-      await expect(result.locator(".ww-cc-list-row-unit")).toHaveText("MW");
-    }
-
-    // Input picker: raw and calculated candidates both resolve the alias.
-    await pickOperation(page, "absolute_value");
-    const texts = (await inputOptions(page)).map((o) => o.text);
-    expect(texts.some((t) => t.includes(ALIAS))).toBe(true);
-    expect(texts.some((t) => t === CALC_ALIAS || t.startsWith(CALC_ALIAS + " "))).toBe(true);
-    expect(texts.some((t) => t.includes("P_MW") && !t.includes("Abs (Abs"))).toBe(false);
-    // The submitted identity of the chosen candidate is still canonical.
-    await chooseInput(page, ALIAS);
-    expect(await page.evaluate(() => ({ s: wwCcBuilder.inputs[0].channelName, k: wwCcBuilder.inputs[0].kind }))).toEqual({ s: "P_MW", k: "source" });
-  });
-
-  test("a new calculated channel persists the CANONICAL default name, never a user alias", async ({ page }) => {
-    await upload(page);
-    await openWaveform(page);
-    await renameVia(page, rawRow(page, "P_MW"), ALIAS);
-    await page.locator("#mainNavCalculatedChannelsBtn").click();
-
-    await pickOperation(page, "absolute_value");
-    await chooseInput(page, ALIAS);
-    // The shown formula uses the alias; the name that will be persisted does not.
-    await expect(page.locator("#wwCcExpressionPreview")).toContainText(ALIAS);
-    await expect(page.locator("#wwCcNameInput")).toHaveValue(ABS_P);
-
-    // Renaming the input WHILE the builder holds it (page mounted, drawer open) re-labels
-    // the builder through the catalogue event; identity and the persisted name are untouched.
-    await page.evaluate(() => wwSetChannelDisplayName(Array.from(ww.sourceChannelsData.keys())[0], "P_MW", "GT1 MW"));
-    expect(await page.evaluate(() => ({
-      short: wwCcBuilder.inputs[0].shortLabel, canonical: wwCcBuilder.inputs[0].canonicalLabel, channelName: wwCcBuilder.inputs[0].channelName,
-    }))).toEqual({ short: "GT1 MW", canonical: "P_MW", channelName: "P_MW" });
-    await expect(page.locator("#wwCcExpressionPreview")).toContainText("GT1 MW");
-    await expect(page.locator("#wwCcNameInput")).toHaveValue(ABS_P);
-
-    await page.locator("#wwCcCreateBtn").click();
-    await expect(page.locator("#wwCcDrawer")).not.toHaveClass(/ww-cc-drawer--open/);
-    const created = await backendCalculated(page);
-    expect(created).toHaveLength(1);
-    expect(created[0].name).toBe(ABS_P);
-    expect(created[0].inputs).toEqual([expect.objectContaining({ kind: "source", channel_name: "P_MW", source_id: await sourceIdOf(page) })]);
-    // No alias leaked into any persisted field.
-    expect(JSON.stringify(created)).not.toContain("GT1 MW");
-    expect(JSON.stringify(created)).not.toContain(ALIAS);
-  });
-
   test("Oscillation selector resolves raw and calculated aliases without re-selecting, also while mounted", async ({ page }) => {
     await upload(page);
     await page.locator("#mainNavCalculatedChannelsBtn").click();

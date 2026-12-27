@@ -38,23 +38,17 @@ _COMPOSERS = [
     "function wwLineToLineFormulaHtml(pair, phaseDisplay)",
     "function wwLineToLineNameHtml(name, bayName, pair, phaseDisplay)",
     "function wwCalculatedChannelNameHtml(calc)",
-    "function wwCcComputeExpressionPreview(html)",
     "function wwCcExpressionFor(calc, html)",
-    "function wwCcLlExpressionPreviewHtml()",
-    "function wwCcLlPlannedNamesHtml()",
     "function wwRefDescribeAssessmentDefinition(definition, options)",
 ]
 # Their unwrapped parts; the one caller above wraps the result.
 _WRAPPED_BY_CALLER = [
-    "function wwCcComputeExpressionPreviewParts(html)",
     "function wwCcExpressionParts(calc, html)",
 ]
 # Readable operation text (names, previews, formulas, summaries).
 _OPERATION_TEXT = [
-    "function wwCcComputeSuggestedName()",
-    "function wwCcComputeExpressionPreviewParts(html)",
+    "function wwCcSuggestedNameFor(operation, inputs, settings)",     # Slice 2F: the one shared rule
     "function wwCcExpressionParts(calc, html)",
-    "function wwCcOperationSummaryText(calc)",
 ]
 
 
@@ -187,18 +181,14 @@ def test_readable_operation_words_take_a_space_before_the_parenthesis():
         body = _function_body(source, signature)
         joined = [lit for lit in _STRING_LITERAL.findall(body) if re.search(r"[A-Za-z]\($", lit[1:-1])]
         assert joined == [], f"{signature}: {joined} -- use 'Name (' (e.g. \"RMS (\")"
-    assert '"RMS (" + labels[0] + ")"' in _function_body(source, "function wwCcComputeSuggestedName()")
-    assert '"Abs (" + labels[0] + ")"' in _function_body(source, "function wwCcComputeSuggestedName()")
-    assert '"Result = RMS (" + labels[0]' in _function_body(source, "function wwCcComputeExpressionPreviewParts(html)")
+    assert '"RMS (" + labels[0] + ")"' in _function_body(source, "function wwCcSuggestedNameFor(operation, inputs, settings)")
+    assert '"Abs (" + labels[0] + ")"' in _function_body(source, "function wwCcSuggestedNameFor(operation, inputs, settings)")
     assert 'return "RMS (" + names[0]' in _function_body(source, "function wwCcExpressionParts(calc, html)")
 
 
 def test_symbolic_operation_forms_are_unchanged():
     # Mathematical forms stay symbolic: −x, |x|, k × x, A + B, A − B.
-    body = _function_body(source := _source(), "function wwCcComputeExpressionPreviewParts(html)")
-    for form in ('"Result = −" + labels[0]', '"Result = |" + labels[0] + "|"', '" × " + labels[0]',
-                 'labels.join(" + ")', 'labels.join(" − ")'):
-        assert form in body, form
+    source = _source()
     stored = _function_body(source, "function wwCcExpressionParts(calc, html)")
     for form in ('"-1 × " + names[0]', '"|" + names[0] + "|"', 'names.join(" + ")', 'names.join(" − ")'):
         assert form in stored, form

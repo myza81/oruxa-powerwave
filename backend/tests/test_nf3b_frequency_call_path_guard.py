@@ -49,7 +49,8 @@ ATTRIBUTE_READS = {
 FREQUENCY_KEYS = {
     ("domain/oscillation_classification.py", "nominal_frequency_hz"): 3,       # D  C-08 (NF-3G): reads each member's EFFECTIVE value; the agreement rule decides
     ("providers/ben/provider.py", "nominal_frequency_hz"): 1,                  # D  C-18 BEN upload value
-    ("services/calculated_channel_service.py", "nominal_frequency_hz"): 4,     # D  C-14 (RMS parameter); the power channels (C-13, NF-3F) store the EFFECTIVE value
+    ("services/calculated_channel_service.py", "nominal_frequency_hz"): 5,     # D  C-14 (RMS parameter); the power channels (C-13, NF-3F) store the EFFECTIVE value; C3 Stage 1: the check table's "awaiting" test reads the same RMS parameter
+    ("services/calculated_channel_preflight.py", "nominal_frequency_hz"): 1,   # K  C3 Stage 1: names the RMS parameter an acknowledgement digest is bound to; reads no frequency
     ("services/calculated_channel_staleness.py", "nominal_frequency_hz"): 1,   # K  NF-3E: reads the STORED parameter to compare it with the accessor
     ("services/compliance_readiness_service.py", "nominal_frequency_hz"): 2,   # M  C-04 NF-3C
     ("services/oscillation_cross_signal_service.py", "nominal_frequency_hz"): 2,  # M  C-07 NF-3C
@@ -113,6 +114,12 @@ ACCESS_IMPORTERS = {
     # NF-3E: derived staleness compares a stored RMS frequency with the accessor's answer (the only reader of the effective frequency there);
     # the creation service takes the accessor to stamp provenance, verify a recording-following frequency and refuse stale inputs.
     "services/calculated_channel_staleness.py", "services/calculated_channel_service.py",
+    # Slice 2E: the Calculated Waveform Preview passes the accessor straight through to the shared validation and the Line-to-Line builder that
+    # read it (it imports it for the type only and never reads a frequency itself).
+    "services/calculated_preview_service.py",
+    # Slice 2F: the creation gate passes the accessor straight through to the shared preflight, Create and the Line-to-Line Create (type only;
+    # it never reads a frequency itself).
+    "services/calculated_creation_service.py",
     # NF-3E closeout: compliance execution takes the accessor (type only) so a NEW assessment can refuse a stale calculated input through the
     # shared staleness authority; it never reads a frequency itself.
     "services/compliance_series.py",
@@ -126,6 +133,9 @@ ACCESS_IMPORTERS = {
     # (`table_calculated`); the group router declares the accessor dependency for the synchronised window (type only). Neither reads the imported value
     # or defaults a frequency.
     "services/table_calculated.py", "api/v1/table_groups.py",
+    # C3 Stage 1: the read-only calculated-channel preflight asks the accessor for the effective frequency authority of the recordings it reads, only to
+    # bind acknowledgement evidence to it; it reads no imported value and defaults no frequency (the checks it runs are the creation service's own).
+    "services/calculated_channel_preflight.py",
 }
 #: Files that may mention the registry at all; of these only the service layer may READ it (lifecycle removal is the rest).
 REGISTRY_USERS = {
@@ -138,9 +148,11 @@ REGISTRY_READ_METHODS = {"get", "snapshot", "revision", "set", "clear", "count"}
 FRONTEND_TOKENS = {
     # RMS Waveform Toggle R4: +2 / +3 -- the pane reads the effective frequency and its origin that the eligibility answer and an RMS waveform
     # response REPORT (`nominal_frequency_hz`, `_origin`, `_revision`), only to label the "RMS" chip and its tooltip. It never sends, stores or defaults a frequency.
-    "nominal_frequency_hz": 11,
-    "nominal_frequency(bare)": 14,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload); R4: +3 (see above)
-    "nominalFrequency": 56,          # NF-3C: +2 (the dormant facts card takes an optional `nominalFrequencyInfo`); NF-3E: +23 (O-8 builder authority)
+    # 2G legacy-builder retirement (2026-12-19): -4 / -1 / -50, all inside the retired legacy builder (its RMS parameter fields, nominal-frequency
+    # authority selection and create payload). No token was added: the redesigned editor keeps its own frequency authority in its own scripts.
+    "nominal_frequency_hz": 7,
+    "nominal_frequency(bare)": 13,   # NF-3E: +1 (`nominal_frequency_basis` in the RMS create payload); R4: +3 (see above); 2G: -1
+    "nominalFrequency": 6,           # NF-3C: +2 (the dormant facts card takes an optional `nominalFrequencyInfo`); NF-3E builder authority retired in 2G
     "reference_frequency": 2,
     "nominalFrequencyOverride": 2,
 }

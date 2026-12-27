@@ -510,6 +510,12 @@ def find_three_phase_vi_sets(
             # Extra pairs beyond the 3-phase set remain in single_phase_pairs only.
             continue
 
+        # DEC-208-L: count automatic pairs within this source/context group,
+        # not channels, candidates or pairs from other groups. A lone pair
+        # remains available in the unmodified single_phase_pairs result.
+        if len(group_pairs) < 2:
+            continue
+
         # Incomplete set — determine convention and missing-phase details.
         conv = _infer_convention(tokens)
         if conv is not None:

@@ -172,6 +172,37 @@ def apply_approved(document: dict, baseline: str, *, include_nf3d: bool = True, 
                 outcomes = apply_entries(outcomes, nf3g_entries(baseline))
                 if include_nf3h:
                     outcomes = apply_entries(outcomes, nf3h_entries(baseline))
+        # The L-L readiness projection needs the NF-3D post-state (unusable-declaration readiness is a typed 200 only after the NF-3D
+        # overlay), so it is not part of the NF-3C-only view that the NF-3D manifest itself is recorded against.
+        outcomes = _apply_ll_readiness_projection(outcomes, baseline)
+    return outcomes
+
+
+# Approved L-L readiness ChannelRef DTO projection; test expectation only.
+# This one historical runner uses original ALPHA1 raw channels and normalizes
+# its source UUID to <id>. Raw source/calculated/null identity remains checked by
+# test_ll_readiness_channel_ref_projection.py; this overlay never reads current.
+_LL_PROJECTION_RECORDINGS = ('r50', 'r60', 'r50_fs4000', 'r60_fs4000', 'r60_fs4096', 'assumed_50', 'assumed_on_60hz_signal', 'declared_50_on_60hz_signal', 'declared_zero', 'declared_nan', 'declared_inf', 'declared_negative_50', 'declared_0_5', 'declared_1001')
+_LL_PROJECTION_CHANNELS = {"Va": "ALPHA1_VA", "Vb": "ALPHA1_VB", "Vc": "ALPHA1_VC"}
+
+
+def _apply_ll_readiness_projection(outcomes: dict, baseline: str) -> dict:
+    if baseline != "nf3d_pre_migration_baseline":
+        return outcomes
+    assert set(outcomes["recordings"]) == set(_LL_PROJECTION_RECORDINGS)
+    for recording in _LL_PROJECTION_RECORDINGS:
+        readiness = outcomes["recordings"][recording]["line_to_line_readiness"]
+        assert readiness["status"] == 200 and len(readiness["body"]) == 1
+        roles = readiness["body"][0]["roles"]
+        assert set(roles) == set(_LL_PROJECTION_CHANNELS)
+        for role_key, channel_name in _LL_PROJECTION_CHANNELS.items():
+            role = roles[role_key]
+            assert role["role_key"] == role_key and role["channel_label"] == channel_name
+            assert "channel_ref" not in role  # duplicate/obsolete overlay must fail
+            role["channel_ref"] = {
+                "kind": "source", "source_id": "<id>",
+                "channel_name": channel_name, "calculated_channel_id": None,
+            }
     return outcomes
 
 

@@ -67,6 +67,10 @@ for (const layout of ['Grouped','Separate','Custom']) for (const theme of ['ligh
     await page.locator(`#channelGroups tr.channel-row--toggle[data-source-id="${sourceId}"][data-channel-name="KPDN1 VR"]`).click();
     await expect(page.locator('#viewWaveform .ww-panel')).toHaveCount(1);
     await page.locator('#layoutMode' + layout + 'Btn').click();
+    // The cursor toggle is a silent no-op until the displayed channel's data has
+    // been adopted and the workspace bounds and viewport exist; wait for that
+    // real state before the single click instead of clicking early.
+    await expect.poll(() => page.evaluate(() => ww.workspaceBounds !== null && ww.viewport !== null)).toBe(true);
     await page.locator('#wwCursorModeBtn').click();
     await expect(page.locator('#wwCursorModeBtn')).toHaveAttribute('aria-pressed','true');
     await page.evaluate(t => PowerwaveTheme.setTheme(t), theme);

@@ -1,3 +1,4 @@
+const { evidencePath } = require('./support/evidence_paths');
 // Hierarchical Channel Grouping, Slice 1 -- UAT refinement 01 (Waveform Available Channels only).
 // Voltage / Current / Frequency / Digital are direct children of the recording (no "Analog Channels"
 // level), with no card border, no recording metadata block and no painted "Channel" column heading;
@@ -9,7 +10,7 @@ const { syntheticComtrade } = require("./support/synthetic_comtrade");
 const fs = require("fs");
 const path = require("path");
 
-const SHOTS = path.join(__dirname, "..", "docs", "project-memory", "evidence", "hierarchical-channel-grouping-s1-uat-refinement-01");
+
 
 function richChannels(voltages, currents) {
   return [
@@ -325,7 +326,7 @@ test("narrow sidebar widths keep headers, counts and buttons inside the sidebar"
 
 test("evidence screenshots (light and dark; collapsed, Voltage expanded, sticky while scrolling)", async ({ page }) => {
   test.setTimeout(150_000);
-  fs.mkdirSync(SHOTS, { recursive: true });
+
   await page.setViewportSize({ width: 1366, height: 720 });
   const real = { voltages: 30, currents: 40, digitals: 60 };
   await loadRich(page, [
@@ -344,21 +345,21 @@ test("evidence screenshots (light and dark; collapsed, Voltage expanded, sticky 
     await page.locator('[data-hcg-expand="all"]').click();
     await setQuantityOpen(false);
     await page.evaluate(() => { document.getElementById("workspaceSidebar").scrollTop = 0; });
-    await sidebar.screenshot({ path: path.join(SHOTS, `collapsed-${theme}.png`) });
+    await sidebar.screenshot({ path: evidencePath(`collapsed-${theme}.png`) });
     // Voltage of the first recording expanded
     await page.evaluate(() => { document.querySelector('#channelGroups details.source-recording details[data-subgroup="Voltage"]').open = true; });
-    await sidebar.screenshot({ path: path.join(SHOTS, `voltage-expanded-${theme}.png`) });
+    await sidebar.screenshot({ path: evidencePath(`voltage-expanded-${theme}.png`) });
     // scrolled: the three sticky headers over the scrolling channels, and across a quantity boundary
     await setQuantityOpen(true);
     await page.evaluate(() => { document.querySelectorAll('#channelGroups details[data-group="digital"]').forEach((d) => { d.open = false; }); });
     const sid = await page.evaluate(() => document.querySelector("#channelGroups details.source-recording").dataset.sourceId);
     await stickyOwners(page, `#channelGroups tr.channel-row--toggle[data-source-id="${sid}"][data-channel-name="I20"]`);
-    await sidebar.screenshot({ path: path.join(SHOTS, `sticky-within-current-${theme}.png`) });
+    await sidebar.screenshot({ path: evidencePath(`sticky-within-current-${theme}.png`) });
     await page.evaluate((id) => {
       const rows = document.querySelectorAll(`#channelGroups tr.channel-row--toggle[data-source-id="${id}"][data-channel-name^="V"]`);
       rows[rows.length - 4].scrollIntoView({ block: "center" });
     }, sid);
-    await sidebar.screenshot({ path: path.join(SHOTS, `sticky-voltage-to-current-${theme}.png`) });
+    await sidebar.screenshot({ path: evidencePath(`sticky-voltage-to-current-${theme}.png`) });
     // the Digital group with its classification
     await page.evaluate(() => {
       const d = document.querySelector('#channelGroups details[data-group="digital"]');
@@ -366,10 +367,10 @@ test("evidence screenshots (light and dark; collapsed, Voltage expanded, sticky 
       d.scrollIntoView({ block: "start" });
       document.getElementById("workspaceSidebar").scrollTop -= 175; // clear the three sticky headers
     });
-    await sidebar.screenshot({ path: path.join(SHOTS, `digital-${theme}.png`) });
+    await sidebar.screenshot({ path: evidencePath(`digital-${theme}.png`) });
   }
   // narrow sidebar
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await page.evaluate(() => { const s = document.getElementById("workspaceSidebar"); s.style.width = "240px"; s.scrollTop = 0; });
-  await sidebar.screenshot({ path: path.join(SHOTS, "narrow-240-light.png") });
+  await sidebar.screenshot({ path: evidencePath("narrow-240-light.png") });
 });

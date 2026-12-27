@@ -285,8 +285,8 @@ test.describe("DEC-167 -- shared RMS preparation, reuse and duplicate prevention
     await expect(page.locator("#calculatedChannelsSidebarSection")).toHaveJSProperty("hidden", false);
     await expect(page.locator("#calculatedChannelsSidebarBody")).toContainText("RMS (KPDN1_VR)");
     await page.locator("#mainNavCalculatedChannelsBtn").click();
-    await expect(page.locator(".ww-cc-list-row-name")).toHaveCount(3);
-    for (const channel of channels) await expect(page.locator(".ww-cc-list-row-name", { hasText: channel.name })).toBeVisible();
+    await expect(page.locator(".ww-cc-navigator-row")).toHaveCount(3);
+    for (const channel of channels) await expect(page.locator(`.ww-cc-navigator-row[data-calculated-id="${channel.id}"]`)).toContainText(channel.name);
   });
 
   test("Line-Line RMS from instantaneous phases prepares line-to-line voltages then RMS; the base stays the only action left", async ({ page }) => {
