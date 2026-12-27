@@ -18248,11 +18248,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // only the Recordings Events table (not channel selection) needs
         // to show a "Needs Preparation" row.
         async function refreshAllSourceViews() {
-            // D3-UAT-001 async lifecycle contract above. Capture identity, run the
-            // two fetches, then apply each list IFF it is non-null AND newer than
-            // its own last-applied generation. A failed fetch does NOT bump the
-            // applied generation for its list, so an older refresh's success can
-            // still land on that same list.
+            // D3-UAT-001 async lifecycle contract above. Capture identity, run the two fetches, then apply each list IFF it is non-null AND newer than its
+            // own last-applied generation. The last-applied counter for a list is bumped ONLY at the commit site, AFTER a final authority + generation
+            // re-check, so an older refresh that unparks inside the renderer and resumes after a newer successful refresh has committed sees the newer
+            // generation and skips its stale write. A failed fetch never bumps anything, so an older success can still land on that same list.
             const workspaceId = currentWorkspaceId();
             const epoch = ww.epoch;
             const myGen = ++wwRefreshGen;
@@ -18261,18 +18260,32 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             if (!stillOurs()) return;
             const preparationSources = await fetchPreparationSourcesList();
             if (!stillOurs()) return;
-            const applySources = sources !== null && myGen > wwRefreshSourcesAppliedGen;
-            const applyPreparation = preparationSources !== null && myGen > wwRefreshPreparationAppliedGen;
-            if (!applySources && !applyPreparation) return;
-            if (applySources) wwRefreshSourcesAppliedGen = myGen;
-            if (applyPreparation) wwRefreshPreparationAppliedGen = myGen;
-            // latestSourcesCount is derived from applied state: the just-applied part where we have a non-null answer, otherwise the last-known-good.
-            const sourcesForCount = applySources ? sources : (wwRdState.sources || []);
-            const prepForCount = applyPreparation ? preparationSources : (wwRdState.pendingSources || []);
-            latestSourcesCount = sourcesForCount.length + prepForCount.length;
-            if (applySources) {
+            const canApplySources = sources !== null && myGen > wwRefreshSourcesAppliedGen;
+            const canApplyPreparation = preparationSources !== null && myGen > wwRefreshPreparationAppliedGen;
+            if (!canApplySources && !canApplyPreparation) return;
+            let appliedSources = false;
+            if (canApplySources) {
                 await wwRenderWorkspaceRecordings(sources);
-                if (!stillOurs()) return;
+                // Re-validate authority AND generation BEFORE each list-state update: a newer successful refresh may have committed its sources while we
+                // were awaiting the renderer, in which case our `sources` snapshot is now stale and must not overwrite the newer committed state. The
+                // renderer's own per-call sequence has already prevented a stale DOM write; this guards the matching state write.
+                if (stillOurs() && myGen > wwRefreshSourcesAppliedGen) {
+                    wwRefreshSourcesAppliedGen = myGen;   // bumped NOW, at the commit site, so the counter accurately represents committed state
+                    wwRdState.sources = sources;
+                    wwRdSideInvalidate(); // D5A-2B2B: the source set changed; never keep a side view of a removed/replaced source
+                    wwRdNfInvalidate(); // NF-2: nor a nominal-frequency view
+                    if (wwRdState.selectedSourceId &&
+                            !wwRdState.sources.find((s) => s.source_id === wwRdState.selectedSourceId)) {
+                        wwRdState.selectedSourceId = null;
+                        wwRdState.selectedGroupId = null;
+                        wwRdState.detailsView = "recording"; // Slice C-1: reset view on removal
+                        wwRdState.voltageEdit = null;
+                        wwRdState.currentEdit = null;
+                        wwRdState.vtEdit = null;
+                        wwRdState.ctEdit = null;
+                    }
+                    appliedSources = true;
+                }
             }
             // UX-3: renderRecordingsTable() removed — Recording Events page retired.
             // RD-1: on success, populate the RD browser cache and re-render if
@@ -18280,24 +18293,19 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // On fetch failure (sources===null), leave cache as-is so
             // wwRdOnPageEntered() retries on the next page entry.
             // D3-UAT-001: files that still need preparation are listed in Recording Details (their own section); a failed fetch keeps the last known list.
-            // The applied recording list is the one passed to wwRdSetPending()'s recordingIds filter -- never the possibly-dropped `sources` snapshot.
-            if (applyPreparation) wwRdSetPending(preparationSources, applySources ? sources : (wwRdState.sources || []));
-            if (applySources) {
-                wwRdState.sources = sources;
-                wwRdSideInvalidate(); // D5A-2B2B: the source set changed; never keep a side view of a removed/replaced source
-                wwRdNfInvalidate(); // NF-2: nor a nominal-frequency view
-                if (wwRdState.selectedSourceId &&
-                        !wwRdState.sources.find((s) => s.source_id === wwRdState.selectedSourceId)) {
-                    wwRdState.selectedSourceId = null;
-                    wwRdState.selectedGroupId = null;
-                    wwRdState.detailsView = "recording"; // Slice C-1: reset view on removal
-                    wwRdState.voltageEdit = null;
-                    wwRdState.currentEdit = null;
-                    wwRdState.vtEdit = null;
-                    wwRdState.ctEdit = null;
-                }
+            // Preparation apply is also re-checked: between the renderer and here, a newer refresh may have committed its preparation list too. The
+            // recording-id filter passed to wwRdSetPending() uses the CURRENT applied wwRdState.sources, not the possibly-stale local snapshot.
+            let appliedPreparation = false;
+            if (canApplyPreparation && stillOurs() && myGen > wwRefreshPreparationAppliedGen) {
+                wwRefreshPreparationAppliedGen = myGen;   // bumped at the commit site, same discipline as above
+                wwRdSetPending(preparationSources, wwRdState.sources || []);
+                appliedPreparation = true;
             }
-            if ((applySources || applyPreparation) && !document.getElementById("pageRecordingDetails").hidden) {
+            if (!appliedSources && !appliedPreparation) return;
+            // latestSourcesCount is derived from the CURRENT applied state (not a stale local snapshot): a newer committed list arrives through
+            // wwRdState.sources / wwRdState.pendingSources, so reading them here keeps the count honest after this write.
+            latestSourcesCount = (wwRdState.sources || []).length + (wwRdState.pendingSources || []).length;
+            if (!document.getElementById("pageRecordingDetails").hidden) {
                 wwRdRenderBrowser();
                 wwRdRenderGroups();
                 wwRdRenderDetails();
