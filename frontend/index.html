@@ -17640,20 +17640,39 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // refetches the source set.
         let latestSourcesCount = 0;
 
-        // D3-UAT-001 workspace isolation: asynchronous responses from
-        // refreshAllSourceViews() must not update the workspace that is
-        // current when they ARRIVE - only the workspace that was current when
-        // their requests were ISSUED. Each call captures a (workspaceId, epoch)
-        // identity at the start and re-checks after every await; a stale
-        // answer (reset to a different workspace, or workspace cleared in
-        // place) is dropped without touching list state, latestSourcesCount,
-        // pendingLoaded or the sidebar. For concurrent calls against the same
-        // workspace, a last-applied generation prevents an older success from
-        // overwriting a newer one; a newer FAILED call does not bump the
-        // applied generation, so the older success still lands (preserves the
-        // last-known-good list behaviour).
+        // D3-UAT-001 async lifecycle contract (applies in refreshAllSourceViews,
+        // wwRenderWorkspaceRecordings, wwRdRetryPending, the upload paths,
+        // performRemovePreparationSource, wwRdOpenPreparation and wwDataPrepConvert):
+        //
+        //   Operation identity. `(workspaceId, epoch)` captured at operation start.
+        //   Workspace ownership. An operation owns workspace w iff
+        //     currentWorkspaceId() === w && ww.epoch === captured_epoch at the
+        //     moment of any write; otherwise it has lost authority.
+        //   Applying responses. A successful response is applied only within the
+        //     authoritative workspace. A partial success (one list OK, the other
+        //     null) applies the OK part and leaves the last-known-good for the
+        //     null part. A failed/superseded/obsolete response makes no state
+        //     write, DOM write, navigation, or busy-UI change.
+        //   Generations. A refresh issues two independent lists. Each list has
+        //     its OWN last-applied generation, bumped only on a non-null apply,
+        //     so a newer refresh failing on one list does not shadow an older
+        //     refresh's success on that same list. A rendering operation also
+        //     carries its own sequence so a newer render can preempt an older
+        //     render that is still in progress inside the same workspace.
+        //   Clear Waveforms (`wwClearWorkspace` without rotation) bumps
+        //     ww.epoch and is observed by every operation that includes epoch
+        //     in its tuple: it revokes in-flight refreshes/renders/converts
+        //     for the current workspace, which is intentional because the
+        //     waveform state those operations would write is now empty. On
+        //     an early return a convert operation restores the Convert button
+        //     and clears the "Converting…" status so no UI is stranded.
+        //
+        // `wwRefreshGen` is the identity source used by refreshAllSourceViews.
+        // `wwRefreshSourcesAppliedGen` and `wwRefreshPreparationAppliedGen` are
+        // the per-list last-applied generations.
         let wwRefreshGen = 0;
-        let wwRefreshAppliedGen = 0;
+        let wwRefreshSourcesAppliedGen = 0;
+        let wwRefreshPreparationAppliedGen = 0;
 
         // Tracks which source the current success/import banner describes,
         // so removing that specific source clears it -- but removing a
@@ -18229,33 +18248,41 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // only the Recordings Events table (not channel selection) needs
         // to show a "Needs Preparation" row.
         async function refreshAllSourceViews() {
-            // D3-UAT-001 workspace isolation: capture identity at the start;
-            // every write below is guarded so a stale answer never touches
-            // another workspace's state. See wwRefreshGen declaration above.
+            // D3-UAT-001 async lifecycle contract above. Capture identity, run the
+            // two fetches, then apply each list IFF it is non-null AND newer than
+            // its own last-applied generation. A failed fetch does NOT bump the
+            // applied generation for its list, so an older refresh's success can
+            // still land on that same list.
             const workspaceId = currentWorkspaceId();
             const epoch = ww.epoch;
             const myGen = ++wwRefreshGen;
+            const stillOurs = () => workspaceId === currentWorkspaceId() && epoch === ww.epoch;
             const sources = await fetchSourcesList();
-            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
+            if (!stillOurs()) return;
             const preparationSources = await fetchPreparationSourcesList();
-            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
-            // Last-applied generation: only apply if newer than what has already
-            // landed. A newer FAILED call does NOT bump the applied generation
-            // (only this line does), so an older success can still land and
-            // preserve the last-known-good list.
-            if (myGen <= wwRefreshAppliedGen) return;
-            wwRefreshAppliedGen = myGen;
-            latestSourcesCount = (sources || []).length + (preparationSources || wwRdState.pendingSources || []).length;
-            await wwRenderWorkspaceRecordings(sources || []);
-            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return;
+            if (!stillOurs()) return;
+            const applySources = sources !== null && myGen > wwRefreshSourcesAppliedGen;
+            const applyPreparation = preparationSources !== null && myGen > wwRefreshPreparationAppliedGen;
+            if (!applySources && !applyPreparation) return;
+            if (applySources) wwRefreshSourcesAppliedGen = myGen;
+            if (applyPreparation) wwRefreshPreparationAppliedGen = myGen;
+            // latestSourcesCount is derived from applied state: the just-applied part where we have a non-null answer, otherwise the last-known-good.
+            const sourcesForCount = applySources ? sources : (wwRdState.sources || []);
+            const prepForCount = applyPreparation ? preparationSources : (wwRdState.pendingSources || []);
+            latestSourcesCount = sourcesForCount.length + prepForCount.length;
+            if (applySources) {
+                await wwRenderWorkspaceRecordings(sources);
+                if (!stillOurs()) return;
+            }
             // UX-3: renderRecordingsTable() removed — Recording Events page retired.
             // RD-1: on success, populate the RD browser cache and re-render if
             // the page is active (upload/remove while open shows immediately).
             // On fetch failure (sources===null), leave cache as-is so
             // wwRdOnPageEntered() retries on the next page entry.
             // D3-UAT-001: files that still need preparation are listed in Recording Details (their own section); a failed fetch keeps the last known list.
-            if (preparationSources !== null) wwRdSetPending(preparationSources, sources);
-            if (sources !== null) {
+            // The applied recording list is the one passed to wwRdSetPending()'s recordingIds filter -- never the possibly-dropped `sources` snapshot.
+            if (applyPreparation) wwRdSetPending(preparationSources, applySources ? sources : (wwRdState.sources || []));
+            if (applySources) {
                 wwRdState.sources = sources;
                 wwRdSideInvalidate(); // D5A-2B2B: the source set changed; never keep a side view of a removed/replaced source
                 wwRdNfInvalidate(); // NF-2: nor a nominal-frequency view
@@ -18270,7 +18297,7 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     wwRdState.ctEdit = null;
                 }
             }
-            if ((sources !== null || preparationSources !== null) && !document.getElementById("pageRecordingDetails").hidden) {
+            if ((applySources || applyPreparation) && !document.getElementById("pageRecordingDetails").hidden) {
                 wwRdRenderBrowser();
                 wwRdRenderGroups();
                 wwRdRenderDetails();
@@ -26692,14 +26719,35 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Data Preparation with every existing preparation control intact
         // -- no navigation, no state mutation beyond showing the error.
         async function wwDataPrepConvert() {
+            // D3-UAT-001 defect 3b: the convert POST is not attached to the per-workspace GET abort controller, so a workspace reset or a replacement of
+            // this preparation source by the user's next click is not stopped by cancellation. Guard every post-await branch so the convert's success
+            // path (refresh + navigation) and its error UI (status, Convert button) only land when this workspace, this epoch and this preparation source
+            // are still the ones that issued the POST. Clear Waveforms (which bumps ww.epoch without rotation) also revokes the convert; if the user is
+            // still on THIS preparation workspace in that case, restore the Convert button and clear the busy status so no UI is stranded.
             const btn = document.getElementById("wwDataPrepConvertBtn");
             const statusEl = document.getElementById("wwDataPrepConversionStatus");
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
+            const sourceId = wwDataPrep.sourceId;
+            const stillOurs = () => workspaceId === currentWorkspaceId() && epoch === ww.epoch && wwDataPrep.sourceId === sourceId;
+            const pageStillOwns = () => currentWorkspaceId() === workspaceId && wwDataPrep.sourceId === sourceId;
+            const giveUp = () => {
+                // Restore the busy UI only when the user is still on this preparation source in this workspace; a different source/workspace owns the DOM
+                // now and openDataPreparationWorkspace() has already reset its own busy UI for that source.
+                if (pageStillOwns()) {
+                    btn.disabled = false;
+                    statusEl.textContent = "";
+                    delete statusEl.dataset.state;
+                }
+            };
             btn.disabled = true;
             delete statusEl.dataset.state;
             statusEl.textContent = "Converting…";
             try {
                 const response = await fetch(wwDataPrepSourceUrl("/convert"), { method: "POST" });
+                if (!stillOurs()) { giveUp(); return; }
                 const body = await response.json().catch(() => null);
+                if (!stillOurs()) { giveUp(); return; }
                 if (!response.ok) {
                     const detail = (body && body.detail) || {};
                     statusEl.dataset.state = "error";
@@ -26708,8 +26756,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     return;
                 }
                 await refreshAllSourceViews();
+                if (!stillOurs()) { giveUp(); return; }
                 openRecordingForAnalysis(body.source_id);
             } catch (error) {
+                if (!stillOurs()) { giveUp(); return; }
                 statusEl.dataset.state = "error";
                 statusEl.textContent = "Could not reach the backend. Check your connection and try again.";
                 btn.disabled = false;
@@ -29320,7 +29370,16 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // (never reuses Recording Events' already-fetched list, which
         // this function is itself called FROM and could be stale by the
         // time the user clicks) before rendering anything.
+        // D3-UAT-001 defect 3a: an in-flight open for source X must not rewrite the page when the user has since opened source Y (same workspace) or when
+        // the workspace rotated. Each call takes a sequence number; after each await, the current sequence must still be ours. A superseded open returns
+        // `{ superseded: true }` (precedent: wwFetchChannelRange() around line 35500) so callers can distinguish "quietly dropped" from "failed".
+        let wwOpenDataPrepSeq = 0;
+
         async function openDataPreparationWorkspace(sourceId) {
+            const mySeq = ++wwOpenDataPrepSeq;
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
+            const stillOurs = () => workspaceId === currentWorkspaceId() && epoch === ww.epoch && wwOpenDataPrepSeq === mySeq;
             shellSetCurrentPage("data-preparation");
             wwDataPrep.sourceId = sourceId;
             wwDataPrep.offset = 0;
@@ -29424,14 +29483,16 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             try {
                 const response = await fetch(
-                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(currentWorkspaceId()) +
+                    apiBaseUrl() + "/api/v1/workspaces/" + encodeURIComponent(workspaceId) +
                         "/preparation-sources/" + encodeURIComponent(sourceId)
                 );
+                if (!stillOurs()) return { superseded: true };
                 if (!response.ok) {
                     status.textContent = "Could not load this preparation source.";
                     return false;
                 }
                 const summary = await response.json();
+                if (!stillOurs()) return { superseded: true };
                 wwDataPrep.format = summary.file_format;
                 wwDataPrep.filename = summary.original_filename;
                 wwDataPrep.fileSizeBytes = summary.file_size_bytes;
@@ -29453,8 +29514,10 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
                     return true;
                 }
                 await wwDataPrepFetchPreview();
+                if (!stillOurs()) return { superseded: true };
                 return true;
             } catch (error) {
+                if (!stillOurs()) return { superseded: true };
                 status.textContent = "Could not reach the backend.";
                 return false;
             }
@@ -30196,9 +30259,21 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // channel data was genuinely fetched for the first time this
         // call (used by selectSource()'s own resetViewport decision).
         const wwHcgSidebarPaths = new Map(); // source id -> [date key, substation key] of the last render
+        // D3-UAT-001 defect 2: a render in progress must not let its post-await writes outlive the workspace/epoch that issued it OR be overwritten by an
+        // older render that is still parked at an earlier await. The sequence number is the newest-render stamp; each render re-checks after every await
+        // before any state or DOM write. This guards the "reconcile cache" loop (an older stale `sources` set would otherwise delete the newer render's
+        // cached channels), the badge/empty-state writes, and the panel.innerHTML DOM write. `anyNewlyFetched` is still returned for a superseded render:
+        // the underlying wwEnsureSourceChannelsFetched() calls have their own guards and whatever they populated in the cache is a fact about the cache
+        // the caller (refreshSourceList() → selectSource()) can use.
+        let wwRenderWorkspaceRecordingsSeq = 0;
+
         async function wwRenderWorkspaceRecordings(sources) {
             const panel = document.getElementById("channelsPanel");
             const badge = document.getElementById("wwRecordingsCountBadge");
+            const mySeq = ++wwRenderWorkspaceRecordingsSeq;
+            const workspaceId = currentWorkspaceId();
+            const epoch = ww.epoch;
+            const stillOurs = () => workspaceId === currentWorkspaceId() && epoch === ww.epoch && wwRenderWorkspaceRecordingsSeq === mySeq;
 
             // Timestamp-Based Initial Alignment and Time Groups -- UAT fix:
             // this is the ONE generic reconciliation point every path that
@@ -30231,6 +30306,8 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
             // idempotent/safe to call redundantly when a caller (e.g.
             // selectSource()) had already just refreshed it moments earlier.
             await wwFetchSynchronizationStateForWorkspace();
+            // D3-UAT-001 defect 2: before the reconcile loop (a stale `sources` snapshot would delete a newer render's cached channels) or any DOM write.
+            if (!stillOurs()) return false;
 
             // Drop cache entries for sources that no longer exist -- keeps
             // ww.sourceChannelsData from growing unbounded across a long
@@ -30274,6 +30351,9 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
 
             const fetchResults = await Promise.all(sources.map((s) => wwEnsureSourceChannelsFetched(s.source_id)));
             const anyNewlyFetched = fetchResults.some(Boolean);
+            // D3-UAT-001 defect 2: before any DOM write (panel.innerHTML, expand-state restoration). A superseded render still returns anyNewlyFetched,
+            // because wwEnsureSourceChannelsFetched() guards its own cache write and whatever it populated is a fact about the cache callers can use.
+            if (!stillOurs()) return anyNewlyFetched;
 
             const expandState = wwCaptureChannelTreeExpandState();
 
@@ -38165,18 +38245,20 @@ Not Assigned — Not used by Powerwave; kept in the original source and excluded
         // Open (or resume) Data Preparation for one pending file. When it cannot be opened the person is not left on a half-open page: Recording Details
         // is shown with that file selected, and Prepare Data tries again.
         async function wwRdOpenPreparation(sourceId) {
-            // D3-UAT-001 workspace isolation: a reset while opening Data
-            // Preparation (or a failure after one) must not navigate the NEW
-            // workspace to Recording Details or show its error there.
+            // D3-UAT-001 workspace isolation + defect 3a: a reset while opening Data Preparation, or a user-driven open of a DIFFERENT preparation source
+            // while this one was in flight, must not navigate the current workspace's page away and must not show this operation's error there.
+            // openDataPreparationWorkspace() returns `true` opened, `false` failed to open, `{ superseded: true }` quietly dropped.
             const workspaceId = currentWorkspaceId();
             const epoch = ww.epoch;
-            let opened = false;
+            let result = false;
             try {
-                opened = await openDataPreparationWorkspace(sourceId);
+                result = await openDataPreparationWorkspace(sourceId);
             } catch (error) {
-                opened = false;
+                result = false;
             }
-            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return opened;
+            if (workspaceId !== currentWorkspaceId() || epoch !== ww.epoch) return result;
+            if (result && typeof result === "object" && result.superseded) return result;  // a newer open took over: nothing to recover, nothing to say
+            const opened = result === true;
             if (!opened) {
                 shellSetCurrentPage("recording-details");
                 wwRdSelectPending(sourceId);
