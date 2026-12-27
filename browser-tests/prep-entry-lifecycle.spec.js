@@ -246,4 +246,58 @@ test.describe("D3-UAT-001 asynchronous lifecycle", () => {
     // the assertion is specifically that Waveform did NOT open.
     await expect(page.locator("#viewWaveform"), "Waveform must not open on B after A's stale convert").toBeHidden();
   });
+
+  test("defect 1-extension (post-render stale apply): an older refreshAllSourceViews cannot overwrite a newer refresh's applied list after its renderer unparks", async ({ page }) => {
+    // Seed with one recording so refresh #1's sources snapshot is non-empty.
+    await ui.openRecordingDetails(page);
+    const first = await ui.uploadViaDialog(page, "comtrade", COMTRADE);
+    const workspaceId = await currentWorkspaceOnScreen(page);
+
+    // Hold ONLY the FIRST synchronization/sources GET after this point: this is the renderer's first await, so refresh #1 parks INSIDE
+    // wwRenderWorkspaceRecordings() with its sources=[first] snapshot already in hand. Every later sync GET goes through unchanged so refresh #2 can
+    // complete freely.
+    const SYNC_SOURCES = /\/api\/v1\/workspaces\/[^/]+\/synchronization\/sources$/;
+    let heldSync = null;
+    let seen = false;
+    const syncHeld = new Promise((resolve) => {
+      page.route(SYNC_SOURCES, async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        if (workspaceIdOfUrl(route.request().url()) !== workspaceId) return route.continue();
+        if (!seen) {
+          seen = true;
+          const response = await route.fetch();
+          heldSync = { route, response };
+          resolve();
+          return;
+        }
+        return route.continue();
+      });
+    });
+
+    // Trigger refresh #1 through refreshAllSourceViews() (the full-state apply path). Fire-and-forget: the returned promise will not resolve until we
+    // release the hold. refresh #1 fetches sources=[first] and preparationSources=[], then parks inside the renderer at its first sync GET.
+    await page.evaluate(() => { refreshAllSourceViews(); });
+    await syncHeld;
+
+    // While refresh #1 is parked INSIDE the renderer, upload a SECOND COMTRADE through the UI dialog. submitComtradeUpload runs refresh #2 through
+    // refreshAllSourceViews(); refresh #2's own sync GET is the SECOND one and goes through unchanged. Refresh #2 commits sources=[first, second],
+    // bumping the applied-sources generation.
+    const second = await ui.uploadViaDialog(page, "comtrade", COMTRADE);
+
+    // Upload a CSV too so the preparation-sources list also receives a newer applied generation. uploadPendingAndReturn cancels back to Recording
+    // Details so the assertions below can read the RD list.
+    const pending = await uploadPendingAndReturn(page, "csv", CSV, "known_interval.csv");
+
+    // Release refresh #1 now: its renderer unparks, its outer code resumes and tries to commit its stale snapshot (sources=[first], prep=[]). The fix
+    // re-checks the generations at the commit site and skips both writes.
+    await heldSync.route.fulfill({ response: heldSync.response });
+    await page.unroute(SYNC_SOURCES).catch(() => {});
+    await page.waitForTimeout(500);
+
+    // Recording Details reads directly from wwRdState.sources and wwRdState.pendingSources. Pre-fix, refresh #1's resume overwrote both with its stale
+    // snapshots, so `second` and `pending` would both disappear from the RD lists.
+    await expect(page.locator(`${ui.CONVERTED_ROW}[data-source-id="${first}"]`), "the original recording is still in Recording Details").not.toHaveCount(0);
+    await expect(page.locator(`${ui.CONVERTED_ROW}[data-source-id="${second}"]`), "the newer recording must survive refresh #1's post-render resume").not.toHaveCount(0, { timeout: 10000 });
+    await expect(page.locator(`${ui.PENDING_ROW}[data-source-id="${pending}"]`), "the newer pending file must survive refresh #1's post-render resume").not.toHaveCount(0, { timeout: 10000 });
+  });
 });
