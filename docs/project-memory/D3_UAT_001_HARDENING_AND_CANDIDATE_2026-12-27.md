@@ -2,6 +2,11 @@
 
 Status: **Owner-authorised hardening implemented and verified locally; standalone DEV release candidate prepared and verified locally. Nothing is pushed, deployed, merged or gate-changed. DEV still runs `b978a93b`.** Reads with `D3_UAT_001_PREPARATION_ENTRY_2026-12-19.md` (the original correction record).
 
+> **Reconciliation note, 2026-12-27 (same day, after the Codex re-review of `3b45ae6d`).** Two statements in the sections below are reconciled here without rewriting the original text, so the evidence trail stays intact:
+>
+> - **Candidate SHA.** The row "Tip `9a2200d1`" in section 3 and the range "`b978a93b..9a2200d1`" in section 4 are the SHAs **as of the moment this record was written** (the record commit itself moves the tip on each save). The fix-branch candidate chain up to the hardening-plus-record commit is closed; section 7 below records the current candidate tip after the workspace-isolation fix.
+> - **B.3 failing-first classification.** The table in section 2 marks B.3 as "**fail-before**, pass-after", and section 2's narrative likewise. The spec file's own comment classifies B.3 as pass-before, and the `git diff 364231c3 7bf952b5 -- frontend/index.html` around `performRemovePreparationSource` confirms the hardening changed nothing there. The authoritative classification is therefore **B.3 "pass before, pass after"**: a regression test of behaviour already correct on `364231c3`. The earlier "B.3 failed" note in section 2 reflected an environmental hiccup on that one run, not a defect section A had to address. Section A's genuine fail-before tests are A.1, A.3 and A.4 only.
+
 ## 1. What the owner authorised
 
 The independent review of `364231c3` found one confirmed defect: a failed `GET …/preparation-sources` after reload left pending files unreachable until another refresh happened for other reasons. The owner approved a targeted hardening (section A of the authorisation) and targeted verification for three further areas (B.1 zero Measurement Group requests for a pending file; B.2 the Needs preparation section at narrow widths; B.3 removal-failure behaviour). The seven test changes from `364231c3`, the nominal-frequency invalidation fix, and keeping DEC-228 and the backup branch were all approved. Nothing else.
@@ -84,3 +89,7 @@ Two commits that stand alone and should be reviewed with special attention:
 ## 6. Authorisation boundaries kept
 
 No push; no DEV or PROD deployment; no feature-gate change; no merge to `main`; no IC03 integration; no D3-S4 or Event Reconstruction work. The live DEV `b978a93b` runtime, the IC03 UAT runtime on 31700/31701 and every other worktree were untouched. Local-only backup branches are kept until owner acceptance: `backup/d3-uat-001-before-squash-20261226` (original ordering of the first slice) and `backup/d3-uat-001-fix-before-hardening-20261227` (the fix branch tip before the hardening).
+
+## 7. Workspace-isolation follow-on
+
+Separately recorded in `D3_UAT_001_WORKSPACE_ISOLATION_2026-12-27.md` on the same branch, written the same day after the Codex re-review of `3b45ae6d`.
