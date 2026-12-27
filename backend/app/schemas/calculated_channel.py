@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, computed_field, model_validator
+from pydantic import BaseModel, computed_field, model_serializer, model_validator
 
 from app.services.calculated_channel_service import (
     CalculatedAnnotationAnchorResult,
@@ -232,6 +232,9 @@ class CalculatedChannelOut(BaseModel):
     voltage_representation: str | None = None
     phase_member: str | None = None
     creation_batch_id: str | None = None
+    # 2G: present only for a channel created with a creation attempt identity. Omitted (not null) otherwise, so every historical response
+    # and every frozen API baseline stays exactly as it was.
+    creation_attempt_id: str | None = None
     timing_status: str = "valid"
     timing_error: str | None = None
     timing_source_ids: list[str] = []
@@ -293,6 +296,13 @@ class CalculatedChannelOut(BaseModel):
     def per_unit_display_axis_unit(self) -> str:
         return self._per_unit_display_axis().unit
 
+    @model_serializer(mode="wrap")
+    def _omit_absent_creation_attempt(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("creation_attempt_id") is None:
+            data.pop("creation_attempt_id", None)
+        return data
+
     @classmethod
     def from_domain(
         cls,
@@ -325,6 +335,7 @@ class CalculatedChannelOut(BaseModel):
             voltage_representation=channel.voltage_representation,
             phase_member=channel.phase_member,
             creation_batch_id=channel.creation_batch_id,
+            creation_attempt_id=channel.creation_attempt_id,
             calibration_provenance_status=calibration_provenance_status,
             calibration_provenance_reason=calibration_provenance_reason,
             frequency_staleness=(
@@ -522,6 +533,7 @@ class LineToLineRoleReadinessOut(BaseModel):
     message: str | None
     channel_label: str | None
     unit: str | None
+    channel_ref: ChannelRefOut | None = None
 
 
 class LineToLineOutputReadinessOut(BaseModel):
@@ -552,6 +564,7 @@ class LineToLineContextReadinessOut(BaseModel):
                 key: LineToLineRoleReadinessOut(
                     role_key=role.role_key, status=role.status, message=role.message,
                     channel_label=role.channel_label, unit=role.unit,
+                    channel_ref=ChannelRefOut.from_domain(role.channel_ref) if role.channel_ref is not None else None,
                 )
                 for key, role in readiness.roles.items()
             },

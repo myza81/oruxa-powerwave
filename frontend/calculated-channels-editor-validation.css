@@ -1,0 +1,110 @@
+/* C3 + 2C Stage 2 (Layout B): Settings, Result and the centralized findings area inside the accepted Operation Configuration card.
+   Geometry, typography and tokens are the existing card's. The accepted operand editor stays the scroll container (its own geometry and
+   overflow rules are unchanged); the new sections are its last children, so a six-input configuration with several findings scrolls
+   inside the card instead of changing it. No component-specific <sub> rules (notation stays in the shared formatter). */
+.ww-cc-operand-editor:not(.ww-cc-power-editor) { overflow-y: auto; }
+/* With Settings, Result and Findings below it the input list keeps its full height (it must never be squeezed out of sight); the editor
+   scrolls instead. */
+.ww-cc-operand-editor:not(.ww-cc-power-editor) .ww-cc-operand-list, .ww-cc-editor-grid[data-stacked="true"] .ww-cc-operand-editor:not(.ww-cc-power-editor) .ww-cc-operand-list { flex: none; overflow: visible; }
+/* Stacked layout: the Configuration card keeps its accepted fixed basis however much the editor holds (it scrolls instead). */
+.ww-cc-editor-grid[data-stacked="true"] .ww-cc-operand-editor:not([hidden]) { contain: size; }
+.ww-cc-settings, .ww-cc-result { flex: none; min-width: 0; }
+/* Guided steps: a numbered heading per applicable section. Numbers guide; every section stays editable at any time. The current step
+   carries the accent, a finished one a quiet check colour. */
+.ww-cc-step { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--panel-border); font-size: 0.75rem; font-weight: 700; color: var(--text); }
+#wwCcStepInputs, #wwCcContextStepSelect { margin-top: 4px; padding-top: 0; border-top: 0; }
+.ww-cc-step-number { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--panel-border); border-radius: 50%; font-size: 0.65rem; font-weight: 700; color: var(--text-dim); }
+.ww-cc-step[data-current="true"] .ww-cc-step-number { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.ww-cc-step[data-done="true"] .ww-cc-step-number { color: var(--ok); border-color: var(--ok); }
+.ww-cc-step-title { min-width: 0; overflow-wrap: anywhere; }
+.ww-cc-step-state { margin-left: auto; font-size: 0.65rem; font-weight: 500; color: var(--text-dim); text-align: right; }
+.ww-cc-step[data-current="true"] .ww-cc-step-state { color: var(--accent); }
+.ww-cc-settings[data-bare="true"] > .ww-cc-step { display: none; }
+.ww-cc-settings[data-bare="true"] { margin-top: 8px; }
+/* The one workflow line: what happens next. Colour only echoes the existing status; it never decides anything. */
+.ww-cc-flow { margin: 0 0 6px; padding: 4px 8px; border-left: 3px solid var(--panel-border); border-radius: 4px; background: var(--surface-tint); font-size: 0.7rem; color: var(--text-dim); overflow-wrap: anywhere; }
+.ww-cc-flow:empty { display: none; }
+.ww-cc-flow[data-kind="preview"], .ww-cc-flow[data-kind="create"] { border-left-color: var(--accent); color: var(--text); }
+.ww-cc-flow[data-kind="confirm"] { border-left-color: var(--warn); color: var(--text); }
+.ww-cc-flow[data-kind="blocked"], .ww-cc-flow[data-kind="attention"] { border-left-color: var(--error); color: var(--text); }
+/* Read-only engineering information on demand. */
+.ww-cc-secondary { margin-top: 6px; font-size: 0.7rem; }
+.ww-cc-secondary > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; cursor: pointer; color: var(--text-dim); overflow-wrap: anywhere; }
+.ww-cc-secondary > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ww-cc-secondary > summary::before, .ww-cc-null > summary::before { content: '\25B8'; flex: none; }
+.ww-cc-secondary[open] > summary::before, .ww-cc-null[open] > summary::before { content: '\25BE'; }
+/* A disclosure's summary shows its current value only while collapsed; opened, the controls or rows below show it (no duplicate). */
+.ww-cc-disclosure-title { min-width: 0; white-space: normal; }
+.ww-cc-disclosure-value { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.ww-cc-secondary > summary > .ww-cc-disclosure-value { color: var(--text-dim); }
+.ww-cc-secondary[open] .ww-cc-disclosure-value, .ww-cc-null[open] .ww-cc-disclosure-value { display: none; }
+.ww-cc-secondary > .ww-rd-config-table { margin-top: 6px; }
+.ww-cc-result .ww-cc-section-heading { font-size: 0.7rem; font-weight: 600; color: var(--text-dim); }
+/* One compact overall status. A new blocker or required acknowledgement scrolls its findings into view; nothing overlays the inputs. */
+.ww-cc-findings { flex: none; min-width: 0; margin-top: 6px; padding: 0; }
+.ww-cc-findings-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 8px; padding-bottom: 6px; }
+.ww-cc-findings-panel { max-height: 45vh; overflow-y: auto; padding-bottom: 6px; }
+.ww-cc-settings[hidden], .ww-cc-result[hidden], .ww-cc-findings[hidden], .ww-cc-findings-panel[hidden], .ww-cc-finding-body [hidden], .ww-cc-result-row[hidden] { display: none; }
+.ww-cc-section-heading { margin: 0 0 6px; font-size: 0.75rem; font-weight: 600; color: var(--text); }
+/* Label column sizes to its text; the control takes the rest and never overflows the card. Controls keep a responsive maximum (left-aligned, not
+   stretched across a wide stacked card) and a narrow Settings section puts each label above its control instead of squeezing both. */
+.ww-cc-settings { container-type: inline-size; }
+.ww-cc-settings-table { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: center; row-gap: 6px; }
+@container (max-width: 16rem) { .ww-cc-settings-table { grid-template-columns: minmax(0, 1fr); row-gap: 2px; } .ww-cc-settings-table > .ww-cc-setting-control { margin-bottom: 4px; } }
+.ww-cc-settings-table > .ww-rd-config-label { white-space: normal; }
+.ww-cc-setting-control { min-width: 0; }
+.ww-cc-setting-control > select, .ww-cc-setting-control > input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ww-cc-setting-control > select, .ww-cc-setting-field > select { max-width: min(100%, 18rem); }
+.ww-cc-setting-control > input { max-width: min(100%, 10rem); }
+.ww-cc-setting-field > select { display: block; width: 100%; min-width: 0; box-sizing: border-box; }
+.ww-cc-setting-field > .ww-cc-setting-hint { margin: 4px 0 0; }
+#wwCcEstimation { margin-top: 6px; }
+.ww-cc-setting-control .ww-pu-value-suffix-group { min-width: 0; max-width: min(100%, 14rem); }
+.ww-cc-setting-control .ww-pu-value-suffix-group input { height: auto; min-width: 0; box-sizing: border-box; }
+.ww-cc-setting-control .ww-pu-suffix { height: auto; align-self: stretch; padding: 0 6px; font-size: 0.65rem; white-space: nowrap; }
+.ww-cc-setting-fixed { overflow: visible; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.ww-cc-setting-radius { display: contents; }
+.ww-cc-setting-radius[hidden] { display: none; }
+.ww-cc-null { margin-top: 8px; font-size: 0.75rem; }
+.ww-cc-null > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; cursor: pointer; }
+.ww-cc-null > summary > .ww-cc-disclosure-value { margin-left: auto; text-align: right; }
+.ww-cc-null > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ww-cc-setting-hint { margin: 4px 0 6px; overflow-wrap: anywhere; }
+.ww-cc-result-row { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 10px; font-size: 0.75rem; margin-bottom: 6px; }
+.ww-cc-formula-label { font-size: 0.75rem; margin-bottom: 4px; }
+/* A mathematical display area, not an input: it wraps long formulas and long channel names. */
+.ww-cc-formula { box-sizing: border-box; min-width: 0; padding: 6px 8px; border: 1px solid var(--panel-border); border-radius: var(--radius); background: var(--surface-tint);
+    color: var(--text); font-size: 0.7rem; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
+.ww-cc-formula:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ww-cc-formula-slot { color: var(--text-dim); font-style: italic; }
+.ww-cc-formula-note { display: block; margin-top: 4px; font-size: 0.65rem; color: var(--text-dim); }
+/* Overall validation status: a rectangular, non-interactive information box (not a pill, so it is never mistaken for a button). Flat tint,
+   small radius, a left accent and a status icon; no hover, pressed or pointer styling. Colour only echoes the model's own state. */
+.ww-cc-status-box { flex: 1 1 14rem; min-width: 0; box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--panel-border); border-left: 3px solid var(--text-dim);
+    border-radius: 4px; background: var(--surface-tint); color: var(--text-dim); cursor: default; }
+/* Registry icon (see WW_TOOL_ICONS), 16px, coloured by the state through currentColor; the title line is centred on it. */
+.ww-icon.ww-cc-status-icon { width: 16px; height: 16px; margin-top: 0; }
+.ww-icon.ww-cc-status-icon svg { width: 16px; height: 16px; }
+.ww-cc-status-box[data-state="validating"] .ww-cc-status-icon svg { animation: spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ww-cc-status-box[data-state="validating"] .ww-cc-status-icon svg { animation: none; } }
+.ww-cc-status-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ww-cc-status-title { font-size: 0.75rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.ww-cc-status-detail { font-size: 0.7rem; color: var(--text-dim); overflow-wrap: anywhere; }
+.ww-cc-status-detail[hidden] { display: none; }
+.ww-cc-status-box[data-state="blocked"] { color: var(--error); border-left-color: var(--error); background: var(--error-wash); }
+.ww-cc-status-box[data-state="confirm"] { color: var(--warn); border-left-color: var(--warn); background: var(--accent-wash-soft); }
+.ww-cc-status-box[data-state="valid"] { color: var(--ok); border-left-color: var(--ok); background: var(--ok-wash); }
+.ww-cc-status-box[data-state="unavailable"], .ww-cc-status-box[data-state="incomplete"] { color: var(--warn); border-left-color: var(--warn); }
+.ww-cc-status-box[data-state="further"] { color: var(--accent); border-left-color: var(--accent); }
+.ww-cc-findings-toggle { margin-top: 2px; white-space: nowrap; }
+.ww-cc-findings-list { list-style: none; margin: 0; padding: 0; }
+.ww-cc-finding { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--panel-border); border-radius: 4px; background: var(--surface-tint); font-size: 0.75rem; }
+.ww-cc-finding[data-kind="blocker"] { border-left-color: var(--error); background: var(--error-wash); }
+.ww-cc-finding[data-kind="acknowledgement"] { border-left-color: var(--warn); background: var(--accent-wash-soft); }
+.ww-cc-finding[data-kind="acknowledged"] { border-left-color: var(--ok); background: var(--ok-wash); }
+.ww-cc-finding[data-kind="advisory"], .ww-cc-finding[data-kind="pending"] { color: var(--text-dim); }
+.ww-cc-finding-icon { font-weight: 700; text-align: center; }
+.ww-cc-finding-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ww-cc-finding-text { overflow-wrap: anywhere; }
+.ww-cc-finding-ack { display: flex; align-items: flex-start; gap: 6px; color: var(--text); cursor: pointer; }
+.ww-cc-finding-ack input { margin-top: 2px; flex: none; accent-color: var(--accent); }

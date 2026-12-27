@@ -7,9 +7,9 @@ Covers 19 scenarios from the approved E-1 specification:
  T04  Complete L123 with extra B pair — B stays in single_phase_pairs only
  T05  Null-context complete RYB set (DEC-206: exclusion applies to candidates only)
  T06  Incomplete RYB: 2 of 3 automatic pairs (missing_phases / not_found)
- T07  Incomplete ABC: 1 of 3 automatic pairs
+ T07  DEC-208-L: one ABC pair stays single-phase; two pairs retain missing-phase detail
  T08  Missing phase has source-specific candidate → needs_confirmation
- T09  B-only pair → no exclusive token → ambiguous_convention
+ T09  B-only pair stays single-phase even though its convention is ambiguous
  T10  Mixed RYB+ABC ({R,Y,B,A}) → ambiguous_convention (A blocks RYB)
  T11  Mixed RYB+L123 ({R,Y,B,L1}) → ambiguous_convention
  T12  Two separate bays, each with a complete ABC set
@@ -20,6 +20,7 @@ Covers 19 scenarios from the approved E-1 specification:
  T17  Deterministic sort order for multiple complete sets
  T18  Empty workspace
  T19  Source-specific candidate regression: candidate from S2 not matched to S1 group
+ T20  DEC-208-L: threshold counts resolved pairs within each source/context group
 
 Pure domain tests — no I/O, no registry, no service layer.
 """
@@ -42,6 +43,7 @@ from app.domain.vi_pair_resolution import (
     ThreePhaseIncompleteSet,
     ThreePhaseVISetResolution,
     find_three_phase_vi_sets,
+    find_vi_pairs,
 )
 from app.domain.voltage_reference import (
     LINE_TO_GROUND,
@@ -268,11 +270,11 @@ class TestT06Incomplete2of3:
 
 
 # ---------------------------------------------------------------------------
-# T07: Incomplete ABC — 1 of 3 present (A only)
+# T07: DEC-208-L — fewer than two automatic pairs do not form an incomplete set
 # ---------------------------------------------------------------------------
 
-class TestT07Incomplete1of3:
-    def test_abc_one_of_three_is_incomplete(self):
+class TestT07MinimumAutomaticPairs:
+    def test_abc_one_of_three_stays_single_phase(self):
         channels = [
             _ch("S1", "IBT1 HV VA", "Voltage"),
             _ch("S1", "IBT1 HV IA", "Current"),
@@ -280,21 +282,24 @@ class TestT07Incomplete1of3:
         result = find_three_phase_vi_sets(channels)
 
         assert result.complete_sets == []
-        assert len(result.incomplete_sets) == 1
-        inc = result.incomplete_sets[0]
-        assert inc.phase_convention == THREE_PHASE_CONV_ABC
-        assert inc.incomplete_reason == INCOMPLETE_REASON_MISSING_PHASES
+        assert result.incomplete_sets == []
+        assert len(result.single_phase_pairs.automatic_pairs) == 1
+        assert result.single_phase_pairs == find_vi_pairs(channels)
 
-    def test_abc_one_of_three_two_missing_phases_not_found(self):
+    def test_abc_two_of_three_missing_phase_not_found(self):
         channels = [
             _ch("S1", "IBT1 HV VA", "Voltage"),
             _ch("S1", "IBT1 HV IA", "Current"),
+            _ch("S1", "IBT1 HV VB", "Voltage"),
+            _ch("S1", "IBT1 HV IB", "Current"),
         ]
         result = find_three_phase_vi_sets(channels)
 
         inc = result.incomplete_sets[0]
         missing_tokens = {mp.phase_token for mp in inc.missing_phases}
-        assert missing_tokens == {"B", "C"}
+        assert inc.phase_convention == THREE_PHASE_CONV_ABC
+        assert inc.incomplete_reason == INCOMPLETE_REASON_MISSING_PHASES
+        assert missing_tokens == {"C"}
         for mp in inc.missing_phases:
             assert mp.reason == MISSING_REASON_NOT_FOUND
 
@@ -327,11 +332,11 @@ class TestT08MissingPhaseWithCandidate:
 
 
 # ---------------------------------------------------------------------------
-# T09: B-only pair → no exclusive token → ambiguous_convention
+# T09: B-only pair — the minimum pair count applies even with ambiguous convention
 # ---------------------------------------------------------------------------
 
 class TestT09BOnlyAmbiguous:
-    def test_b_only_pair_is_ambiguous_convention(self):
+    def test_b_only_pair_stays_single_phase(self):
         # B is shared between RYB and ABC — no exclusive token present.
         channels = [
             _ch("S1", "IBT1 HV VB", "Voltage"),
@@ -340,11 +345,10 @@ class TestT09BOnlyAmbiguous:
         result = find_three_phase_vi_sets(channels)
 
         assert result.complete_sets == []
-        assert len(result.incomplete_sets) == 1
-        inc = result.incomplete_sets[0]
-        assert inc.phase_convention is None
-        assert inc.incomplete_reason == INCOMPLETE_REASON_AMBIGUOUS_CONVENTION
-        assert inc.missing_phases == ()
+        assert result.incomplete_sets == []
+        assert len(result.single_phase_pairs.automatic_pairs) == 1
+        assert result.single_phase_pairs.automatic_pairs[0].phase_token == "B"
+        assert result.single_phase_pairs == find_vi_pairs(channels)
 
 
 # ---------------------------------------------------------------------------
@@ -538,7 +542,9 @@ class TestT17DeterministicOrdering:
     def test_incomplete_sets_are_also_sorted(self):
         channels = [
             _ch("S1", "Z-BAY HV VR", "Voltage"), _ch("S1", "Z-BAY HV IR", "Current"),
+            _ch("S1", "Z-BAY HV VY", "Voltage"), _ch("S1", "Z-BAY HV IY", "Current"),
             _ch("S1", "A-BAY HV VR", "Voltage"), _ch("S1", "A-BAY HV IR", "Current"),
+            _ch("S1", "A-BAY HV VY", "Voltage"), _ch("S1", "A-BAY HV IY", "Current"),
         ]
         result = find_three_phase_vi_sets(channels)
 
@@ -614,3 +620,40 @@ class TestT19SourceSpecificCandidateRegression:
         )
         assert missing_y is not None
         assert missing_y.reason == MISSING_REASON_NOT_FOUND
+
+
+class TestT20ThresholdGrouping:
+    @pytest.mark.parametrize("case", [
+        "zero", "candidate_only", "different_sources", "different_contexts",
+        "one_plus_candidate", "one_plus_unpaired_channels",
+    ])
+    def test_below_threshold_groups_preserve_single_phase_outputs(self, case):
+        r = [_ch("S1", "BAY VR", "Voltage"), _ch("S1", "BAY IR", "Current")]
+        y_candidate = [_ch("S1", "BAY VY", "Voltage"), _ch("S1", "BAY VYN", "Voltage"),
+                       _ch("S1", "BAY IY", "Current")]
+        cases = {
+            "zero": ([], 0, 0),
+            "candidate_only": (y_candidate, 0, 1),
+            "different_sources": (r + [_ch("S2", "BAY VY", "Voltage"), _ch("S2", "BAY IY", "Current")], 2, 0),
+            "different_contexts": (r + [_ch("S1", "OTHER VY", "Voltage"), _ch("S1", "OTHER IY", "Current")], 2, 0),
+            "one_plus_candidate": (r + y_candidate, 1, 1),
+            "one_plus_unpaired_channels": (r + [_ch("S1", "BAY VY", "Voltage"), _ch("S1", "BAY VB", "Voltage")], 1, 0),
+        }
+        channels, automatic_count, candidate_count = cases[case]
+        result = find_three_phase_vi_sets(channels)
+        assert result.complete_sets == []
+        assert result.incomplete_sets == []
+        assert len(result.single_phase_pairs.automatic_pairs) == automatic_count
+        assert len(result.single_phase_pairs.candidates_needing_confirmation) == candidate_count
+        assert result.single_phase_pairs == find_vi_pairs(channels)
+
+    @pytest.mark.parametrize("phases", [("R", "A"), ("R", "Y", "A")])
+    def test_minimum_pair_count_does_not_override_mixed_convention_rules(self, phases):
+        channels = [channel for phase in phases for channel in (
+            _ch("S1", "BAY V" + phase, "Voltage"), _ch("S1", "BAY I" + phase, "Current"))]
+        result = find_three_phase_vi_sets(channels)
+        assert result.complete_sets == []
+        assert len(result.incomplete_sets) == 1
+        assert result.incomplete_sets[0].phase_convention is None
+        assert result.incomplete_sets[0].incomplete_reason == INCOMPLETE_REASON_AMBIGUOUS_CONVENTION
+        assert result.single_phase_pairs == find_vi_pairs(channels)

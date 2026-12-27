@@ -1,0 +1,46 @@
+/* Slice 2A: RD card/toolbar/typography authority, independent Layer 2 geometry.
+   Provisional 260/320px columns and equal input/preview allocation for owner UAT.
+   No Layer 1 size preference is read or changed. */
+.ww-cc-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.ww-cc-editor[hidden] { display: none; }
+/* Row direction and 6px gap follow the existing .ww-rd-toolbar-row. */
+.ww-cc-editor-toolbar, .ww-cc-editor-footer { flex: none; flex-direction: row; align-items: center; gap: 6px; }
+.ww-cc-editor-toolbar { border-bottom: 1px solid var(--panel-border); flex-wrap: wrap; }
+/* Back control | operation name. The group wraps as one unit: the control and its separator never part from the title, and the title keeps a
+   readable basis (it wraps at word boundaries) instead of shrinking to a column of letters. */
+.ww-cc-editor-heading-group { flex: 1 1 22rem; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ww-cc-editor-heading-group > .ww-rd-panel-title { flex: 1 1 8rem; min-width: 0; margin: 0; overflow-wrap: break-word; }
+.ww-cc-editor-back { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; margin: 0; padding: 4px 8px 4px 6px; font: inherit; font-size: 0.75rem; font-weight: 600; white-space: nowrap; color: var(--text-dim); background: transparent; border: 0; border-radius: var(--radius); cursor: pointer; }
+.ww-cc-editor-back:hover { color: var(--text); background: var(--hover-tint); }
+.ww-cc-editor-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ww-icon.ww-cc-editor-back-icon { width: 14px; height: 14px; }
+.ww-icon.ww-cc-editor-back-icon svg { width: 14px; height: 14px; }
+.ww-cc-editor-separator { flex: none; align-self: stretch; width: 1px; min-height: 18px; margin: 4px 0; background: var(--panel-border); }
+.ww-cc-editor-toolbar > .ww-rd-readonly-note { margin-left: auto; }
+.ww-cc-editor-grid { display: grid; --ww-cc-editor-left-width: 260px; --ww-cc-editor-config-width: 320px; position: relative; grid-template-columns: var(--ww-cc-editor-left-width) var(--ww-cc-editor-config-width) minmax(0, 1fr); flex: 1; min-height: 0; gap: 10px; padding: 12px 16px; background: var(--bg); overflow: hidden; }
+.ww-cc-editor-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-bottom: 0; overflow: hidden; }
+.ww-cc-editor-card > .ww-rd-section-heading { flex: none; margin-top: 0; }
+.ww-cc-editor-card > .ww-cc-foundation-body { flex: 1; }
+.ww-cc-editor-inspection { --ww-cc-editor-wave-min: 260px; position: relative; display: grid; grid-template-rows: var(--ww-cc-editor-input-height, 50%) minmax(0, 1fr); overflow: hidden; min-width: 0; min-height: 0; gap: 10px; }
+.ww-cc-editor-footer { justify-content: space-between; border-top: 1px solid var(--panel-border); }
+@media (max-width: 1100px) { .ww-cc-editor-grid { --ww-cc-editor-config-width: 280px; } }
+/* Same 10px interaction gap, 2px accent line and inset focus as Layer 1. */
+.ww-cc-editor-resize-handle { position: absolute; z-index: 3; touch-action: none; }
+.ww-cc-editor-resize-horizontal { top: 12px; bottom: 12px; left: calc(16px + var(--ww-cc-editor-left-width)); width: 10px; cursor: col-resize; }
+.ww-cc-editor-resize-vertical { top: var(--ww-cc-editor-input-height, 50%); left: 0; right: 0; height: 10px; cursor: row-resize; }
+.ww-cc-editor-resize-handle::after { content: ''; position: absolute; background: transparent; }
+.ww-cc-editor-resize-horizontal::after { top: 0; bottom: 0; left: 4px; width: 2px; }
+.ww-cc-editor-resize-vertical::after { top: 4px; left: 0; right: 0; height: 2px; }
+.ww-cc-editor-resize-handle:hover::after, .ww-cc-editor-resize-handle:focus-visible::after, .ww-cc-editor-resize-handle[data-active]::after { background: var(--accent); }
+.ww-cc-editor-resize-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ww-cc-editor-resize-handle[hidden] { display: none; }
+.ww-cc-editor-grid[data-resizing] { user-select: none; }
+.ww-cc-editor-inspection[data-split="false"] { grid-template-rows: var(--ww-cc-editor-wave-min) var(--ww-cc-editor-wave-min); overflow: auto; }
+.ww-cc-editor-grid[data-stacked="true"] { display: flex; flex-direction: column; overflow: auto; }
+/* Stacked layout (owner, 2026-12-19): every one of the four cards is at least 400px tall; this supersedes the earlier individual stacked minima.
+   Channels and Configuration are direct children of the grid. Input Waveforms and Calculated Waveform Preview sit in the inspection grid, which
+   is sized to two 400px rows (and 10px gap) here instead of through --ww-cc-editor-wave-min: that property is the desktop split minimum read by
+   calculated-channels-editor-layout.js and must keep its 260px value. */
+.ww-cc-editor-grid[data-stacked="true"] > .ww-cc-editor-card { flex: none; min-height: 400px; }
+.ww-cc-editor-grid[data-stacked="true"] > .ww-cc-editor-inspection { flex: none; grid-template-rows: 400px 400px; min-height: 810px; overflow: visible; }
+.ww-cc-editor-grid[data-stacked="true"] > .ww-cc-editor-inspection > .ww-cc-editor-card { min-height: 400px; }

@@ -11,7 +11,9 @@ const { expandAllRecordings } = require("./support/rd_list");
 
 const { syntheticComtrade } = require("./support/synthetic_comtrade");
 
-const DEFAULT_CONFIG = fs.readFileSync(path.join(__dirname, "..", "frontend", "config.js"), "utf8");
+// Preserve the checked-in gate defaults while allowing the isolated harness port.
+const DEFAULT_CONFIG = fs.readFileSync(path.join(__dirname, "..", "frontend", "config.js"), "utf8") +
+  (process.env.PW_BACKEND_PORT ? `\nwindow.POWERWAVE_CONFIG.apiBaseUrl = "http://127.0.0.1:${process.env.PW_BACKEND_PORT}";` : "");
 const NAMES = ["VA", "VB", "VC", "IA", "IB", "IC"];
 const SHOTS = process.env.NF2_SCREENSHOT_DIR || null;
 
@@ -35,6 +37,9 @@ async function gate(context, flags) {
 const on = (context) => gate(context, { nominalFrequencyOverride: true });
 
 async function upload(page, files, stem) {
+  // A reload keeps the workspace. Wait for its initial catalogue before taking
+  // the pre-upload count; no extra request or changed assertion is needed.
+  await page.waitForFunction(() => wwRdState.sources !== null);
   const ids = () => page.locator("#wwRdRecordingList .ww-rd-recording-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-source-id")));
   const known = await ids();
   await page.locator("#wwRdUploadBtn").click();

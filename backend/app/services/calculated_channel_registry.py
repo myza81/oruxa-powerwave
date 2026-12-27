@@ -46,6 +46,34 @@ class CalculatedChannelRegistry:
         with self._lock:
             self._channels[(channel.workspace_id, channel.id)] = channel
 
+    def _name_taken(self, workspace_id: str, name: str) -> bool:
+        return any(wid == workspace_id and existing.name == name for (wid, _cid), existing in self._channels.items())
+
+    def add_unique(self, channel: CalculatedChannel) -> None:
+        """The single authority for a calculated channel's unique name: the check and the write happen under ONE lock acquisition, so two
+        overlapping requests for the same name (any creation route, any thread) can never both succeed."""
+        self.add_batch_unique([channel])
+
+    def add_batch_unique(self, channels: list[CalculatedChannel]) -> None:
+        """All-or-nothing: either every channel is registered or none is (Line-to-Line All Three is never a partial set)."""
+        from app.services.errors import DuplicateCalculatedChannelNameError
+
+        with self._lock:
+            seen: set[tuple[str, str]] = set()
+            for channel in channels:
+                key = (channel.workspace_id, channel.name)
+                if key in seen or self._name_taken(channel.workspace_id, channel.name):
+                    raise DuplicateCalculatedChannelNameError(f"A calculated channel named '{channel.name}' already exists.")
+                seen.add(key)
+            for channel in channels:
+                self._channels[(channel.workspace_id, channel.id)] = channel
+
+    def find_by_attempt(self, workspace_id: str, creation_attempt_id: str) -> list[CalculatedChannel]:
+        """The channels one creation attempt produced (empty when none), in creation order."""
+        with self._lock:
+            found = [c for (wid, _cid), c in self._channels.items() if wid == workspace_id and c.creation_attempt_id == creation_attempt_id]
+        return sorted(found, key=lambda c: c.created_at)
+
     def get(self, workspace_id: str, calculated_channel_id: str) -> CalculatedChannel | None:
         with self._lock:
             return self._channels.get((workspace_id, calculated_channel_id))

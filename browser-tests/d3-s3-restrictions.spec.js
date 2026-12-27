@@ -5,17 +5,19 @@
 const { test, expect } = require("./support/test");
 const { BACKEND_PORT } = require("./support/relay_import_helpers");
 const { indexedCsv, createIndexRecording } = require("./support/d3s3_index_csv");
+const { openOperation } = require("./support/calculated_channels_layer1");
+const { choose, raw } = require("./support/calculated_channels_power_assignment");
 
 test.skip(process.env.D3S3_GATE_OPEN !== "1", "needs the ingestion gate open (playwright.d3s3.config.js)");
 
-async function openWithIndexRecording(page) {
+async function openWithIndexRecording(page, { csv = indexedCsv().csv, columns } = {}) {
   await page.route("**/config.js", (route) => route.fulfill({
     contentType: "application/javascript",
     body: `window.POWERWAVE_CONFIG = { apiBaseUrl: "http://127.0.0.1:${BACKEND_PORT}", environment: "development", buildVersion: "local", featureFlags: { tablePageDefault: true, rmsDisplay: true } };`,
   }));
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto("/index.html");
-  const { sourceId } = await createIndexRecording(page, { csv: indexedCsv().csv });
+  const { sourceId } = await createIndexRecording(page, { csv, ...(columns ? { columns } : {}) });
   await page.reload();
   await expect(page.locator("#wwRdRecordingList .ww-rd-recording-item").first()).toBeVisible({ timeout: 8000 });
   return sourceId;
@@ -50,14 +52,27 @@ test("the Table says it is not available for this recording yet, with no retry",
   expect(await status.count()).toBeGreaterThan(0);
 });
 
-test("RMS and ROCOF creation say what is missing in plain words and cannot be overridden", async ({ page }) => {
-  await openWithIndexRecording(page);
-  await page.locator("#mainNavCalculatedChannelsBtn").click();
-  await page.getByRole("button", { name: /New Channel/ }).click();
-  await page.getByRole("button", { name: /^RMS$/ }).click();
-  await page.locator("select").filter({ hasText: "Choose a channel" }).first().selectOption({ label: "index.csv — IA (A)" });
-  const status = page.locator("#wwCcRmsEligibilityStatus");
-  await expect(status).toHaveText("RMS needs a time scale, which this recording doesn't have.");
-  await expect(page.locator("#wwCcRmsOverrideRow")).toBeHidden();
-  await expect(page.locator("#wwCcCreateBtn")).toBeDisabled();
-});
+// Migrated from the retired legacy builder (2G integration): the same accepted behaviour -- RMS and ROCOF on a recording with no time scale say what is
+// missing in the resolver's plain words and cannot be overridden -- now through the redesigned editor, whose blocker comes from the shared validation
+// authority (check `timing_capability`), the same one Preview and Create run. The recording carries a Current channel (RMS) and a Frequency channel (the
+// redesigned editor only offers ROCOF a channel it can assign).
+for (const [operation, channel, message] of [
+  ["rms", "IA", "RMS needs a time scale, which this recording doesn't have."],
+  ["rocof", "F", "Rate of change of frequency needs a time scale, which this recording doesn't have."],
+]) {
+  test(`${operation.toUpperCase()} on a recording with no time scale says what is missing in plain words and cannot be overridden`, async ({ page }) => {
+    const sourceId = await openWithIndexRecording(page, {
+      csv: indexedCsv({ header: "Index,IA,F" }).csv,
+      columns: [{ quantity: "Current", unit: "A" }, { quantity: "Frequency", unit: "Hz" }],
+    });
+    await page.locator("#mainNavCalculatedChannelsBtn").click();
+    await openOperation(page, operation);
+    await expect(page.locator("#wwCcOperandEditor")).toBeVisible();
+    await choose(page, raw(sourceId, channel));
+    await page.locator("#wwCcOperandAssign").click();
+    await expect(page.locator("#wwCcValidationChip")).toHaveText("Blocked");
+    await expect(page.locator("#wwCcFindingsList")).toContainText(message);        // blockers open the details by themselves
+    await expect(page.locator("#wwCcEditorPreviewRun")).toBeDisabled();
+    await expect(page.locator("#wwCcEditorCreateRun")).toBeDisabled();
+  });
+}

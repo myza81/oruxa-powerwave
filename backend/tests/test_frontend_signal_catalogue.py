@@ -35,8 +35,11 @@ def test_calculated_channel_mirror_is_only_mutated_through_the_catalogue_helpers
     assert outside.count("ww.calculatedChannels.clear();") == 1
     reset = outside[outside.index("ww.calculatedChannels.clear();"):]
     assert 'wwSignalCataloguePublish({ type: "reset"' in reset[:400]
+    # The helpers are used by this page and by the redesigned editor's own scripts (the legacy builder that also called them is retired).
+    from pathlib import Path
+    others = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[2] / "frontend").glob("calculated-channels-*.js"))
     for helper in ("wwCalculatedChannelsUpsert(", "wwCalculatedChannelsRemove(", "wwCalculatedChannelsReplaceAll("):
-        assert helper in outside
+        assert helper in outside or helper in others, helper
 
 
 def test_raw_signal_producers_publish_after_mutating_their_authority():
@@ -66,16 +69,6 @@ def test_listener_failures_are_isolated():
     block = _catalogue_block(_source())
     publish = block[block.index("function wwSignalCataloguePublish"):block.index("function wwSignalFromCalculatedChannel")]
     assert "try { listener(event); } catch" in publish
-
-
-def test_builder_candidates_come_from_the_catalogue_not_a_second_merge():
-    source = _source()
-    body = source[source.index("function wwCcAvailableCandidates()"):source.index("function wwCcInputDisplayName(")]
-    assert "wwSignalCatalogueList(" in body
-    assert "ww.sourceChannelInventory" not in body
-    assert "ww.calculatedChannels" not in body
-    # The builder's own eligibility: analog signals only.
-    assert 'signal.signalType === "analog"' in body
 
 
 def test_event_reconstruction_holds_no_private_calculated_channel_inventory():

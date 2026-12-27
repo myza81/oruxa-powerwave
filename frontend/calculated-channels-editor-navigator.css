@@ -1,0 +1,19 @@
+/* Slice 2B-B: Recording Details controls/rows remain the visual authority.
+   Only containment and the two-level tree differ from the accepted panels. */
+.ww-cc-editor-catalogue { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.ww-cc-editor-catalogue .ww-rd-toolbar { padding: 0 0 8px; }
+.ww-cc-editor-catalogue .ww-rd-toolbar-row { flex-wrap: wrap; }
+.ww-cc-editor-catalogue select { min-width: 0; flex: 1; }
+.ww-cc-editor-catalogue #wwCcAvailableQuantity { flex-basis: 100%; order: 1; }
+.ww-cc-editor-catalogue #wwCcAvailableCount { margin-left: auto; }
+.ww-cc-editor-catalogue-list { min-height: 0; flex: 1 1 0; overflow: auto; }
+.ww-cc-editor-catalogue-status { flex: none; white-space: normal; margin: 8px 0; }
+.ww-cc-editor-catalogue [hidden] { display: none; }
+.ww-cc-editor-catalogue-group > .ww-rd-group-item .ww-rd-group-name { overflow: hidden; text-overflow: ellipsis; }
+.ww-cc-editor-catalogue-group[data-level="1"] > .ww-rd-group-item .ww-rd-group-name { font-weight: 600; }
+.ww-cc-editor-catalogue-group[data-level="2"] > .ww-rd-group-item { padding-left: 16px; }
+.ww-cc-editor-catalogue-group:focus-visible { outline: none; }
+.ww-cc-editor-catalogue-group:focus-visible > .ww-rd-group-item { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ww-cc-editor-catalogue-row .ww-rd-recording-item-meta { display: block; }
+.ww-cc-editor-catalogue-row .ww-cc-available-unit { flex: none; max-width: 35%; }
+.ww-cc-editor-catalogue-row[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }

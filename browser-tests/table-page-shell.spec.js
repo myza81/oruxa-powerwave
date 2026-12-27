@@ -598,7 +598,8 @@ test.describe("asset loading", () => {
     expect(order.inlineIdx).toBeGreaterThanOrEqual(0);
     expect(order.tableIdx).toBeGreaterThan(order.inlineIdx);
     expect(order.type).toBe("");   // classic script, not a module
-    expect(order.sheets).toEqual(["theme.css", "table-page.css"]);
+    // The integrated application also loads the Calculated Channels editor stylesheets; the requirement here is the Table page's own sheets and their order.
+    expect(order.sheets.filter((href) => !/^calculated-channels-/.test(href))).toEqual(["theme.css", "table-page.css"]);
     expect(order.tpDefined).toBe("function");
     // the stylesheet really applied (not just fetched)
     expect(await page.locator("#wwTpWorkspace").evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
@@ -609,6 +610,14 @@ test.describe("asset loading", () => {
     const root = path.resolve(__dirname, "..", "frontend");
     const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
     const copied = Array.from(dockerfile.matchAll(/^COPY\s+(\S+)\s+\/usr\/share\/nginx\/html\/(\S+)\s*$/gm)).map((m) => ({ src: m[1], dest: m[2] }));
+    // A rule may also name several sources or glob patterns and copy them into the web root (`COPY a-*.js b-*.css /usr/share/nginx/html/`, the Calculated
+    // Channels rule): every file in frontend/ matching a pattern is copied under its own name.
+    for (const m of dockerfile.matchAll(/^COPY\s+(.+?)\s+\/usr\/share\/nginx\/html\/\s*$/gm)) {
+      for (const pattern of m[1].split(/\s+/)) {
+        const rx = new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*") + "$");
+        for (const name of fs.readdirSync(root)) if (rx.test(name) && fs.statSync(path.join(root, name)).isFile()) copied.push({ src: name, dest: name });
+      }
+    }
     const dests = new Set(copied.map((c) => c.dest.replace(/\/$/, "")));
     expect(dests.has("table-page.js")).toBe(true);
     expect(dests.has("table-page.css")).toBe(true);

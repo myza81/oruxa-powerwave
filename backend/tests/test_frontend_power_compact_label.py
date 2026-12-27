@@ -252,53 +252,6 @@ def test_ll_path_still_present_in_name_plotly_after_compact_label_check():
 # ------------------------------------------------------------------
 
 
-def test_summary_row_no_longer_contains_input_names_html():
-    # Owner requirement: remove repeated input-channel names from the CC
-    # list summary row. Full expression stays in the expression row.
-    source = _source()
-    body = _function_body(
-        source,
-        "function wwRenderCalculatedChannelManagerList()",
-        "function wwRenderCalculatedChannelsPage()",
-    )
-    # The inputNamesHtml variable must no longer be declared in this function.
-    assert "const inputNamesHtml" not in body
-    # The summary row must not join input display names.
-    assert "wwCcInputDisplayNameHtml).join" not in body
-
-
-def test_summary_row_retains_operation_label_and_null_policy():
-    # After removing input names, the summary must still show the operation
-    # label and null-handling policy summary (e.g. "Active Power · Null: Propagate").
-    source = _source()
-    body = _function_body(
-        source,
-        "function wwRenderCalculatedChannelManagerList()",
-        "function wwRenderCalculatedChannelsPage()",
-    )
-    assert "meta ? meta.label : calc.operation" in body
-    assert "wwCcNullPolicySummaryText(calc)" in body
-
-
-def test_expression_row_still_present_for_full_details():
-    # Full expression (all input channel identities) must remain accessible
-    # in the expression row — the owner's requirement for accessible details.
-    source = _source()
-    body = _function_body(
-        source,
-        "function wwRenderCalculatedChannelManagerList()",
-        "function wwRenderCalculatedChannelsPage()",
-    )
-    assert "ww-cc-list-row-expr" in body
-    assert "wwCcExpressionHtmlFor(calc)" in body
-
-
-# ------------------------------------------------------------------
-# Engineering-identity safety — Scenario 1 (different bays)
-# and Scenario 2 (shared voltage, different currents)
-# ------------------------------------------------------------------
-
-
 def test_collision_comparison_formula_is_symmetric():
     """The formula used to compute the other-calc raw label must be structurally
     identical to the formula used for the current calc.  If calc A and calc B share

@@ -103,16 +103,31 @@ test('control: Voltage and Current panes, pressed-state cue without colour, ENG/
     await expect(pane.locator('.ww-pane-repr')).toBeVisible();
     await expect(pane.locator('.ww-pane-repr [data-pane-repr]')).toHaveCount(2);
   }
-  // D7: the pressed control carries a non-colour cue (an inset underline); the unpressed one does not.
-  const cue = locator => locator.evaluate(node => getComputedStyle(node).boxShadow);
+  // Accepted refinements 02/03: flat selected tint + visible border, 8px
+  // corners, no inset underline/shadow. Same authority as the ENG/PU control
+  // and rms_control_cosmetic_refinement.spec.js; preserve the non-colour cue.
+  const cue = locator => locator.evaluate(node => {
+    const s = getComputedStyle(node);
+    return { shadow: s.boxShadow, border: s.borderTopColor, width: s.borderTopWidth,
+      style: s.borderTopStyle, radius: s.borderTopLeftRadius, background: s.backgroundColor };
+  });
+  async function expectFlatCue(selected, unselected) {
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    await expect(unselected).toHaveAttribute('aria-pressed', 'false');
+    const [on, off, unit] = await Promise.all([cue(selected), cue(unselected), cue(voltage.locator('.ww-pane-unit-mode button[aria-pressed="true"]'))]);
+    expect(on.shadow).toBe('none'); expect(off.shadow).toBe('none');
+    expect(on.width).toBe('1px'); expect(on.style).toBe('solid');
+    expect(on.border).not.toBe('rgba(0, 0, 0, 0)'); expect(on.border).toBe(unit.border);
+    expect(off.border).toBe('rgba(0, 0, 0, 0)');
+    expect(on.radius).toBe('8px'); expect(off.radius).toBe(on.radius); expect(on.radius).toBe(unit.radius);
+    expect(on.background).toBe(unit.background); expect(off.background).not.toBe(on.background);
+  }
   const nativeBtn = voltage.locator('[data-pane-repr="native"]');
   const rmsBtn = voltage.locator('[data-pane-repr="rms"]');
-  expect(await cue(nativeBtn)).toMatch(/inset/);
-  expect(await cue(rmsBtn)).toBe('none');
+  await expectFlatCue(nativeBtn, rmsBtn);
   await voltage.screenshot({ path: test.info().outputPath('rms-normal.png') });
   await rmsBtn.click(); await waitIdle(page);
-  expect(await cue(rmsBtn)).toMatch(/inset/);
-  expect(await cue(nativeBtn)).toBe('none');
+  await expectFlatCue(rmsBtn, nativeBtn);
   // ENG/PU stays independent of Waveform/RMS in both directions.
   const unitBefore = await page.evaluate(() => ww.unitMode);
   await voltage.locator('.ww-pane-unit-mode button').nth(1).click(); await waitIdle(page);

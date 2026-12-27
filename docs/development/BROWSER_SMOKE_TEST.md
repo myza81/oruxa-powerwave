@@ -1,5 +1,67 @@
 # Browser smoke test
 
+## Private evidence output for capture regressions
+
+Capture regressions use `support/evidence_paths.js` and actual per-test
+`testInfo.outputPath`. Prepare a fresh, short `.local-data/pw-<unique-run>` root
+before Playwright starts; supply `PW_EVIDENCE_RUN_ROOT` and its matching
+`PW_EVIDENCE_RUN_ID`. The helper rejects existing run roots, foreign markers,
+historical/tracked destinations, parent escapes and link/junction escapes.
+Each capture gets a sequence prefix within Playwright's test-specific directory,
+so repeated captures, test identities and workers do not overwrite one another.
+
+Example from the repository root in PowerShell (use the installed pinned tools):
+
+```powershell
+$env:PW_EVIDENCE_RUN_ID = 'smoke-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+$env:PW_EVIDENCE_RUN_ROOT = Join-Path (Get-Location) ('.local-data/pw-' + $env:PW_EVIDENCE_RUN_ID)
+node -e "require('./browser-tests/support/evidence_paths').prepareEvidenceRun(process.env.PW_EVIDENCE_RUN_ROOT, process.env.PW_EVIDENCE_RUN_ID)"
+$env:CI = '1'
+$env:PW_BACKEND_PORT = '8000'
+$env:PW_FRONTEND_PORT = '8101'
+node browser-tests/node_modules/@playwright/test/cli.js test calculated-channels-shell.spec.js --config=browser-tests/playwright.config.js --output="$env:PW_EVIDENCE_RUN_ROOT/results" --retries=0
+```
+
+Select the intended specs on that command; a full release run still needs its
+own authorization. Set `PW_PYTHON` to the task's verified interpreter and
+`PW_STORAGE_PATH` to fresh private storage. Verify exclusive port/process
+ownership, API origin, served assets and feature profiles before fixtures.
+Do not reuse owner ports 31542/31543 or infer backend flags from frontend flags.
+Positive NF tests use the scoped profile helper; production defaults and the
+independent NF-off service remain unchanged.
+
+Bind existing configurable outputs beneath the same fresh root before loading
+their specs: `COSMETIC_OUT`, `S5_SHOTS` and `VBS_SHOTS` replace always-present
+fixed capture defaults. Leave optional `NF2_SCREENSHOT_DIR`, `TS_SHOT_DIR` and
+`PW_DIAGNOSTICS_DIR` absent unless deliberately requested; when enabled, bind
+them beneath the current root too and call `validateConfiguredOutputs()` before
+collection. Do not enable optional gates just to generate artifacts. For legacy
+environment-based fixed filenames, use a dedicated invocation/root for each
+capture spec with one worker; do not run overlapping optional capture jobs into
+one directory. Transport diagnostics already distinguish worker PIDs.
+
+Native zoom requires the existing MV3 extension, pinned browser and a fresh
+private persistent profile under the short output root. Check extension worker
+availability and actual native 100%/125% zoom first. Long Windows profile paths
+can prevent worker initialization; the exact internal threshold is not known.
+Do not substitute CSS zoom, change dependencies or mask failures with timeouts.
+Keep the marker, private frontend and storage outside the CLI `results` directory,
+which Playwright may clear. Archive non-profile evidence only after contexts and
+owned services close; never move a live browser profile or reuse old evidence.
+
+For the pinned-HTML comparison, prepare `support/pinned_frontend_fixture.js`'s
+private frontend copy and set `PW_FRONTEND_DIR` to it before launching the normal
+HTTP server. The helper byte-verifies candidate files and adds only pinned Git
+HTML at `/__ic01_pinned_main.html`. Verify the actual HTTP bytes before the test;
+do not add the fixture to production/owner frontend roots or replace real HTTP
+with route fulfilment. This fixture does not itself prove close-lifecycle behavior.
+
+Run `backend/tests/test_browser_evidence_output_authority.py` before affected
+capture tests, and verify pre/post source and historical evidence manifests.
+These runtime rejection checks complement the source inventory; static scanning
+alone is not proof of isolation. On POSIX shells the same Node/Playwright commands
+and environment variables apply using shell-native export syntax.
+
 A minimal, committed real-browser safety net for the critical path
 CSV/Excel ingestion is about to start touching: upload -> parsing ->
 source model -> RECORDINGS sidebar -> waveform rendering -> Time Group

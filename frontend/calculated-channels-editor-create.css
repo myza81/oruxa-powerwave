@@ -1,0 +1,21 @@
+/* Slice 2F: the compact creation area in the editor footer (name field(s), display preference, one status line, Create). It reuses the
+   RD toolbar/control rules and tokens; the accepted card geometry, resizers and typography are untouched. */
+.ww-cc-create { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ww-cc-create-names { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+/* The footer keeps the accepted height of a single Cancel control row: no control here is taller than Cancel (24px), and the global label margin is cleared. */
+.ww-cc-create-name { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; }
+.ww-cc-create-name-label { flex: none; color: var(--text-secondary, inherit); }
+.ww-cc-create-name input { flex: 1 1 auto; min-width: 120px; width: 220px; max-width: 100%; text-overflow: ellipsis; padding: 3px 6px; font-size: 0.75rem; line-height: 1.2; }
+.ww-cc-create-name input[aria-invalid="true"] { border-color: var(--danger, currentColor); }
+.ww-cc-create-show { flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin: 0; }
+.ww-cc-create-show input:disabled + span { opacity: 0.6; }
+.ww-cc-create-status { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+/* The primary action is as large as Cancel (the shared 0.75rem control size) and carries the accent while it is available. */
+.ww-cc-create-run { flex: none; font-size: 0.75rem; padding: 4px 10px; line-height: normal; }
+.ww-cc-create-run:not(:disabled) { border-color: var(--accent); }
+.ww-cc-create-run:disabled { cursor: default; opacity: 0.6; }
+.ww-cc-create-run[data-next="true"]:not(:disabled) { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.ww-cc-create[data-state="creating"] { cursor: progress; }
+.ww-cc-navigator-notice { flex: none; margin: 0; padding: 4px 12px; overflow-wrap: anywhere; }
+.ww-cc-navigator-notice[hidden] { display: none; }
+@media (max-width: 640px) { .ww-cc-create-name input { width: 100%; min-width: 0; } .ww-cc-create-name { flex: 1 1 100%; } }

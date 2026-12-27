@@ -621,50 +621,46 @@ test("PULU-09: overlapping channel-add fetches in PU mode converge to correct pa
   // -------------------------------------------------------------------------
   // Phase 1: Deterministic overlapping adds
   // -------------------------------------------------------------------------
-  // Hold the first LV waveform fetch; let HV complete unimpeded.
-  // HV's wwAddSelectedChannels fires DEC-050's wwRebuildLayout() while LV's
-  // fetch is still pending, exercising the concurrent-rebuild path.
-
-  let releaseLv;
-  let lvHeld = false;
-  let resolveLvReached;
-  const lvReached = new Promise((resolve) => { resolveLvReached = resolve; });
-
-  await page.route(`**/sources/${sid}/waveform?**`, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get("channel_name") !== "SGT1 VR_LV" || lvHeld) {
-      return route.continue();
-    }
-    lvHeld = true;
+  // Gate both real initial replies, then explicitly use the existing range
+  // loader to guarantee a replacement owner while LV metadata is unresolved.
+  // This exercises the production supersession path without substituting data.
+  await installH10Evidence(page);
+  const deferred = h10Deferred;
+  const initial = new Map(["SGT1 VR_HV", "SGT1 VR_LV"].map(name => [name, { reached: deferred(), release: deferred() }]));
+  const replacement = { reached: deferred(), release: deferred() };
+  const held = [], counts = new Map();
+  await page.route(`**/sources/${sid}/waveform?**`, async route => {
+    const url = new URL(route.request().url()), name = url.searchParams.get("channel_name");
+    const number = (counts.get(name) || 0) + 1; counts.set(name, number);
+    const gate = initial.has(name) && number === 1 ? initial.get(name) : name === "SGT1 VR_LV" ? replacement : null;
+    if (!gate) return route.continue();
     const response = await route.fetch();
-    resolveLvReached(); // LV response in hand; page's fetch() still pending
-    await new Promise((r) => { releaseLv = r; });
-    await route.fulfill({ response });
+    held.push({ name, number, url: url.toString(), status: response.status(), body: await response.json() });
+    gate.reached.resolve(); await gate.release.promise; await route.fulfill({ response });
   });
-
-  // Both clicks return before their async fetches complete — concurrent execution
-  await row(page, sid, "SGT1 VR_HV").click();
-  await row(page, sid, "SGT1 VR_LV").click();
-
-  // LV backend response is in the buffer; HV fetch completes freely
-  await lvReached;
-
-  // HV's wwAddSelectedChannels must have settled: DEC-050 fires, creates :pu panel
-  await expect.poll(async () => {
-    const keys = await page.evaluate(() => ww.panels.map((p) => p.groupKey));
-    return keys.some((k) => k.endsWith(":pu"));
-  }, { timeout: 10000, intervals: [100, 200, 500] }).toBe(true);
-
-  // Both channels in ww.displayed while LV fetch is held (scenario 1)
-  const midDisplayed = await page.evaluate(({ sid }) => ({
-    hv: !!ww.displayed.get(wwChannelKey(sid, "SGT1 VR_HV")),
-    lv: !!ww.displayed.get(wwChannelKey(sid, "SGT1 VR_LV")),
-  }), { sid });
-  expect(midDisplayed.hv, "HV in ww.displayed while LV fetch held").toBe(true);
-  expect(midDisplayed.lv, "LV in ww.displayed while LV fetch held").toBe(true);
-
-  // Release LV — wwAddSelectedChannels for LV completes; DEC-050 fires again
-  releaseLv();
+  try {
+    await row(page, sid, "SGT1 VR_HV").click(); await row(page, sid, "SGT1 VR_LV").click();
+    await Promise.all([...initial.values()].map(gate => gate.reached.promise));
+    expect(await page.evaluate(() => ww.displayed.size)).toBe(2);
+    initial.get("SGT1 VR_HV").release.resolve();
+    await expect.poll(() => page.evaluate(() => ww.panels.some(p => p.groupKey.endsWith(":pu")))).toBe(true);
+    await page.evaluate(sid => {
+      const { panel, channel } = ww.displayed.get(wwChannelKey(sid, "SGT1 VR_LV"));
+      window.h10Replacement = wwLoadChannelRange(panel, channel, 0, 0.1);
+    }, sid);
+    await replacement.reached.promise;
+    initial.get("SGT1 VR_LV").release.resolve();
+    const pending = await page.evaluate(sid => {
+      const entry = ww.displayed.get(wwChannelKey(sid, "SGT1 VR_LV"));
+      return { seq: entry.channel.requestSeq, status: entry.channel.perUnitStatus, panel: entry.panel.groupKey };
+    }, sid);
+    expect(pending.seq).toBeGreaterThan(1); expect(pending.status).toBeUndefined();
+    await info.attach("H10-held-real-responses", { body: JSON.stringify({ held, pending }, null, 2), contentType: "application/json" });
+  } finally {
+    for (const gate of initial.values()) gate.release.resolve();
+    replacement.release.resolve();
+  }
+  await page.evaluate(() => h10Replacement);
 
   // Both channels must converge to separate correct panels (scenarios 1 & 2)
   await expect.poll(async () => {
@@ -687,6 +683,11 @@ test("PULU-09: overlapping channel-add fetches in PU mode converge to correct pa
       hvLen: (hvEntry && hvEntry.channel.values || []).length,
       lvLen: (lvEntry && lvEntry.channel.values || []).length,
       hvPeak: hvEntry ? Math.max(...hvEntry.channel.values) : null,
+      lvPeak: lvEntry ? Math.max(...lvEntry.channel.values) : null,
+      hvStatus: hvEntry?.channel.perUnitStatus, lvStatus: lvEntry?.channel.perUnitStatus,
+      hvTime: hvEntry?.channel.time, lvTime: lvEntry?.channel.time,
+      attached: [hvEntry, lvEntry].every(e => e && e.panel.channels.includes(e.channel) && wwPanelGroupKeyFor(e.channel) === e.panel.groupKey),
+      traceCounts: ww.panels.map(p => p.chartEl?.data?.length || 0),
       hvCount: all.filter((n) => n === "SGT1 VR_HV").length,
       lvCount: all.filter((n) => n === "SGT1 VR_LV").length,
     };
@@ -704,6 +705,13 @@ test("PULU-09: overlapping channel-add fetches in PU mode converge to correct pa
   expect(phase1.hvLen, "HV samples retained through concurrent wwRebuildLayout calls").toBeGreaterThan(0);
   expect(phase1.lvLen, "LV samples retained through concurrent wwRebuildLayout calls").toBeGreaterThan(0);
   expect(phase1.hvPeak, "HV peak ≈ 1.0 pu").toBeCloseTo(1.0, 1);
+  expect(phase1.hvLen).toBe(101); expect(phase1.lvLen).toBe(101);
+  expect(phase1.lvPeak).toBeCloseTo(158.7713240271471, 6);
+  expect(phase1.hvStatus).toBe("configured"); expect(phase1.lvStatus).toBe("base_required");
+  const nativeTimes = Array.from({ length: 101 }, (_, i) => i / 1000);
+  expect(phase1.hvTime).toEqual(nativeTimes); expect(phase1.lvTime).toEqual(nativeTimes);
+  expect(phase1.attached).toBe(true); expect(phase1.traceCounts).toEqual([1, 1]);
+  await info.attach("H10-request-ownership", { body: JSON.stringify(await page.evaluate(() => h10Evidence), null, 2), contentType: "application/json" });
   // Scenario 4: no channel duplicated by wwRebuildLayout firing twice
   expect(phase1.hvCount, "HV appears exactly once across all panels").toBe(1);
   expect(phase1.lvCount, "LV appears exactly once across all panels").toBe(1);
@@ -732,6 +740,7 @@ test("PULU-09: overlapping channel-add fetches in PU mode converge to correct pa
 
   // eslint-disable-next-line no-console
   console.log("PULU-09 phase1 panels:", JSON.stringify(phase1.panels));
+  await info.attach("H10-final-request-rebuild-evidence", { body: JSON.stringify(await page.evaluate(() => h10Evidence), null, 2), contentType: "application/json" });
 
   await page.screenshot({ path: info.outputPath("pulu-09-final.png") });
 });
@@ -1030,3 +1039,72 @@ test("PULU-07: LV channels join :pu panel after UI-based MG save (no ENG/PU togg
 
   await page.screenshot({ path: info.outputPath("pulu-07-after-save.png") });
 });
+
+function h10Deferred() {
+  let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve };
+}
+
+async function installH10Evidence(page) {
+  await page.evaluate(() => {
+    window.h10Evidence = { loads: [], rebuilds: [], additions: [] };
+    const state = () => ({ epoch: ww.epoch, workspace: currentWorkspaceId(), mode: ww.unitMode,
+      panels: ww.panels.map(p => ({ key: p.groupKey, names: p.channels.map(c => c.channelName) })),
+      channels: [...ww.displayed.values()].map(({ panel, channel: c }) => ({ name: c.channelName, seq: c.requestSeq, status: c.perUnitStatus, unit: c.unit, count: c.time.length, panel: panel.groupKey, canonical: wwPanelGroupKeyFor(c) })) });
+    const load = wwLoadChannelRange;
+    wwLoadChannelRange = function(panel, channel, ...args) {
+      const result = load.call(this, panel, channel, ...args);
+      h10Evidence.loads.push({ event: "start", name: channel.channelName, seq: channel.requestSeq, state: state() });
+      result.then(() => h10Evidence.loads.push({ event: "settled", name: channel.channelName, seq: channel.requestSeq, state: state() }));
+      return result;
+    };
+    const rebuild = wwRebuildLayout;
+    wwRebuildLayout = function(...args) { h10Evidence.rebuilds.push(state()); return rebuild.apply(this, args); };
+    const add = wwAddSelectedChannels;
+    wwAddSelectedChannels = function(...args) {
+      const result = add.apply(this, args); h10Evidence.additions.push({ event: "start", state: state() });
+      result.then(() => h10Evidence.additions.push({ event: "settled", state: state() }));
+      return result;
+    };
+  });
+}
+
+for (const action of ["remove and re-add", "reset", "new workspace", "rapid ENG-PU-ENG", "cancel"]) {
+  test(`H10 lifecycle: ${action} during pending actual channel additions`, async ({ page }, info) => {
+    const { sid } = await uploadPuluRealLv(page, "PULU_LIFECYCLE");
+    await page.locator("#mainNavWaveformBtn").click();
+    await expect.poll(() => page.evaluate(() => ww.unitMode)).toBe("per_unit");
+    const details = page.locator(`#channelGroups details.source-recording[data-source-id="${sid}"]`);
+    if (!await details.evaluate(e => e.open)) await details.locator(":scope > summary").click();
+    await installH10Evidence(page);
+    const reached = h10Deferred(), release = h10Deferred(); let held = false;
+    const errors = []; page.on("pageerror", e => errors.push(e.message));
+    await page.route(`**/sources/${sid}/waveform?**`, async route => {
+      const url = new URL(route.request().url());
+      if ((held && action !== "cancel") || url.searchParams.get("unit_mode") !== "per_unit") return route.continue();
+      held = true; const response = await route.fetch(); reached.resolve(); await release.promise;
+      if (action === "cancel") await route.abort("failed"); else await route.fulfill({ response });
+    });
+    try {
+      await row(page, sid, "SGT1 VR_HV").click(); await reached.promise;
+      await page.evaluate(sid => { window.h10Old = ww.displayed.get(wwChannelKey(sid, "SGT1 VR_HV")).channel; }, sid);
+      if (action === "remove and re-add") {
+        await page.evaluate(sid => wwRemoveChannelByKey(wwChannelKey(sid, "SGT1 VR_HV")), sid);
+        await row(page, sid, "SGT1 VR_HV").click();
+      } else if (action === "reset") await page.evaluate(() => wwClearWorkspace());
+      else if (action === "new workspace") await page.evaluate(() => resetToNewWorkspace());
+      else if (action === "rapid ENG-PU-ENG") {
+        for (const mode of ["engineering", "per_unit", "engineering"]) await page.evaluate(mode => { void wwApplyUnitMode(mode); }, mode);
+      }
+    } finally { release.resolve(); }
+    await expect.poll(() => page.evaluate(() => h10Evidence.additions.filter(e => e.event === "settled").length)).toBe(action === "remove and re-add" ? 2 : 1);
+    const final = await page.evaluate(() => ({ mode: ww.unitMode, displayed: ww.displayed.size,
+      oldStillPresent: [...ww.displayed.values()].some(e => e.channel === h10Old),
+      channels: [...ww.displayed.values()].map(({ panel, channel }) => ({ key: panel.groupKey, canonical: wwPanelGroupKeyFor(channel), count: channel.time.length, unit: channel.unit })), evidence: h10Evidence }));
+    if (action === "reset" || action === "new workspace") expect(final.displayed).toBe(0);
+    if (action === "cancel") { expect(final.channels[0].count).toBe(0); expect(final.evidence.rebuilds).toHaveLength(0); }
+    if (action === "remove and re-add") { expect(final.oldStillPresent).toBe(false); expect(final.channels[0].key).toBe(final.channels[0].canonical); expect(final.channels[0].count).toBe(101); }
+    if (action === "rapid ENG-PU-ENG") { expect(final.mode).toBe("engineering"); await expect.poll(() => page.evaluate(() => [...ww.displayed.values()].every(e => e.channel.unit === "kV"))).toBe(true); expect(final.channels.every(c => !c.key.endsWith(":pu"))).toBe(true); }
+    expect(errors.filter(e => /plotly|purge|_redrawFromAutoMarginCount/i.test(e))).toEqual([]);
+    await info.attach("H10-lifecycle-ownership", { body: JSON.stringify({ action, final, errors }, null, 2), contentType: "application/json" });
+  });
+}

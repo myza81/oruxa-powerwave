@@ -163,3 +163,61 @@ class TestCurrentBehaviourEqualsHistoryPlusApprovedChanges:
 
     def test_every_approved_change_still_matches_the_historical_record(self):
         approved.apply_approved(HISTORICAL, KEY)
+
+
+def test_ll_projection_is_exact_additive_and_history_is_immutable(monkeypatch):
+    import copy
+    original = copy.deepcopy(HISTORICAL)
+    expected = approved.apply_approved(HISTORICAL, KEY)
+    stripped = copy.deepcopy(expected)
+    refs = []
+    for recording in approved._LL_PROJECTION_RECORDINGS:
+        roles = stripped['recordings'][recording]['line_to_line_readiness']['body'][0]['roles']
+        for key, name in approved._LL_PROJECTION_CHANNELS.items():
+            reference = roles[key].pop('channel_ref')
+            assert reference == {'kind': 'source', 'source_id': '<id>',
+                                 'channel_name': name, 'calculated_channel_id': None}
+            refs.append(reference)
+    assert len(refs) == 42
+    with monkeypatch.context() as patch:
+        patch.setattr(approved, '_apply_ll_readiness_projection', lambda outcomes, baseline: outcomes)
+        without_projection = approved.apply_approved(HISTORICAL, KEY)
+    assert stripped == without_projection
+    # The baseline-specific overlay must be the only additional transformation.
+    assert approved._apply_ll_readiness_projection(copy.deepcopy(stripped), KEY) == expected
+    assert HISTORICAL == original
+    unrelated = {'recordings': {'sentinel': {'unchanged': 1}}}
+    assert approved._apply_ll_readiness_projection(unrelated, 'other') is unrelated
+    with pytest.raises(AssertionError):
+        approved._apply_ll_readiness_projection(copy.deepcopy(expected), KEY)
+
+
+@pytest.mark.parametrize('mutation', ['kind', 'source_id', 'channel_name', 'calculated_channel_id', 'extra', 'unrelated'])
+def test_ll_projection_comparison_rejects_changed_identity_and_other_fields(mutation):
+    import copy
+    expected = approved.apply_approved(HISTORICAL, KEY)
+    actual = copy.deepcopy(expected)
+    role = actual['recordings']['r50']['line_to_line_readiness']['body'][0]['roles']['Va']
+    if mutation == 'unrelated':
+        role['channel_label'] = 'unexpected'
+    else:
+        role['channel_ref'][mutation] = 'unexpected'
+    assert _same_with_noise_floor(expected, actual)
+
+
+@pytest.mark.parametrize('mutation', ['scenario', 'status', 'context', 'roles', 'label'])
+def test_ll_projection_rejects_unreviewed_fixture_shape(mutation):
+    import copy
+    expected = approved.apply_approved(HISTORICAL, KEY)
+    for recording in approved._LL_PROJECTION_RECORDINGS:
+        for role in expected['recordings'][recording]['line_to_line_readiness']['body'][0]['roles'].values():
+            del role['channel_ref']
+    bad = copy.deepcopy(expected)
+    readiness = bad['recordings']['r50']['line_to_line_readiness']
+    if mutation == 'scenario': del bad['recordings']['r50']
+    elif mutation == 'status': readiness['status'] = 500
+    elif mutation == 'context': readiness['body'].append(copy.deepcopy(readiness['body'][0]))
+    elif mutation == 'roles': del readiness['body'][0]['roles']['Va']
+    else: readiness['body'][0]['roles']['Va']['channel_label'] = 'unexpected'
+    with pytest.raises(AssertionError):
+        approved._apply_ll_readiness_projection(bad, KEY)

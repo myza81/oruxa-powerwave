@@ -25,18 +25,6 @@ def _function_body(source: str, signature: str, next_signature: str) -> str:
     return source[start:end]
 
 
-def test_workspace_reset_branch_resets_the_signal_builder():
-    source = _source()
-    body = _function_body(source, "function wwClearWorkspace(options)", "function wwStickyRulerElapsedUnit")
-    reset_branch = body[body.index("if (options.resetSourceBounds)") : body.index("} else {")]
-    assert "ww.calculatedChannels.clear();" in reset_branch
-    assert "wwCcResetBuilder();" in reset_branch
-    assert "wwCcListErrors.clear();" in reset_branch
-    # Must run BEFORE the page re-render, or the re-render would still
-    # draw the stale builder state it was meant to replace.
-    assert reset_branch.index("wwCcResetBuilder();") < reset_branch.index("wwRenderCalculatedChannelsPage();")
-
-
 def test_plain_clear_workspace_branch_is_unaffected():
     # Section 16/27: "Clear Workspace" (display-only) must NOT reset the
     # builder or rotate anything -- confirm the fix is scoped only to the
@@ -46,28 +34,6 @@ def test_plain_clear_workspace_branch_is_unaffected():
     else_branch = body[body.index("} else {") : body.index("ww.customGroups = [];")]
     assert "wwCcResetBuilder()" not in else_branch
     assert "ww.calculatedChannels.clear()" not in else_branch
-
-
-def test_reset_builder_clears_operation_inputs_name_and_eligibility():
-    # wwCcResetBuilder() is the SAME function already used after every
-    # successful creation (wwCcCreateChannel()) -- reused, not duplicated.
-    source = _source()
-    body = _function_body(source, "function wwCcResetBuilder()", "function wwCcResolveNominalFrequencyAuthority")
-    assert "wwCcBuilder.operation = null;" in body
-    assert "wwCcBuilder.inputs = [];" in body
-    assert "wwCcBuilder.name = \"\";" in body
-    assert "wwCcResetRmsEligibility();" in body
-
-
-def test_reset_rms_eligibility_invalidates_in_flight_requests():
-    # This is what protects against a stale async RMS eligibility
-    # response (issued in the OLD workspace) landing after a reset --
-    # bumping the generation counter makes wwCcCheckRmsEligibility()'s
-    # own existing staleness guard discard it.
-    source = _source()
-    body = _function_body(source, "function wwCcResetRmsEligibility()", "function wwCcAvailableCandidates()")
-    assert "wwCcRmsEligibilityGeneration += 1;" in body
-    assert "clearTimeout(wwCcRmsEligibilityDebounceTimer);" in body
 
 
 def test_start_new_workspace_still_rotates_workspace_id_before_clearing():

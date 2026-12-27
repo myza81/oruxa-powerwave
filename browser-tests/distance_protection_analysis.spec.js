@@ -134,6 +134,23 @@ async function selectContextAndWaitForResult(page, contextId) {
 }
 
 async function waitForLocusCached(page, { minPoints = 20 } = {}) {
+  // A displayed current result does not mean the separate
+  // `/distance-protection-locus` reply has been adopted: the application can
+  // issue more than one locus request while Distance opens and rejects every
+  // reply that is not from the latest request generation. Mirror the accepted
+  // H09 readiness contract (impedance_analysis.spec.js): in one browser turn,
+  // wait until the application's accepted locus signature equals its own live
+  // signature (context, time group, loop, timing, basis and CT/VT) for the
+  // current workspace owner, then run the original two-second >= minPoints
+  // assertion unchanged.
+  const owner = await page.evaluate(() => ({ workspace: currentWorkspaceId(), epoch: ww.epoch }));
+  await expect.poll(() => page.evaluate((owner) => {
+    const state = wwDistanceState;
+    return currentWorkspaceId() === owner.workspace && ww.epoch === owner.epoch &&
+      state.selectedContextId !== null &&
+      state.locusSignature !== null && state.locusSignature === wwDistanceLocusSignature() &&
+      Array.isArray(state.locusPoints);
+  }, owner), { timeout: 20000 }).toBe(true);
   await expect(async () => {
     const count = await page.evaluate(() =>
       wwDistanceState.locusPoints.filter((p) => p.status === "computed").length

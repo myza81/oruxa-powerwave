@@ -97,3 +97,43 @@ Distinguishing real backend evidence from frontend state simulation:
 ## Governance compliance statement
 
 Documents consulted: project-memory README, CURRENT_STATE, HANDOFF, DECISIONS (DEC-218, DEC-220 and Amendment 1), AGENTS.md (decision preservation, electrical notation not applicable), and the code paths above. Established decisions preserved: DEC-220 and Amendment 1 implemented as approved, DEC-122 single display-timezone helper reused, DEC-218 applied. Approved decision amendments: none; no existing policy has changed. Unresolved conflicts: none. Deviation from the authorised scope: none; the tooltip helper (`wwTimestampZoneHint`) is the only addition beyond the formatter, in support of the requirement that the tooltip distinguish the recording time reference from the display timezone. Not pushed, merged or deployed; PROD not inspected.
+
+## IC03-B cross-workstream coordination note (2026-12-06)
+
+This supersedes only the historical Git-membership description above: full
+implementation commit `279a803692f091cad1c27d5875108700d2d41b53` is already an
+ancestor of pinned `930c78243fbb34d6e2840ab2d77bbcc2304fd1ae` (PR #24).
+The original verification/limitations and owner-review items remain historical
+evidence; inclusion is not new owner UAT, deployment verification or acceptance.
+
+The owner explicitly confirms this separate workstream is **paused pending
+Calculated Channels alignment**. IC03-B is an uncommitted isolated integration
+candidate, authorized to apply D-01 Alternative A using the existing shared
+`wwHcgTrigger` / `wwFormatSourceTimestamp` authority, not a duplicate implementation
+or independent resumption/closure of this workstream. See DEC-220 Amendment 2.
+
+Currently implemented Calc Available Channels and Operation Configuration
+recording/provenance labels align with displayed Trigger dates and preserve
+unverified-clock qualification. Layer 1 saved-result inspection keeps its existing
+native/time-axis authority and no-recalculation contract. Future Input Waveforms
+(Slice 2D) and Calculated Waveform Preview (Slice 2E) must reuse shared display-time
+and native timing authorities, preserving explicit unknown/unverified states and
+the distinction between calendar labels and sample alignment. Neither is implemented
+by IC03-B. The dialog's optional display-timezone row remains an unimplemented
+owner-review proposal, not a newly mandatory requirement. Real declared-offset
+recording verification and outstanding owner review remain qualified. RMS
+conditional UAT, resource/performance and consolidated NF follow-ups are unchanged.
+
+## Formal closure (2026-12-17)
+
+[DECISION] (owner, 2026-12-17) The Timestamp Display Standardisation workstream (DEC-220 Amendment 1, implemented by `279a803`, in `main` through PR #24 and carried by the accepted IC03 integration) is **formally closed**. The read-only closure assessment found every original requirement implemented and no code work necessary; the owner approved these dispositions:
+
+| Item | Disposition |
+|---|---|
+| Q1 — owner UAT of the standalone workstream | Accept the integrated IC03 owner UAT together with the existing automated timestamp evidence (35 of 35 timestamp-related browser tests passed in the complete IC03 run: `timestamp-display-standardisation` 6, `recording_timestamp_badge_modal` 11, `time-reference-interpretation` 3, `display-timezone` 3, `timing-authority-invalidation` 12; the timestamp static tests are inside the 17,569-passed backend suite). **No additional standalone UAT is required.** |
+| Q3 — provenance suffix | Accept removal of the "(UTC±hh:mm; user assigned)" suffix from the displayed Start/Trigger values, **provided the established timezone provenance remains accessible**. [VERIFIED] It does: the badge shows the recording's time reference, the Recording Timestamp dialog keeps the original timestamps, the provenance line and the effective values, and `wwTimestampZoneHint` states the display timezone (or "timezone unverified") on the Start value. |
+| Q4 — dialog display-timezone row | **Deferred.** Optional, never a requirement; not built. |
+| Q2 — real recorder-declared-offset (`verified_local`) recordings | **Retained qualification:** verified by simulation only; there is no backend fixture. Closes only if the owner supplies a real declared-offset recording; reopen only on that evidence or a defect. |
+| Q5–Q7 | Not closure-blocking: `wwFormatSourceTimeIdentity` for not-eligible Event Reconstruction rows was not examined beyond passing specs; the Slice 2D/2E obligations (Input Waveforms and Preview reuse the shared display-time and native timing authorities; calendar grouping is not alignment proof) belong to those slices; Git inclusion is not deployment verification. |
+
+No timestamp production change is authorized by this closure. The original verification, limitations and review items above remain historical evidence. Preserved approved decisions: DEC-220 and Amendments 1–2, DEC-122 (one display-timezone helper), DEC-218.

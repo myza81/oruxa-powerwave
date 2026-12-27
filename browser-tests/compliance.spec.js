@@ -5,6 +5,7 @@
 // test here starts from a plain, empty workspace.
 
 const { test, expect } = require("./support/test");
+const { routeConfigWithTablePage } = require("./support/table_s4_helpers");
 
 async function openCompliance(page) {
   await page.goto("/index.html");
@@ -13,7 +14,24 @@ async function openCompliance(page) {
 }
 
 test.describe("Compliance & Capability -- Slice 1 workspace shell", () => {
-  test("Compliance appears after Analysis in the main sidebar", async ({ page }) => {
+  // The Table sidebar entry follows the Table page's one release gate (DEC-221 Amendment 45): absent while the gate is closed (the default configuration),
+  // present, between Event Reconstruction and Calculated Channels, while it is open. Compliance keeps its place after Analysis either way.
+  test("Compliance appears after Analysis in the main sidebar (Table release gate closed: no Table entry)", async ({ page }) => {
+    await page.goto("/index.html");
+    const labels = page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label");
+    await expect(labels).toHaveText([
+      "Recording Details",
+      "Waveform",
+      "Event Reconstruction",
+      "Calculated Channels",
+      "Analysis",
+      "Compliance",
+      "Calculator",
+    ]);
+  });
+
+  test("Compliance appears after Analysis in the main sidebar (Table release gate open: Table entry present)", async ({ page }) => {
+    await routeConfigWithTablePage(page);
     await page.goto("/index.html");
     const labels = page.locator("#mainSidebarMenu .shell-nav-list .shell-nav-label");
     await expect(labels).toHaveText([

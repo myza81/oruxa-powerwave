@@ -1,0 +1,23 @@
+/* Slice 2D: Input Waveforms inside the accepted Input Waveforms card. The card keeps its geometry, resizers and typography; the panes scroll
+   inside it. Plot colours, surface and grid come from the shared Waveform theme tokens through Plotly's layout, not from this file. */
+.ww-cc-iw { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; overflow-x: hidden; overflow-y: auto; }
+.ww-cc-iw-status, .ww-cc-iw-note { flex: none; margin: 0; font-size: 0.75rem; color: var(--text-dim); overflow-wrap: anywhere; }
+.ww-cc-iw-status[hidden], .ww-cc-iw-note[hidden], .ww-cc-iw-unit[hidden], .ww-cc-iw-pane-status[hidden], .ww-cc-iw-note-chip[hidden] { display: none; }
+.ww-cc-iw-panes { flex: 1 0 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ww-cc-iw-panes:empty { display: none; }
+/* Each pane takes an equal share of the card and never shrinks below a readable plot; the card scrolls instead. */
+.ww-cc-iw-pane { flex: 1 0 140px; min-height: 140px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ww-cc-iw-legend { flex: none; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 0.75rem; line-height: 1.35; color: var(--text); }
+.ww-cc-iw-chip { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; }
+.ww-cc-iw-swatch { flex: none; width: 10px; height: 3px; border-radius: 2px; align-self: center; }
+.ww-cc-iw-name { min-width: 0; overflow-wrap: anywhere; }
+.ww-cc-iw-tag { color: var(--text-dim); }
+.ww-cc-iw-note { color: var(--text-dim); font-size: 0.7rem; }
+.ww-cc-iw-chip[data-state="unavailable"] .ww-cc-iw-name, .ww-cc-iw-chip[data-state="error"] .ww-cc-iw-name { color: var(--text-dim); }
+.ww-cc-iw-plot { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.ww-cc-iw-chart { position: absolute; inset: 0; }
+/* The unit is a compact cap above the plot, inside its horizontal bounds, like the saved-result and Waveform axis caps. */
+.ww-cc-iw-unit { position: absolute; left: 58px; top: 0; max-width: calc(100% - 80px); font-size: 0.65rem; color: var(--text-dim); pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-cc-iw-pane-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; }
+/* Stacked layout: the card keeps its accepted fixed basis however many panes it holds (it scrolls instead). */
+.ww-cc-editor-grid[data-stacked="true"] #wwCcEditorInputCard .ww-cc-iw { contain: size; }

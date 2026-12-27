@@ -409,7 +409,7 @@ class TestEveryProductionCreationPathUsesTheAuthority:
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == "create_calculated_channel":
                     calls.append((path.name, {k.arg for k in node.keywords}))
-        assert {name for name, _ in calls} == {"calculated_channels.py", "compliance_readiness_service.py"}
+        assert {name for name, _ in calls} == {"calculated_channels.py", "calculated_creation_service.py", "compliance_readiness_service.py"}   # Slice 2F: the reviewed-create gate is a production caller and passes the authority too (checked on the next line)
         assert all("frequency_access" in keywords for _, keywords in calls), calls
 
     def test_line_to_line_creation_checks_its_operands(self):

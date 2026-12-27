@@ -1,0 +1,11 @@
+/* Slice 2E: Calculated Waveform Preview inside the accepted Calculated Waveform Preview card. It reuses the Input Waveforms pane, legend, unit
+   and status rules (calculated-channels-editor-inputs.css) so the two cards read as one family; this file adds only the action row. The card
+   keeps its geometry, resizers and typography; the preview scrolls inside it. */
+.ww-cc-pv-bar { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ww-cc-pv-bar .ww-cc-iw-status { flex: 1 1 auto; min-width: 0; }
+.ww-cc-pv-run { flex: none; }
+.ww-cc-pv-run:disabled { cursor: default; }
+/* The guided workflow's next action carries the accent (set by calculated-channels-editor-guide.js; presentation only). */
+.ww-cc-pv-run[data-next="true"]:not(:disabled) { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+/* Stacked layout: the card keeps its accepted fixed basis however large the preview is (it scrolls instead). */
+.ww-cc-editor-grid[data-stacked="true"] #wwCcEditorPreviewCard .ww-cc-iw { contain: size; }

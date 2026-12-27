@@ -103,6 +103,12 @@ class InputFormClassification:
     detector_result: str | None
 
 
+def form_requires_detector(declared_waveform_form: str) -> bool:
+    """True when `classify_input_form` cannot decide from the declared form alone and would read the samples (the detector).
+    The single predicate for that branch, so a read-only preflight can defer exactly the sample-reading case."""
+    return declared_waveform_form not in (WAVEFORM_FORM_RMS, WAVEFORM_FORM_MAGNITUDE, WAVEFORM_FORM_INSTANTANEOUS)
+
+
 def classify_input_form(
     declared_waveform_form: str, time: np.ndarray, values: np.ndarray, nominal_frequency_hz: float
 ) -> InputFormClassification:

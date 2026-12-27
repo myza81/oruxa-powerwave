@@ -61,15 +61,6 @@ async function contextsByName(page) {
   });
 }
 
-async function openLineToLineBuilder(page) {
-  await page.locator("#mainNavCalculatedChannelsBtn").click();
-  await expect(page.locator("#pageCalculatedChannels")).toBeVisible();
-  await page.locator("#wwCcNewChannelBtn").click();
-  await expect(page.locator("#wwCcDrawer")).toHaveClass(/ww-cc-drawer--open/);
-  await page.locator('#wwCcOperationCards .ww-cc-operation-card[data-operation="line_to_line_voltage"]').click();
-  await expect(page.locator("#wwCcLlContextSelect")).toBeVisible();
-}
-
 async function selectBay(page, displayName) {
   const value = await page.locator("#wwCcLlContextSelect option").evaluateAll(
     (options, name) => (options.find((o) => o.textContent.startsWith(name + " — ")) || {}).value,
@@ -77,18 +68,6 @@ async function selectBay(page, displayName) {
   );
   expect(value, `bay ${displayName} listed`).toBeTruthy();
   await page.locator("#wwCcLlContextSelect").selectOption(value);
-}
-
-async function createAllThree(page, bay) {
-  await page.locator("#wwCcNewChannelBtn").click();
-  await expect(page.locator("#wwCcDrawer")).toHaveClass(/ww-cc-drawer--open/);
-  await page.locator('#wwCcOperationCards .ww-cc-operation-card[data-operation="line_to_line_voltage"]').click();
-  await expect(page.locator("#wwCcLlContextSelect")).toBeVisible();
-  await selectBay(page, bay);
-  await page.locator("#wwCcLlOutput_all_three").check();
-  await expect(page.locator("#wwCcCreateBtn")).toBeEnabled();
-  await page.locator("#wwCcCreateBtn").click();
-  await expect(page.locator("#wwCcDrawer")).not.toHaveClass(/ww-cc-drawer--open/);
 }
 
 // Expected per-bay spelling, keyed by canonical member.
@@ -152,97 +131,7 @@ test.describe("Phase display convention (DEC-118)", () => {
     expect(phaseOf(contexts.AMBG, "AMBG_VB")).toBe("unknown");
   });
 
-  test("Calculated Channels: readiness, outputs, formula and default names follow each bay", async ({ page }) => {
-    await uploadFixture(page);
-    await openLineToLineBuilder(page);
-
-    for (const [bay, conv] of [["KPDN1", RYB], ["MCRS", ABC]]) {
-      await selectBay(page, bay);
-      await page.locator("#wwCcLlOutput_all_three").check();
-      const status = page.locator("#wwCcLlStatus");
-      await expect(status).toHaveAttribute("data-phase-convention", bay === "KPDN1" ? "RYB" : "ABC");
-      // Readiness: symbol in the bay's convention, then the exact source name.
-      await expect(subs(status)).toHaveText(conv.phases);
-      await expect(status.locator("li strong")).toHaveText(conv.names);
-      await expect(status.locator("li")).toContainText([`${bay}_V${bay === "KPDN1" ? "R" : "A"}`]);
-      await expectTrueSubscripts(status.locator(".ww-electrical-symbol"), 3);
-      // Output choices: display spelling; the radio values stay canonical.
-      for (const [i, pair] of ["AB", "BC", "CA"].entries()) {
-        await expect(subs(page.locator(`label:has(#wwCcLlOutput_${pair})`))).toHaveText([conv.pairs[i]]);
-        await expect(page.locator(`#wwCcLlOutput_${pair}`)).toHaveValue(pair);
-      }
-      await expectTrueSubscripts(page.locator(".ww-cc-ll-outputs .ww-electrical-symbol"), 3);
-      // Default names (plain, editable) and planned-names summary (rich).
-      const expectedNames = conv.pairs.map((p) => `${bay} V${p}`);
-      for (const [i, pair] of ["AB", "BC", "CA"].entries()) {
-        await expect(page.locator(`#wwCcLlName_${pair}`)).toHaveValue(expectedNames[i]);
-      }
-      await expect(page.locator("#wwCcLlPlannedNames")).toHaveText(`Creates ${expectedNames.join(", ")} as one set — all three or none.`);
-      await expect(subs(page.locator("#wwCcLlPlannedNames"))).toHaveText(conv.pairs);
-      // Formula preview: every symbol from one context, canonical operands.
-      const [a, b, c] = conv.phases;
-      const [ab, bc, ca] = conv.pairs;
-      await expect(subs(page.locator("#wwCcExpressionPreview"))).toHaveText([ab, a, b, bc, b, c, ca, c, a]);
-      await expect(page.locator("#wwCcExpressionPreview .ww-cc-ll-formula").first())
-        .toHaveText(`V${ab} = V${a} − V${b} (${bay}_V${bay === "KPDN1" ? "R" : "A"} − ${bay}_V${bay === "KPDN1" ? "Y" : "B"})`);
-      await expectTrueSubscripts(page.locator("#wwCcExpressionPreview .ww-electrical-symbol"), 9);
-    }
-  });
-
-  test("Calculated Channels: created names, list, formulas and Waveform legend per bay; identity canonical", async ({ page }) => {
-    await uploadFixture(page);
-    await page.locator("#mainNavCalculatedChannelsBtn").click();
-    await expect(page.locator("#pageCalculatedChannels")).toBeVisible();
-    await createAllThree(page, "KPDN1");
-    await createAllThree(page, "MCRS");
-
-    await expect(page.locator(".ww-cc-list-row-name")).toHaveText([
-      "KPDN1 VRY", "KPDN1 VYB", "KPDN1 VBR", "MCRS VAB", "MCRS VBC", "MCRS VCA",
-    ]);
-    await expect(subs(page.locator(".ww-cc-list-row-name"))).toHaveText(["RY", "YB", "BR", "AB", "BC", "CA"]);
-    const rows = page.locator(".ww-cc-list-row");
-    await expect(rows.nth(0).locator(".ww-cc-list-row-expr")).toHaveText("VRY = VR − VY (KPDN1_VR − KPDN1_VY)");
-    await expect(rows.nth(2).locator(".ww-cc-list-row-expr")).toHaveText("VBR = VB − VR (KPDN1_VB − KPDN1_VR)");
-    await expect(rows.nth(3).locator(".ww-cc-list-row-expr")).toHaveText("VAB = VA − VB (MCRS_VA − MCRS_VB)");
-    await expectTrueSubscripts(page.locator(".ww-cc-list-row .ww-electrical-symbol"));
-
-    // The set's row action and its accessible name follow the set's bay.
-    await rows.nth(0).locator(".ww-cc-menu summary").click();
-    const plotAll = rows.nth(0).locator('button[data-action="plot-batch"]');
-    await expect(plotAll).toHaveAttribute("aria-label", "Plot All (VRY, VYB, VBR)");
-    await expect(subs(plotAll)).toHaveText(["RY", "YB", "BR"]);
-
-    // Semantic metadata stays canonical: phase_member AB/BC/CA for both bays.
-    const members = await page.evaluate(() => Array.from(ww.calculatedChannels.values()).map((c) => [c.name, c.phase_member]));
-    expect(members).toEqual([
-      ["KPDN1 VRY", "AB"], ["KPDN1 VYB", "BC"], ["KPDN1 VBR", "CA"],
-      ["MCRS VAB", "AB"], ["MCRS VBC", "BC"], ["MCRS VCA", "CA"],
-    ]);
-
-    // Plot KPDN1's set: legend/trace names rich, identity in meta/uid.
-    await plotAll.click();
-    await page.locator("#mainNavWaveformBtn").click();
-    await expect(page.locator("#workspaceRow")).toBeVisible();
-    await expect.poll(async () => page.evaluate(() => ww.panels.flatMap((panel) =>
-      ((panel.chartEl && panel.chartEl.data) || []).map((t) => t.name)).filter((n) => /^KPDN1 /.test(n || "")).sort()))
-      .toEqual(["KPDN1 V<sub>BR</sub>", "KPDN1 V<sub>RY</sub>", "KPDN1 V<sub>YB</sub>"]);
-    await expect(subs(page.locator('#calculatedChannelsSidebarBody tr[data-channel-name="KPDN1 VYB"] .channel-name-text'))).toHaveText(["YB"]);
-  });
-
-  test("ambiguous lone VB bay: no guess, canonical fallback, source name verbatim", async ({ page }) => {
-    await uploadFixture(page);
-    await openLineToLineBuilder(page);
-    await selectBay(page, "AMBG");
-    const status = page.locator("#wwCcLlStatus");
-    await expect(status).toHaveAttribute("data-phase-convention", "");
-    await expect(subs(status)).toHaveText(["A", "B", "C"]); // canonical, NOT R/Y/B
-    await expect(subs(page.locator("label:has(#wwCcLlOutput_AB)"))).toHaveText(["AB"]);
-    // AMBG_VB exists but its phase is unresolved -- reported, never assigned.
-    await expect(status.locator('li[data-ll-role="Vb"]')).toHaveAttribute("data-ll-role-status", "phase_identity_missing");
-    await expect(status.locator('li[data-ll-role="Vc"]')).toHaveAttribute("data-ll-role-status", "phase_identity_missing");
-  });
-
-  test("source channel names stay exactly as supplied in the Waveform sidebar", async ({ page }) => {
+        test("source channel names stay exactly as supplied in the Waveform sidebar", async ({ page }) => {
     await uploadFixture(page);
     await page.locator("#wwRdRecordingList .ww-rd-recording-item").first().click();
     await page.locator("#mainNavWaveformBtn").click();   // selecting a recording in Recording Details no longer opens Waveform
@@ -370,52 +259,7 @@ test.describe("Phase display convention -- R/Y/B names with COMTRADE ph A/B/C (o
     expect(readiness).toMatchObject({ KPDN2: "RYB", MCRS: "ABC" });
   });
 
-  test("Calculated Channels: KPDN2 builder, created set and Waveform are R/Y/B; MCRS stays A/B/C", async ({ page }) => {
-    await uploadStructuredPh(page);
-    await openLineToLineBuilder(page);
-    for (const [bay, conv, sourceNames] of [["KPDN2", RYB, ["KPDN2 VR", "KPDN2 VY"]], ["MCRS", ABC, ["MCRS VA", "MCRS VB"]]]) {
-      await selectBay(page, bay);
-      await page.locator("#wwCcLlOutput_all_three").check();
-      const status = page.locator("#wwCcLlStatus");
-      await expect(status).toHaveAttribute("data-phase-convention", conv === RYB ? "RYB" : "ABC");
-      await expect(subs(status)).toHaveText(conv.phases); // readiness: VR / VY / VB
-      await expect(status.locator("li strong")).toHaveText(conv.names);
-      await expectTrueSubscripts(status.locator(".ww-electrical-symbol"), 3);
-      for (const [i, pair] of ["AB", "BC", "CA"].entries()) {
-        await expect(subs(page.locator(`label:has(#wwCcLlOutput_${pair})`))).toHaveText([conv.pairs[i]]); // VRY / VYB / VBR
-        await expect(page.locator(`#wwCcLlOutput_${pair}`)).toHaveValue(pair); // canonical value
-        await expect(page.locator(`#wwCcLlName_${pair}`)).toHaveValue(`${bay} V${conv.pairs[i]}`); // KPDN2 VRY
-      }
-      await expect(page.locator("#wwCcLlPlannedNames")).toHaveText(`Creates ${conv.pairs.map((p) => `${bay} V${p}`).join(", ")} as one set — all three or none.`);
-      const [a, b, c] = conv.phases;
-      const [ab, bc, ca] = conv.pairs;
-      await expect(subs(page.locator("#wwCcExpressionPreview"))).toHaveText([ab, a, b, bc, b, c, ca, c, a]);
-      await expect(page.locator("#wwCcExpressionPreview .ww-cc-ll-formula").first())
-        .toHaveText(`V${ab} = V${a} − V${b} (${sourceNames[0]} − ${sourceNames[1]})`);
-      await expectTrueSubscripts(page.locator("#wwCcExpressionPreview .ww-electrical-symbol"), 9);
-    }
-    // Create KPDN2's set: names follow R/Y/B, identity stays canonical.
-    await selectBay(page, "KPDN2");
-    await page.locator("#wwCcLlOutput_all_three").check();
-    await page.locator("#wwCcCreateBtn").click();
-    await expect(page.locator("#wwCcDrawer")).not.toHaveClass(/ww-cc-drawer--open/);
-    await expect(page.locator(".ww-cc-list-row-name")).toHaveText(["KPDN2 VRY", "KPDN2 VYB", "KPDN2 VBR"]);
-    await expect(subs(page.locator(".ww-cc-list-row-name"))).toHaveText(["RY", "YB", "BR"]);
-    await expect(page.locator(".ww-cc-list-row-expr").first()).toHaveText("VRY = VR − VY (KPDN2 VR − KPDN2 VY)");
-    const members = await page.evaluate(() => Array.from(ww.calculatedChannels.values()).map((c) => [c.name, c.phase_member, c.parameters.pair]));
-    expect(members).toEqual([["KPDN2 VRY", "AB", "AB"], ["KPDN2 VYB", "BC", "BC"], ["KPDN2 VBR", "CA", "CA"]]);
-    // Preview + Waveform names.
-    await page.locator('#wwCcLlResult [data-action="ll-plot-all"]').click();
-    await expect.poll(async () => (await page.locator("#wwCcPreviewPanels .legendtext").allTextContents()).map((t) => t.replace(/\u200b/g, "")).sort())
-      .toEqual(["KPDN2 VBR (V)", "KPDN2 VRY (V)", "KPDN2 VYB (V)"]);
-    await page.locator("#mainNavWaveformBtn").click();
-    await expect(page.locator("#workspaceRow")).toBeVisible();
-    await expect.poll(async () => page.evaluate(() => ww.panels.flatMap((panel) =>
-      ((panel.chartEl && panel.chartEl.data) || []).map((t) => t.name)).filter((n) => /^KPDN2 /.test(n || "")).sort()))
-      .toEqual(["KPDN2 V<sub>BR</sub>", "KPDN2 V<sub>RY</sub>", "KPDN2 V<sub>YB</sub>"]);
-  });
-
-  test("Analysis: Phasor, Sequence, Impedance and Distance voltage labels follow KPDN2's R/Y/B; MCRS stays A/B/C", async ({ page }) => {
+    test("Analysis: Phasor, Sequence, Impedance and Distance voltage labels follow KPDN2's R/Y/B; MCRS stays A/B/C", async ({ page }) => {
     await uploadStructuredPh(page);
     const contexts = await contextsByName(page);
     await page.locator("#mainNavAnalysisBtn").click();
