@@ -187,9 +187,10 @@ test.describe("D3-UAT-001 asynchronous lifecycle", () => {
     await page.locator("#wwRdPrepareDataBtn").click();
     await ui.expectDataPreparationOpen(page, "known_interval.xlsx");
 
-    // Now release X's held response.
+    // Now release X's held response and then take the route down so the network can fully quiesce.
     await heldX.route.fulfill({ response: heldX.response });
-    await ui.settle(page);
+    await page.unroute(PREP_ONE_URL).catch(() => {});
+    await page.waitForTimeout(500);
 
     // Y's page must still be showing Y.
     await expect(page.locator("#wwDataPrepFilename"), "Y's filename must not be rewritten by X's held response").toHaveText("known_interval.xlsx");
